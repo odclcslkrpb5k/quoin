@@ -57,6 +57,9 @@ program that won't start. On anything else, [build from source](#building).
   it can't, you see the usual icon and the file name. Icons are cached as standard
   thumbnails (`~/.cache/thumbnails/`), names in `~/.cache/quoin/appimage/`. Sort by name,
   date modified or size, always with folders first.
+- **Show a file in its folder:** `quoin --select PATH...` opens a window on each path's
+  folder with it selected and scrolled into view; paths in the same folder share a window.
+  It takes `file://` URIs too. A hidden file turns on showing hidden files in that window.
 - **Live updates:** the view follows changes on disk as they happen; there is no polling
   and no refresh button.
 - **Big folders:** a folder of 100,000 files shows its first items within milliseconds and

@@ -1941,6 +1941,16 @@ gbk_window_new_tab (GbkWindow *w, GbkLoc *loc)
   add_tab (w, loc, true);
 }
 
+void
+gbk_window_select_names (GbkWindow *w, GPtrArray *names)
+{
+  for (guint i = 0; i < names->len; i++)
+    if (((const char *) g_ptr_array_index (names, i))[0] == '.')
+      g_action_group_change_action_state (G_ACTION_GROUP (w), "show-hidden",
+                                          g_variant_new_boolean (true));
+  gbk_browser_select_names (active (w), names);
+}
+
 GbkLoc *
 gbk_window_loc (GbkWindow *w)
 {

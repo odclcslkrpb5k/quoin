@@ -619,3 +619,18 @@ GUI (libgbk-gui; tests under Xvfb started by in-container.sh, is_parallel:false)
   `./build check` (check refuses unformatted C; I tripped it twice in one session). Phase 0 there
   (fsync before deleting a moved source; reject "."/".." in entry validation) is a real
   defect fix independent of remote work.
+
+## quoin --select (2026-12-10)
+Asked for by the user via another Claude session ("Firefox Dolphin file manager handler"):
+a shim ~/.local/bin/quoin-filemanager1 (D-Bus activated as org.freedesktop.FileManager1,
+outside this repo, NOT ours to edit) answers ShowItems etc. by running quoin; it will pass
+the items with --select. Syntax: `quoin --select PATH...` (paths relative to cwd, absolute,
+or file:// URIs with no host / localhost / this host). selects.c (core, tested by
+test-selects) groups by parent folder in order, drops repeats, "/" opens "/". main.c makes
+one window per folder, gbk_window_select_names (window.c: shows hidden if any name starts
+with '.', then gbk_browser_select_names). Pending selections no longer expire while the
+folder is still LOADING (browser.c). view.c scroll_pending: scroll_to_index before the
+view has a size, or before relayout has columns for the item (selection set in the same
+model update), is done at the end of the next relayout. Was a real bug (selected but not
+scrolled); /window/select catches it. A bare "-x" argument is now refused as an unknown
+option (use ./-x). Native FileManager1 in Quoin: offered, not asked for.

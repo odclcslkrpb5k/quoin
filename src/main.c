@@ -1,4 +1,5 @@
 #include "edits.h"
+#include "selects.h"
 #include "notify.h"
 #include "lifetime.h"
 #include "window.h"
@@ -8,6 +9,7 @@ typedef struct
   GbkContext *ctx;
   GbkLoc *start;
   GbkAddress remote;     /* host:folder on the command line (host nullptr: none) */
+  GPtrArray *selects;    /* GbkSelect: --select's, by folder, in order; nullptr: none */
 } App;
 
 /* Also the icon's name (data/icons), as Galley's is. */
@@ -20,9 +22,19 @@ on_activate (GtkApplication *gtk_app, App *app)
   gbk_window_install_accels (gtk_app);
   gbk_edits_init (gtk_app, app->ctx);   /* saves back to other machines; unsent ones offered */
 
-  GbkWindow *w = gbk_window_new (gtk_app, app->ctx, app->start);
-  gtk_widget_show_all (GTK_WIDGET (w));
-  if (app->remote.host != nullptr)
+  if (app->selects != nullptr)
+    for (guint i = 0; i < app->selects->len; i++)
+      {
+        const GbkSelect *sel = g_ptr_array_index (app->selects, i);
+        g_autoptr (GbkLoc) dir = gbk_loc_new_local (sel->dir);
+        GbkWindow *sw = gbk_window_new (gtk_app, app->ctx, dir);
+        gtk_widget_show_all (GTK_WIDGET (sw));
+        gbk_window_select_names (sw, sel->names);
+      }
+  GbkWindow *w = app->selects != nullptr ? nullptr : gbk_window_new (gtk_app, app->ctx, app->start);
+  if (w != nullptr)
+    gtk_widget_show_all (GTK_WIDGET (w));
+  if (w != nullptr && app->remote.host != nullptr)
     gbk_window_open_address (w, &app->remote);   /* says "Connecting…" until it can go */
 
   for (guint i = 0; i < app->ctx->config_errors->len; i++)
@@ -38,15 +50,30 @@ main (int argc, char **argv)
       printf ("quoin %s\n", GBK_VERSION);
       return 0;
     }
-  if (argc > 2)
+  bool select = argc >= 2 && g_str_equal (argv[1], "--select");
+  if ((select && argc < 3) || (!select && argc > 2) || (!select && argc == 2 && argv[1][0] == '-'))
     {
-      fprintf (stderr, "usage: quoin [FOLDER | HOST:FOLDER]\n");
+      fprintf (stderr, "usage: quoin [FOLDER | HOST:FOLDER]\n"
+                       "       quoin --select PATH...   (each in a window on its folder)\n"
+                       "       quoin --version\n");
       return 2;
     }
-
-  App app = { .ctx = gbk_context_new (nullptr) };
   /* Relative paths resolve against where we were started; default: the current dir. */
   g_autofree char *cwd = g_get_current_dir ();
+  g_autoptr (GPtrArray) selects = nullptr;
+  if (select)
+    {
+      g_autoptr (GError) error = nullptr;
+      selects = gbk_selects_parse ((const char *const *) argv + 2, argc - 2, cwd, &error);
+      if (selects == nullptr)
+        {
+          fprintf (stderr, "quoin: %s\n", error->message);
+          return 2;
+        }
+      argc = 1;   /* the rest is the usual start, in the current dir */
+    }
+
+  App app = { .ctx = gbk_context_new (nullptr), .selects = selects };
   /* host:folder (scp's rule) opens there; the window starts here meanwhile. */
   GbkAddress a = { 0 };
   if (argc == 2 && gbk_address_parse (argv[1], &a) && a.host != nullptr)

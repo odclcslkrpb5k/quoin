@@ -2054,6 +2054,79 @@ test_appimages (void)
   rm_rf (root);
 }
 
+/* The view's selection is exactly `names` (char*, in view order). */
+static bool
+selected_are (GbkWindow *w, const char *const *names)
+{
+  size_t n = 0;
+  g_autofree GbkHandle *sel = gbk_view_selected (gbk_window_view (w), &n);
+  size_t want = 0;
+  while (names[want] != nullptr)
+    want++;
+  if (n != want)
+    return false;
+  for (size_t i = 0; i < n; i++)
+    if (sel[i] != gbk_dir_model_find (model_of (w), names[i]))
+      return false;
+  return true;
+}
+
+static bool
+selected_far (void *w)
+{
+  return selected_are (w, (const char *const[]) { "file-0590.txt", nullptr });
+}
+
+static bool
+selected_hidden (void *w)
+{
+  return selected_are (w, (const char *const[]) { ".hidden", "file-0003.txt", nullptr });
+}
+
+/* A window on `root` that is asked, before its folder has loaded, to select `names`. */
+static GbkWindow *
+window_selecting (const char *root, const char *const *names)
+{
+  g_autoptr (GbkLoc) loc = gbk_loc_new_local (root);
+  GbkWindow *w = gbk_window_new (app, ctx, loc);
+  gtk_widget_show_all (GTK_WIDGET (w));
+  g_autoptr (GPtrArray) list = g_ptr_array_new_with_free_func (g_free);
+  for (size_t i = 0; names[i] != nullptr; i++)
+    g_ptr_array_add (list, g_strdup (names[i]));
+  gbk_window_select_names (w, list);
+  wait_at (w, root);
+  return w;
+}
+
+/* quoin --select: the names are selected as the folder loads and the first is scrolled
+ * into view; a hidden one shows hidden files; a missing one is no matter. */
+static void
+test_select (void)
+{
+  g_autofree char *root = g_dir_make_tmp ("gbk-win-select-XXXXXX", nullptr);
+  for (int i = 0; i < 600; i++)
+    {
+      g_autofree char *name = g_strdup_printf ("file-%04d.txt", i);
+      mkdirs (root, (const char *const[]) { name, nullptr });
+    }
+  mkdirs (root, (const char *const[]) { ".hidden", nullptr });
+
+  GbkWindow *w
+      = window_selecting (root, (const char *const[]) { "file-0590.txt", "missing", nullptr });
+  g_assert_true (wait_until (selected_far, w));
+  g_assert_false (gbk_dir_model_show_hidden (model_of (w)));
+  laid_out (w);
+  GtkAdjustment *h = gtk_scrollable_get_hadjustment (GTK_SCROLLABLE (gbk_window_view (w)));
+  g_assert_cmpfloat (gtk_adjustment_get_value (h), >, 0);   /* far along: scrolled to */
+  gtk_widget_destroy (GTK_WIDGET (w));
+
+  w = window_selecting (root, (const char *const[]) { "file-0003.txt", ".hidden", nullptr });
+  g_assert_true (gbk_dir_model_show_hidden (model_of (w)));
+  g_assert_true (wait_until (selected_hidden, w));
+  gtk_widget_destroy (GTK_WIDGET (w));
+  rm_rf (root);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2090,6 +2163,7 @@ main (int argc, char **argv)
   g_test_add_func ("/window/git", test_git);
   g_test_add_func ("/window/views", test_views);
   g_test_add_func ("/window/appimages", test_appimages);
+  g_test_add_func ("/window/select", test_select);
   int status = g_test_run ();
 
   while (gtk_events_pending ())

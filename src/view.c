@@ -59,6 +59,7 @@ struct _GbkView
   int anchor_offset;
   bool anchor_end;
   bool adjusting;
+  bool scroll_pending;   /* scroll to the cursor after the next layout (relayout) */
   guint hscroll_policy, vscroll_policy;
 
   /* Metrics (style_updated). */
@@ -450,6 +451,20 @@ reset_anchor (GbkView *v)
   v->anchor_end = false;
 }
 
+static void scroll_to_index (GbkView *v, size_t i);
+
+/* A scroll to the cursor asked for before the layout could take it. */
+static void
+scroll_if_pending (GbkView *v)
+{
+  if (!v->scroll_pending)
+    return;
+  v->scroll_pending = false;
+  size_t i = v->cursor != GBK_HANDLE_NONE ? index_of (v, v->cursor) : SIZE_MAX;
+  if (i != SIZE_MAX)
+    scroll_to_index (v, i);
+}
+
 static void
 relayout (GbkView *v)
 {
@@ -463,6 +478,7 @@ relayout (GbkView *v)
       int width = gtk_widget_get_allocated_width (GTK_WIDGET (v));
       v->per_row = (size_t) MAX (1, width / v->cell_w);
       update_adjustment (v);
+      scroll_if_pending (v);
       return;
     }
   int height = gtk_widget_get_allocated_height (GTK_WIDGET (v));
@@ -489,6 +505,7 @@ relayout (GbkView *v)
     }
   g_array_index (v->col_x, int, ncols) = x;
   update_adjustment (v);
+  scroll_if_pending (v);
 }
 
 /* Column containing content x coordinate `cx` (clamped). */
@@ -510,6 +527,14 @@ column_at (GbkView *v, int cx)
 static void
 scroll_to_index (GbkView *v, size_t i)
 {
+  /* Not given its size yet (a new window), or not laid out since the item came (the
+   * selection can be set in the same update): scroll after the next layout. */
+  bool laid_out = gtk_widget_get_allocated_width (GTK_WIDGET (v)) > 1
+                  && gtk_widget_get_allocated_height (GTK_WIDGET (v)) > 1
+                  && (v->grid || (v->rows > 0 && i / v->rows < n_columns (v)));
+  v->scroll_pending = !laid_out;
+  if (!laid_out)
+    return;
   if (v->grid)
     {
       if (v->vadj == nullptr || v->per_row == 0 || i >= n_items (v))

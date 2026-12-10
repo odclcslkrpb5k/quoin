@@ -18,6 +18,9 @@ void gbk_window_open (GbkWindow *w, GbkLoc *loc);
 void gbk_window_new_tab (GbkWindow *w, GbkLoc *loc);
 /* What a person typed (see gbk_browser_open_address). */
 void gbk_window_open_address (GbkWindow *w, const GbkAddress *a);
+/* Select these names (char*) in the active tab as they appear, and scroll to them; hidden
+ * files are shown first if any name is one (quoin --select). */
+void gbk_window_select_names (GbkWindow *w, GPtrArray *names);
 GbkLoc *gbk_window_loc (GbkWindow *w);
 GbkView *gbk_window_view (GbkWindow *w);
 const char *gbk_window_status (GbkWindow *w);

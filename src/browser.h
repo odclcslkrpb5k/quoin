@@ -46,7 +46,8 @@ GbkDirModel *gbk_browser_model (const GbkBrowser *b);
 void gbk_browser_set_show_hidden (GbkBrowser *b, bool show);
 void gbk_browser_set_sort (GbkBrowser *b, GbkSortMode sort);
 
-/* Select these names as they appear (e.g. just pasted). Gives up after a short while. */
+/* Select these names as they appear (e.g. just pasted). Gives up a short while after the
+ * folder has loaded. */
 void gbk_browser_select_names (GbkBrowser *b, GPtrArray *names);
 
 /* A transient message shown instead of the usual status, until the selection changes. */

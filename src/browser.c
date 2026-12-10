@@ -212,7 +212,8 @@ gbk_browser_git_failed (const GbkBrowser *b)
 /* ---- pending selection ---- */
 
 /* Select whichever pending names exist (they arrive via live updates, possibly in several
- * batches). Stops once all are there, on navigation, or after a short while. */
+ * batches). Stops once all are there, on navigation, or a short while after the folder
+ * has finished loading (a big one can take longer than that to arrive). */
 static void
 apply_pending_select (GbkBrowser *b)
 {
@@ -239,6 +240,8 @@ static bool
 pending_expired (void *data)
 {
   GbkBrowser *b = data;
+  if (b->model != nullptr && gbk_dir_model_state (b->model) == GBK_DIR_LOADING)
+    return true;   /* again later */
   b->pending_timeout = 0;
   g_clear_pointer (&b->pending_select, g_ptr_array_unref);
   return false;
