@@ -613,10 +613,18 @@ copy_items (GbkWindow *w, GbkBrowser *b, GPtrArray *items, bool cut)
   gbk_browser_set_message (b, msg);
 }
 
+static void on_paste_content (const GbkClipContent *c, void *data);
+
 static void
 on_paste_files (GPtrArray *locs, bool cut, void *data)
 {
   GbkWindow *w = data;
+  /* No files: perhaps something to save as one (a picture, a URL, text). */
+  if (locs->len == 0 && w->paste_dest != nullptr)
+    {
+      gbk_clipboard_get_content (G_OBJECT (w), GTK_WIDGET (w), on_paste_content, w);
+      return;
+    }
   g_autoptr (GbkLoc) dest = g_steal_pointer (&w->paste_dest);
   if (locs->len == 0 || dest == nullptr)
     {
@@ -703,6 +711,7 @@ typedef enum
   NAME_RENAME,          /* `loc` is the item */
   NAME_CREATE_FILE,     /* `loc` is the directory */
   NAME_CREATE_FOLDER,
+  NAME_SAVE,            /* `loc` is the directory; the dialog holds what to save */
 } NameAction;
 
 static void
@@ -714,7 +723,9 @@ on_name_response (GtkDialog *d, int response, GbkWindow *w)
           = (NameAction) GPOINTER_TO_INT (g_object_get_data (G_OBJECT (d), "gbk-action"));
       GbkLoc *loc = g_object_get_data (G_OBJECT (d), "gbk-loc");
       GtkEntry *entry = g_object_get_data (G_OBJECT (d), "gbk-entry");
-      const char *what = act == NAME_RENAME ? "Can't rename" : "Can't create";
+      const char *what = act == NAME_RENAME ? "Can't rename"
+                         : act == NAME_SAVE ? "Can't save"
+                                            : "Can't create";
       /* The entry holds UTF-8; filenames are bytes in the filesystem encoding. */
       g_autoptr (GError) error = nullptr;
       g_autofree char *name
@@ -723,9 +734,13 @@ on_name_response (GtkDialog *d, int response, GbkWindow *w)
         gbk_jobui_error (GTK_WINDOW (w), what, error->message);
       else
         {
-          g_autoptr (GbkJob) job = act == NAME_RENAME
-                                       ? gbk_job_new_rename (loc, name)
-                                       : gbk_job_new_create (loc, name, act == NAME_CREATE_FOLDER);
+          GBytes *bytes = g_object_get_data (G_OBJECT (d), "gbk-bytes");
+          const char *url = g_object_get_data (G_OBJECT (d), "gbk-url");
+          g_autoptr (GbkJob) job = act == NAME_RENAME ? gbk_job_new_rename (loc, name)
+                                   : act != NAME_SAVE
+                                       ? gbk_job_new_create (loc, name, act == NAME_CREATE_FOLDER)
+                                   : url != nullptr ? gbk_job_new_download (url, name, loc)
+                                                    : gbk_job_new_save_bytes (bytes, name, loc);
           start_job (w, job);
         }
     }
@@ -734,14 +749,14 @@ on_name_response (GtkDialog *d, int response, GbkWindow *w)
 
 /* Ask for a name, starting from `initial` (filename bytes). Selects all of it, or only the
  * part before the extension when `select_stem`, so typing replaces the right part. */
-static void
+static GtkWidget *
 name_dialog (GbkWindow *w, NameAction act, GbkLoc *loc, const char *initial, bool select_stem)
 {
-  static const char *const titles[] = { "Rename", "Create File", "Create Folder" };
+  static const char *const titles[] = { "Rename", "Create File", "Create Folder", "Save Pasted" };
+  static const char *const buttons[] = { "_Rename", "C_reate", "C_reate", "_Save" };
   GtkWidget *d = gtk_dialog_new_with_buttons (
       titles[act], GTK_WINDOW (w), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
-      GTK_RESPONSE_CANCEL, act == NAME_RENAME ? "_Rename" : "C_reate", GTK_RESPONSE_ACCEPT,
-      nullptr);
+      GTK_RESPONSE_CANCEL, buttons[act], GTK_RESPONSE_ACCEPT, nullptr);
   gtk_dialog_set_default_response (GTK_DIALOG (d), GTK_RESPONSE_ACCEPT);
   GtkWidget *entry = gtk_entry_new ();
   g_autofree char *shown = g_filename_display_name (initial);
@@ -761,6 +776,7 @@ name_dialog (GbkWindow *w, NameAction act, GbkLoc *loc, const char *initial, boo
   const char *dot = select_stem ? strrchr (shown, '.') : nullptr;
   int end = (dot != nullptr && dot != shown) ? (int) g_utf8_pointer_to_offset (shown, dot) : -1;
   gtk_editable_select_region (GTK_EDITABLE (entry), 0, end);
+  return d;
 }
 
 static void
@@ -787,6 +803,51 @@ create_item (GbkWindow *w, const GbkBrowser *b, GbkLoc *dir, bool folder)
       name = gbk_ops_numbered_name (base, n);
     }
   name_dialog (w, folder ? NAME_CREATE_FOLDER : NAME_CREATE_FILE, dir, name, false);
+}
+
+/* `base`, or "base (n).ext" if the active tab shows `dir` and has that name already. Only
+ * a suggestion: saving never replaces without asking. */
+static char *
+free_name (GbkWindow *w, const GbkLoc *dir, const char *base)
+{
+  const GbkBrowser *b = active (w);
+  GbkDirModel *m = gbk_loc_equal (gbk_browser_loc (b), dir) ? gbk_browser_model (b) : nullptr;
+  g_autofree char *name = g_strdup (base);
+  for (unsigned n = 1; m != nullptr && gbk_dir_model_find (m, name) != GBK_HANDLE_NONE && n < 10000;
+       n++)
+    {
+      g_free (name);
+      name = gbk_ops_numbered_name (base, n);
+    }
+  return g_steal_pointer (&name);
+}
+
+/* Something that isn't files was pasted: ask its name, then save it (or download it). */
+static void
+on_paste_content (const GbkClipContent *c, void *data)
+{
+  GbkWindow *w = data;
+  g_autoptr (GbkLoc) dest = g_steal_pointer (&w->paste_dest);
+  if (dest == nullptr || (c->data == nullptr && c->url == nullptr))
+    {
+      gbk_browser_set_message (active (w), "Nothing to paste");
+      return;
+    }
+  g_autofree char *base = nullptr;
+  if (c->url != nullptr)
+    base = gbk_clip_name_for_url (c->url);
+  else if (c->is_text)
+    base = g_strdup ("Pasted text.txt");
+  else
+    base = g_strconcat (g_str_has_prefix (c->type, "image/") ? "Pasted image" : "Pasted file",
+                        gbk_clip_ext_for_type (c->type), nullptr);
+  g_autofree char *name = free_name (w, dest, base);
+  GtkWidget *d = name_dialog (w, NAME_SAVE, dest, name, true);
+  if (c->url != nullptr)
+    g_object_set_data_full (G_OBJECT (d), "gbk-url", g_strdup (c->url), g_free);
+  else
+    g_object_set_data_full (G_OBJECT (d), "gbk-bytes", g_bytes_ref (c->data),
+                            (GDestroyNotify) g_bytes_unref);
 }
 
 static bool

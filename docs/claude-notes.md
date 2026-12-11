@@ -634,3 +634,26 @@ view has a size, or before relayout has columns for the item (selection set in t
 model update), is done at the end of the next relayout. Was a real bug (selected but not
 scrolled); /window/select catches it. A bare "-x" argument is now refused as an unknown
 option (use ./-x). Native FileManager1 in Quoin: offered, not asked for.
+
+## Paste content (2026-12-11)
+User: pasting raw data (an image) asks a name and saves it; works over network folders;
+a pasted URL is fetched and saved. Decisions (AskUserQuestion): fetch with curl in a
+separate process; plain text is saved too ("Pasted text.txt"); URL name asked FIRST, from
+the URL (gbk_clip_name_for_url, else "download").
+- Flow: paste_into -> gbk_clipboard_get_files; none -> gbk_clipboard_get_content (TARGETS,
+  gbk_clip_pick_target: image/png > other images > image/* > audio/video/pdf > text;
+  text that is ONE http(s) URL (gbk_clip_url) -> URL) -> on_paste_content -> name_dialog
+  NAME_SAVE ("Save Pasted", free_name numbers against the active tab) -> GBK_JOB_SAVE.
+- GBK_JOB_SAVE (job.c): planned as a COPY of a staged file ~/.cache/quoin/paste/XXXXXX/<name>
+  (0700); worker writes the bytes (O_EXCL) or gbk_download()s, then run_transfer: MOVE when
+  here (no double write), COPY to another machine. Staging removed by the worker when done
+  AND in shared_unref (never-started jobs). Conflicts asked as for any copy.
+- download.c (serve_lib): curl -q --fail --location --max-redirs 10 --proto(-redir)
+  =http,https --connect-timeout 30 --speed-limit 1 --speed-time 60 --globoff --output P
+  --url U, via gbk_capture_ticking (capture.c: new tick callback ~200 ms, false cancels);
+  progress = file size; no size limit; error = curl's last stderr line minus "curl: (N) ".
+  curl added to the Dockerfile; tests/http-server.py (python3 -I) + tests/testhttp.h.
+- Tests: test-clip /clip/pick,url,name-for-url; fuzz-clip; test-download; test-job
+  /job/save-bytes,/job/download; test-remotewin /remotewin/save-there; test-window
+  /window/paste-content.
+- Not done: Quoin's own "Copy Full Path" text pastes as a text file containing the path.

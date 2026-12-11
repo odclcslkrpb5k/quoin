@@ -76,6 +76,100 @@ test_locations (void)
   g_assert_cmpuint (none->len, ==, 0);
 }
 
+/* What isn't files: which target is saved, URLs, names from URLs. */
+static const char *
+pick (const char *const *targets, bool *is_text)
+{
+  size_t n = 0;
+  while (targets[n] != nullptr)
+    n++;
+  return gbk_clip_pick_target (targets, n, is_text);
+}
+
+static void
+test_pick (void)
+{
+  bool text = true;
+  /* A browser's "Copy Image": the picture, not its HTML. */
+  g_assert_cmpstr (
+      pick ((const char *const[]) { "TARGETS", "text/html", "image/bmp", "image/png", nullptr },
+            &text),
+      ==, "image/png");
+  g_assert_false (text);
+  g_assert_cmpstr (pick ((const char *const[]) { "image/x-weird", "image/jpeg", nullptr }, &text),
+                   ==, "image/jpeg");
+  g_assert_cmpstr (pick ((const char *const[]) { "image/x-weird", "UTF8_STRING", nullptr }, &text),
+                   ==, "image/x-weird");
+  g_assert_cmpstr (pick ((const char *const[]) { "TEXT", "audio/ogg", nullptr }, &text), ==,
+                   "audio/ogg");
+  g_assert_cmpstr (pick ((const char *const[]) { "application/pdf", "STRING", nullptr }, &text), ==,
+                   "application/pdf");
+  g_assert_cmpstr (
+      pick ((const char *const[]) { "STRING", "UTF8_STRING", "text/html", nullptr }, &text), ==,
+      "UTF8_STRING");
+  g_assert_true (text);
+  g_assert_cmpstr (pick ((const char *const[]) { "TEXT", nullptr }, &text), ==, "TEXT");
+  g_assert_null (pick ((const char *const[]) { "TARGETS", "TIMESTAMP", "image/", "text/html",
+                                               "chromium/x-web-custom-data", nullptr },
+                       &text));
+  g_assert_null (pick ((const char *const[]) { nullptr }, &text));
+}
+
+static void
+url_is (const char *text, const char *want)
+{
+  g_autofree char *got = gbk_clip_url (text, strlen (text));
+  if (g_strcmp0 (got, want) != 0)
+    gbk_fatal ("\"%s\": %s, not %s", text, got, want);
+}
+
+static void
+test_url (void)
+{
+  url_is ("https://example.com/a/report.pdf", "https://example.com/a/report.pdf");
+  url_is ("  HTTP://example.com\n", "HTTP://example.com");
+  url_is ("https://example.com/q?a=1&b=%20", "https://example.com/q?a=1&b=%20");
+  url_is ("https://example.com/a b", nullptr);
+  url_is ("https://example.com/a\nhttps://example.com/b", nullptr);
+  url_is ("ftp://example.com/x", nullptr);
+  url_is ("file:///etc/passwd", nullptr);
+  url_is ("https:///nohost", nullptr);
+  url_is ("example.com", nullptr);
+  url_is ("look at https://example.com", nullptr);
+  url_is ("", nullptr);
+  const char nul[] = "https://example.com/\0x";
+  g_autofree char *got = gbk_clip_url (nul, sizeof nul - 1);
+  g_assert_null (got);
+}
+
+static void
+name_is (const char *url, const char *want)
+{
+  g_autofree char *got = gbk_clip_name_for_url (url);
+  if (g_strcmp0 (got, want) != 0)
+    gbk_fatal ("%s: %s, not %s", url, got, want);
+}
+
+static void
+test_name_for_url (void)
+{
+  name_is ("https://example.com/a/report.pdf", "report.pdf");
+  name_is ("https://example.com/a/My%20File.tar.gz?x=1#frag", "My File.tar.gz");
+  name_is ("https://example.com/dir/", "dir");
+  name_is ("https://example.com", "download");
+  name_is ("https://example.com/", "download");
+  name_is ("https://example.com/a%2Fb", "download");     /* a hidden '/' */
+  name_is ("https://example.com/a%00b", "download");
+  name_is ("https://example.com/..", "download");
+  name_is ("https://example.com/%2E%2E", "download");
+  name_is ("https://example.com/x%0Ay", "download");
+  name_is ("https://example.com/%FF", "download");       /* not UTF-8 */
+  name_is ("not a url", "download");
+  g_assert_cmpstr (gbk_clip_ext_for_type ("image/png"), ==, ".png");
+  g_assert_cmpstr (gbk_clip_ext_for_type ("IMAGE/JPEG"), ==, ".jpg");
+  g_assert_cmpstr (gbk_clip_ext_for_type ("image/x-unknown"), ==, "");
+}
+
 int
 main (int argc, char **argv)
 {
@@ -83,5 +177,8 @@ main (int argc, char **argv)
   g_test_add_func ("/clip/round-trip", test_round_trip);
   g_test_add_func ("/clip/foreign", test_foreign);
   g_test_add_func ("/clip/locations", test_locations);
+  g_test_add_func ("/clip/pick", test_pick);
+  g_test_add_func ("/clip/url", test_url);
+  g_test_add_func ("/clip/name-for-url", test_name_for_url);
   return g_test_run ();
 }

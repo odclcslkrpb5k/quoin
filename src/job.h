@@ -42,6 +42,7 @@ typedef enum
   GBK_JOB_FETCH,             /* files from another machine, to open (gbk_job_new_fetch) */
   GBK_JOB_UPLOAD,            /* an edited copy back to where it came from */
   GBK_JOB_RUN,               /* an action's commands, on another machine (gbk_job_new_run) */
+  GBK_JOB_SAVE,              /* pasted data or a URL as a new file (gbk_job_new_save_bytes) */
 } GbkJobKind;
 
 /* What a FETCH brought. */
@@ -96,6 +97,13 @@ const char *gbk_job_transfer_refusal (const GPtrArray *locs, const GbkLoc *dest)
                                        const GPtrArray *runs);
 [[nodiscard]] GbkJob *gbk_job_new_upload (const char *local, const GbkLoc *target,
                                           const GbkFileToken *base);
+
+/* Save `data` (pasted) as a new file `name` in `dest_dir` (here or on another machine), or
+ * download `url` (download.h) as one. Staged here first, in a private folder under the
+ * cache, then put in place as a copy is: an existing `name` is a conflict, asked as usual.
+ * Nothing is left staged afterwards, whatever happened. */
+[[nodiscard]] GbkJob *gbk_job_new_save_bytes (GBytes *data, const char *name, GbkLoc *dest_dir);
+[[nodiscard]] GbkJob *gbk_job_new_download (const char *url, const char *name, GbkLoc *dest_dir);
 
 void gbk_job_start (GbkJob *job);
 void gbk_job_cancel (GbkJob *job);

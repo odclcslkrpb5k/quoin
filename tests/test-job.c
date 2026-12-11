@@ -1,6 +1,7 @@
 /* Jobs: worker thread + questions + cancellation, driven through the main loop. */
 #include "job.h"
 #include "lifetime.h"
+#include "testhttp.h"
 
 static char *root;
 
@@ -297,10 +298,152 @@ test_remote_refused (void)
   g_assert_false (exists ("r/d/f.txt"));
 }
 
+/* Folders left in the paste staging area (none once jobs are gone). */
+static unsigned
+staged (void)
+{
+  g_autofree char *dir = g_build_filename (g_get_user_cache_dir (), "quoin", "paste", nullptr);
+  g_autoptr (GDir) d = g_dir_open (dir, 0, nullptr);
+  unsigned n = 0;
+  while (d != nullptr && g_dir_read_name (d) != nullptr)
+    n++;
+  return n;
+}
+
+static char *
+contents (const char *rel)
+{
+  g_autofree char *p = g_build_filename (root, rel, nullptr);
+  char *c = nullptr;
+  g_assert_true (g_file_get_contents (p, &c, nullptr, nullptr));
+  return c;
+}
+
+/* Nothing staged, soon: the worker lets go of the staged file just after finishing. */
+static bool
+unstaged (void)
+{
+  int64_t deadline = g_get_monotonic_time () + INT64_C (5) * G_USEC_PER_SEC;
+  while (staged () != 0 && g_get_monotonic_time () < deadline)
+    g_usleep (10000);
+  return staged () == 0;
+}
+
+/* Pasted data saved as a new file; an existing name is a conflict, asked as usual; nothing
+ * is left staged. */
+static void
+test_save_bytes (void)
+{
+  put ("s/keep", "");
+  g_autoptr (GObject) owner = g_object_new (G_TYPE_OBJECT, nullptr);
+  g_autoptr (GbkLoc) dest = L ("s");
+  g_autoptr (GBytes) data = g_bytes_new_static ("PNG bytes", 9);
+  {
+    Watch w = { 0 };
+    g_autoptr (GbkJob) job = gbk_job_new_save_bytes (data, "Pasted image.png", dest);
+    g_assert_cmpint (gbk_job_kind (job), ==, GBK_JOB_SAVE);
+    run_job (job, &w, owner);
+    g_assert_null (w.error);
+    g_assert_cmpint (w.questions, ==, 0);
+    g_autofree char *got = contents ("s/Pasted image.png");
+    g_assert_cmpstr (got, ==, "PNG bytes");
+    g_assert_cmpuint (gbk_job_created (job)->len, ==, 1);
+    g_assert_cmpstr (g_ptr_array_index (gbk_job_created (job), 0), ==, "Pasted image.png");
+  }
+  g_assert_true (unstaged ());
+
+  /* Again: a conflict. Keep both, then skip. */
+  g_autoptr (GBytes) again = g_bytes_new_static ("other", 5);
+  {
+    Watch w = { .answer = GBK_CHOICE_KEEP_BOTH };
+    g_autoptr (GbkJob) job = gbk_job_new_save_bytes (again, "Pasted image.png", dest);
+    run_job (job, &w, owner);
+    g_assert_null (w.error);
+    g_assert_cmpint (w.questions, ==, 1);
+    g_assert_cmpint (w.last_kind, ==, GBK_QUESTION_CONFLICT);
+    g_autofree char *got = contents ("s/Pasted image (1).png");
+    g_assert_cmpstr (got, ==, "other");
+  }
+  {
+    Watch w = { .answer = GBK_CHOICE_SKIP };
+    g_autoptr (GbkJob) job = gbk_job_new_save_bytes (again, "Pasted image.png", dest);
+    run_job (job, &w, owner);
+    g_assert_null (w.error);
+    g_autofree char *got = contents ("s/Pasted image.png");
+    g_assert_cmpstr (got, ==, "PNG bytes");
+  }
+  g_assert_true (unstaged ());
+
+  /* A name that can't be one: refused before anything is written. */
+  {
+    Watch w = { 0 };
+    g_autoptr (GbkJob) job = gbk_job_new_save_bytes (data, "a/b", dest);
+    run_job (job, &w, owner);
+    g_assert_nonnull (w.error);
+    g_clear_error (&w.error);
+  }
+  g_assert_true (unstaged ());
+}
+
+/* A URL downloaded as a new file; a failed or cancelled one leaves nothing anywhere. */
+static void
+test_download (void)
+{
+  g_autofree char *base = nullptr;
+  GSubprocess *server = testhttp_start (&base);
+  put ("dl/keep", "");
+  g_autoptr (GObject) owner = g_object_new (G_TYPE_OBJECT, nullptr);
+  g_autoptr (GbkLoc) dest = L ("dl");
+  {
+    g_autofree char *url = g_strconcat (base, "/redirect", nullptr);
+    Watch w = { 0 };
+    g_autoptr (GbkJob) job = gbk_job_new_download (url, "file.bin", dest);
+    run_job (job, &w, owner);
+    g_assert_null (w.error);
+    g_autofree char *p = g_build_filename (root, "dl", "file.bin", nullptr);
+    g_autofree char *got = nullptr;
+    size_t len = 0;
+    g_assert_true (g_file_get_contents (p, &got, &len, nullptr));
+    g_autofree uint8_t *want = testhttp_file_bytes ();
+    g_assert_cmpmem (got, len, want, TESTHTTP_FILE_BYTES);
+  }
+  {
+    g_autofree char *url = g_strconcat (base, "/missing", nullptr);
+    Watch w = { 0 };
+    g_autoptr (GbkJob) job = gbk_job_new_download (url, "missing", dest);
+    run_job (job, &w, owner);
+    g_assert_error (w.error, G_IO_ERROR, G_IO_ERROR_FAILED);
+    g_clear_error (&w.error);
+    g_assert_false (exists ("dl/missing"));
+  }
+  {
+    g_autofree char *url = g_strconcat (base, "/slow", nullptr);
+    Watch w = { 0 };
+    g_autoptr (GbkJob) job = gbk_job_new_download (url, "slow", dest);
+    w.job = job;
+    gbk_connect (owner, job, "finished", G_CALLBACK (on_finished), &w);
+    gbk_job_start (job);
+    int64_t until = g_get_monotonic_time () + G_USEC_PER_SEC / 2;
+    while (g_get_monotonic_time () < until)
+      g_main_context_iteration (nullptr, false);
+    gbk_job_cancel (job);
+    wait_finished (&w);
+    g_assert_error (w.error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+    g_clear_error (&w.error);
+    g_assert_false (exists ("dl/slow"));
+  }
+  g_assert_true (no_jobs ());
+  g_assert_true (unstaged ());
+  testhttp_stop (server);
+}
+
 int
 main (int argc, char **argv)
 {
   root = g_dir_make_tmp ("gbk-job-XXXXXX", nullptr);
+  /* Staged pastes go under the cache: a private one, looked into by the tests. */
+  g_autofree char *cache = g_build_filename (root, "cache", nullptr);
+  g_setenv ("XDG_CACHE_HOME", cache, true);
   g_test_init (&argc, &argv, nullptr);
   g_test_add_func ("/job/copy", test_copy);
   g_test_add_func ("/job/conflict-answers", test_conflict_answers);
@@ -309,6 +452,8 @@ main (int argc, char **argv)
   g_test_add_func ("/job/rename-error", test_rename_error);
   g_test_add_func ("/job/create-info-executable", test_create_info_executable);
   g_test_add_func ("/job/remote-refused", test_remote_refused);
+  g_test_add_func ("/job/save-bytes", test_save_bytes);
+  g_test_add_func ("/job/download", test_download);
   int status = g_test_run ();
   if (!no_jobs () || gbk_lifetime_live () != 0)
     gbk_fatal ("jobs or registrations leaked");

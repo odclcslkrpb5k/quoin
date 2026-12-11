@@ -11,6 +11,7 @@
 #include "job.h"
 #include "lifetime.h"
 #include "props.h"
+#include "testhttp.h"
 #include "testgit.h"
 #include "window.h"
 
@@ -1592,6 +1593,65 @@ test_between_machines (void)
   g_assert_false (exists ("data/mv.txt"));
 }
 
+static void
+keep_both (GbkJob *job, GbkQuestion *q, int *asked)
+{
+  g_assert_cmpint (q->kind, ==, GBK_QUESTION_CONFLICT);
+  ++*asked;
+  gbk_job_answer (job, GBK_CHOICE_KEEP_BOTH, false);
+}
+
+/* Pasting what isn't files into a folder on another machine: the bytes, a download, and a
+ * conflict there asked here; nothing left staged here. */
+static void
+test_save_there (void)
+{
+  put ("pastes/keep", "");
+  g_autoptr (GbkLoc) dest = there ("ws", "pastes");
+  g_autoptr (GBytes) data = g_bytes_new_static ("picture", 7);
+  g_autoptr (GbkJob) save = gbk_job_new_save_bytes (data, "Pasted image.png", dest);
+  g_autoptr (GError) e1 = run_job (save);
+  g_assert_no_error (e1);
+  g_autofree char *got = content_of ("pastes/Pasted image.png");
+  g_assert_cmpstr (got, ==, "picture");
+
+  g_autofree char *base = nullptr;
+  GSubprocess *server = testhttp_start (&base);
+  g_autofree char *url = g_strconcat (base, "/file.bin", nullptr);
+  g_autoptr (GbkJob) download = gbk_job_new_download (url, "file.bin", dest);
+  g_autoptr (GError) e2 = run_job (download);
+  g_assert_no_error (e2);
+  testhttp_stop (server);
+  g_autofree char *p = g_build_filename (home, "pastes", "file.bin", nullptr);
+  g_autofree char *bytes = nullptr;
+  size_t len = 0;
+  g_assert_true (g_file_get_contents (p, &bytes, &len, nullptr));
+  g_autofree uint8_t *want = testhttp_file_bytes ();
+  g_assert_cmpmem (bytes, len, want, TESTHTTP_FILE_BYTES);
+
+  /* The same name again: asked here, answered keep both. */
+  g_autoptr (GbkJob) again = gbk_job_new_save_bytes (data, "Pasted image.png", dest);
+  int asked = 0;
+  gbk_connect (G_OBJECT (again), again, "question", G_CALLBACK (keep_both), &asked);
+  g_autoptr (GError) e3 = run_job (again);
+  g_assert_cmpint (asked, ==, 1);
+  g_assert_no_error (e3);
+  g_autofree char *both = content_of ("pastes/Pasted image (1).png");
+  g_assert_cmpstr (both, ==, "picture");
+
+  g_autofree char *stage = g_build_filename (g_get_user_cache_dir (), "quoin", "paste", nullptr);
+  int64_t deadline = g_get_monotonic_time () + INT64_C (5) * G_USEC_PER_SEC;
+  for (;;)
+    {
+      g_autoptr (GDir) d = g_dir_open (stage, 0, nullptr);
+      if (d == nullptr || g_dir_read_name (d) == nullptr)
+        break;
+      if (g_get_monotonic_time () > deadline)
+        gbk_fatal ("a paste is still staged");
+      g_usleep (10000);
+    }
+}
+
 static GPtrArray *
 argv_of (const char *first, ...)
 {
@@ -1762,6 +1822,7 @@ main (int argc, char **argv)
   g_test_add_func ("/remotewin/actions-there", test_actions_there);
   g_test_add_func ("/remotewin/git-there", test_git_there);
   g_test_add_func ("/remotewin/drop-edits", test_drop_edits);
+  g_test_add_func ("/remotewin/save-there", test_save_there);
   int status = g_test_run ();
 
   while (gtk_events_pending ())

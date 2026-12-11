@@ -26,7 +26,7 @@ gui_tests = ['view', 'window', 'devices', 'remotewin']
 gui_test_deps = deps + [dependency('x11'), dependency('xtst')]
 test_inc = [config_inc, core_inc]
 
-unit_tests = ['lifetime', 'filetype', 'natsort', 'loc', 'dirmodel', 'scanner', 'command', 'config', 'menu', 'open', 'fileops', 'clip', 'job', 'proto', 'peer', 'notify', 'serve', 'conn', 'remote', 'sshd', 'git', 'appimage', 'selects']
+unit_tests = ['lifetime', 'filetype', 'natsort', 'loc', 'dirmodel', 'scanner', 'command', 'config', 'menu', 'open', 'fileops', 'clip', 'job', 'proto', 'peer', 'notify', 'serve', 'conn', 'remote', 'sshd', 'git', 'appimage', 'selects', 'download']
 fuzz_targets = ['filetype', 'natsort', 'inotify', 'entry', 'command', 'config', 'clip', 'proto', 'git', 'appimage']
 
 if not get_option('fuzzing')

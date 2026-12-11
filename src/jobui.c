@@ -39,6 +39,7 @@ verb (GbkJob *job)
     case GBK_JOB_FETCH: return "Downloading";
     case GBK_JOB_UPLOAD: return "Uploading";
     case GBK_JOB_RUN: return "Running";
+    case GBK_JOB_SAVE: return "Saving";
     default: return "Working";
     }
 }

@@ -72,6 +72,12 @@ program that won't start. On anything else, [build from source](#building).
   them. Dropping files *into* Quoin (onto a folder, empty space or a path bar button)
   always asks first: **Move Here**, **Copy Here** or **Cancel**, at the pointer. Nothing is
   moved by accident. This works between Quoin windows on any machines too (see below).
+- **Paste anything:** with no files on the clipboard, Ctrl+V saves what is there as a new
+  file, after asking its name: a picture ("Pasted image.png"), other media, or text
+  ("Pasted text.txt"). A copied web address (http or https) is downloaded instead, named
+  after its file. Downloads run `curl` in a process of its own, with progress and Cancel;
+  nothing is left behind if one fails. This works in folders on other machines too, and an
+  existing name is asked about as for any paste.
 - **Copies are like `cp -a`:** permissions, ownership (where allowed), timestamps,
   extended attributes and ACLs, hard links within the copy, and special files are kept.
 - **Create files and folders** from the right-click menu on empty space.

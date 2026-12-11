@@ -1,7 +1,7 @@
 /* Running a program to its end and keeping what it prints: git (git.h) and the AppImage
- * reader (appicons.h). Never through a shell. stdin is /dev/null; the program gets a
- * session of its own and default signals, and is killed with everything it started when
- * it is cancelled, takes too long or prints too much. Blocking: worker threads only. */
+ * reader (appicons.h), downloads (download.h). Never through a shell. stdin is /dev/null; the
+ * program gets a session of its own and default signals, and is killed with everything it started
+ * when it is cancelled, takes too long or prints too much. Blocking: worker threads only. */
 #pragma once
 
 typedef struct
@@ -22,6 +22,15 @@ void gbk_captured_clear (GbkCaptured *c);
 [[nodiscard]] bool gbk_capture (const char *const *argv, const char *const *envp, const char *cwd,
                                 int cancel_fd, int timeout_ms, size_t out_max, GbkCaptured *out,
                                 GError **error);
+
+/* The same, calling `tick(tick_data)` about every GBK_CAPTURE_TICK_MS while it runs (for
+ * progress); when that returns false, it is cancelled as by `cancel_fd`. */
+typedef bool (*GbkCaptureTick) (void *data);
+[[nodiscard]] bool gbk_capture_ticking (const char *const *argv, const char *const *envp,
+                                        const char *cwd, int cancel_fd, int timeout_ms,
+                                        size_t out_max, GbkCaptureTick tick, void *tick_data,
+                                        GbkCaptured *out, GError **error);
+#define GBK_CAPTURE_TICK_MS 200
 
 /* The last line of what it said on stderr (valid UTF-8; "" if nothing). g_free. */
 [[nodiscard]] char *gbk_captured_last_line (const GbkCaptured *c);

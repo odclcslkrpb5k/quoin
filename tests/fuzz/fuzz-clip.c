@@ -33,5 +33,11 @@ LLVMFuzzerTestOneInput (const uint8_t *data, size_t size)
       g_assert (gbk_loc_equal (a, g_ptr_array_index (back, i)));
       g_assert (gbk_loc_host (a) == nullptr || gbk_host_valid (gbk_loc_host (a)));
     }
+  /* What isn't files: a URL is one line without spaces; a name has no '/'. */
+  g_autofree char *url = gbk_clip_url ((const char *) data, size);
+  g_assert (url == nullptr || (strpbrk (url, " \n\t") == nullptr && url[0] != '\0'));
+  g_autofree char *as_text = g_strndup ((const char *) data, size);
+  g_autofree char *name = gbk_clip_name_for_url (as_text);
+  g_assert (name[0] != '\0' && strchr (name, '/') == nullptr && strcmp (name, "..") != 0);
   return 0;
 }

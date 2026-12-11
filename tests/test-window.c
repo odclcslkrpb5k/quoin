@@ -2127,6 +2127,114 @@ test_select (void)
   rm_rf (root);
 }
 
+typedef struct
+{
+  GbkWindow *w;
+  const char *text;
+} StatusCtx;
+
+static bool
+status_has (void *data)
+{
+  const StatusCtx *c = data;
+  return strstr (gbk_window_status (c->w), c->text) != nullptr;
+}
+
+/* The CLIPBOARD as another application leaves it: `bytes` as `target`. */
+static void
+offer_get (GtkClipboard *cb G_GNUC_UNUSED, GtkSelectionData *sd, guint info G_GNUC_UNUSED,
+           void *data)
+{
+  GBytes *b = data;
+  size_t len;
+  const uint8_t *p = g_bytes_get_data (b, &len);
+  gtk_selection_data_set (sd, gtk_selection_data_get_target (sd), 8, p, (int) len);
+}
+
+static void
+offer_clear (GtkClipboard *cb G_GNUC_UNUSED, void *data)
+{
+  g_bytes_unref (data);
+}
+
+static void
+offer (GtkWidget *w, const char *target, const void *data, size_t len)
+{
+  g_autofree char *name = g_strdup (target);   /* GtkTargetEntry's isn't const */
+  GtkTargetEntry t = { name, 0, 0 };
+  if (!gtk_clipboard_set_with_data (gtk_widget_get_clipboard (w, GDK_SELECTION_CLIPBOARD), &t, 1,
+                                    offer_get, offer_clear, g_bytes_new (data, len)))
+    gbk_fatal ("clipboard not taken");
+}
+
+static bool
+file_is (void *data)
+{
+  const char *const *pc = data;   /* path, contents */
+  g_autofree char *got = nullptr;
+  return g_file_get_contents (pc[0], &got, nullptr, nullptr) && g_strcmp0 (got, pc[1]) == 0;
+}
+
+/* Pasting what isn't files: a picture and text are saved under the name asked; a URL
+ * suggests its file's name. */
+static void
+test_paste_content (void)
+{
+  g_autofree char *root = g_dir_make_tmp ("gbk-win-paste-XXXXXX", nullptr);
+  mkdirs (root, (const char *const[]) { "Pasted image.png", nullptr });
+  g_autoptr (GbkLoc) loc = gbk_loc_new_local (root);
+  GbkWindow *w = gbk_window_new (app, ctx, loc);
+  gtk_widget_show_all (GTK_WIDGET (w));
+  wait_at (w, root);
+
+  /* A picture: "Pasted image.png" is taken, so "Pasted image (1).png". */
+  offer (GTK_WIDGET (w), "image/png", "\x89PNG fake", 9);
+  send_key_to_window (w, GDK_KEY_v, GDK_CONTROL_MASK);
+  GtkEntry *entry = name_entry ("Save Pasted");
+  g_assert_cmpstr (gtk_entry_get_text (entry), ==, "Pasted image (1).png");
+  gtk_dialog_response (GTK_DIALOG (find_toplevel (GTK_TYPE_DIALOG, "Save Pasted")),
+                       GTK_RESPONSE_ACCEPT);
+  g_autofree char *img = g_build_filename (root, "Pasted image (1).png", nullptr);
+  const char *img_want[] = { img, "\x89PNG fake" };
+  g_assert_true (wait_until (file_is, img_want));
+  NameCtx c1 = { w, "Pasted image (1).png" };
+  g_assert_true (wait_until (cursor_is, &c1));
+
+  /* Text, under a typed name. */
+  gtk_clipboard_set_text (gtk_widget_get_clipboard (GTK_WIDGET (w), GDK_SELECTION_CLIPBOARD),
+                          "a note\nwith two lines", -1);
+  send_key_to_window (w, GDK_KEY_v, GDK_CONTROL_MASK);
+  entry = name_entry ("Save Pasted");
+  g_assert_cmpstr (gtk_entry_get_text (entry), ==, "Pasted text.txt");
+  gtk_entry_set_text (entry, "note.txt");
+  gtk_dialog_response (GTK_DIALOG (find_toplevel (GTK_TYPE_DIALOG, "Save Pasted")),
+                       GTK_RESPONSE_ACCEPT);
+  g_autofree char *note = g_build_filename (root, "note.txt", nullptr);
+  const char *note_want[] = { note, "a note\nwith two lines" };
+  g_assert_true (wait_until (file_is, note_want));
+
+  /* A URL: named for its file. Cancelled: nothing is fetched. */
+  gtk_clipboard_set_text (gtk_widget_get_clipboard (GTK_WIDGET (w), GDK_SELECTION_CLIPBOARD),
+                          " https://example.invalid/docs/My%20Report.pdf ", -1);
+  send_key_to_window (w, GDK_KEY_v, GDK_CONTROL_MASK);
+  entry = name_entry ("Save Pasted");
+  g_assert_cmpstr (gtk_entry_get_text (entry), ==, "My Report.pdf");
+  gtk_dialog_response (GTK_DIALOG (find_toplevel (GTK_TYPE_DIALOG, "Save Pasted")),
+                       GTK_RESPONSE_CANCEL);
+  run_for_ms (200);
+  g_autofree char *report = g_build_filename (root, "My Report.pdf", nullptr);
+  g_assert_false (g_file_test (report, G_FILE_TEST_EXISTS));
+
+  /* Nothing there: said so. */
+  gtk_clipboard_clear (gtk_widget_get_clipboard (GTK_WIDGET (w), GDK_SELECTION_CLIPBOARD));
+  offer (GTK_WIDGET (w), "chromium/x-web-custom-data", "x", 1);
+  send_key_to_window (w, GDK_KEY_v, GDK_CONTROL_MASK);
+  StatusCtx sc = { w, "Nothing to paste" };
+  g_assert_true (wait_until (status_has, &sc));
+  gtk_widget_destroy (GTK_WIDGET (w));
+  rm_rf (root);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2164,6 +2272,7 @@ main (int argc, char **argv)
   g_test_add_func ("/window/views", test_views);
   g_test_add_func ("/window/appimages", test_appimages);
   g_test_add_func ("/window/select", test_select);
+  g_test_add_func ("/window/paste-content", test_paste_content);
   int status = g_test_run ();
 
   while (gtk_events_pending ())

@@ -1,4 +1,5 @@
 #include "job.h"
+#include "download.h"
 #include "lifetime.h"
 #include "remote.h"
 
@@ -56,6 +57,12 @@ typedef struct
   /* A copy or move between two other machines: the destination's job reads the sources
    * through `answerer` here, which reads them from the other machine through `via`. */
   GbkSource *via;
+  /* SAVE: the bytes, or the URL to download, staged as `stage_path` (in its own folder,
+   * `stage_dir`) and copied from there; both removed when this is freed. */
+  GBytes *save_data;
+  char *save_url;
+  char *stage_dir;
+  char *stage_path;
   int64_t last_progress;   /* worker only */
 } Shared;
 
@@ -136,6 +143,15 @@ shared_unref (Shared *s)
   g_free (s->name);
   g_clear_pointer (&s->runs, g_ptr_array_unref);
   gbk_source_free (s->via);
+  if (s->stage_dir != nullptr)
+    {
+      unlink (s->stage_path);
+      rmdir (s->stage_dir);
+    }
+  g_free (s->stage_path);
+  g_free (s->stage_dir);
+  g_clear_pointer (&s->save_data, g_bytes_unref);
+  g_free (s->save_url);
   g_free (s);
 }
 
@@ -149,9 +165,10 @@ post_msg (Shared *s, Msg *m)
 }
 
 static bool
-is_cancelled (Shared *s)
+is_cancelled (const Shared *s)
 {
-  return g_atomic_int_get (&s->cancelled) != 0;
+  /* Not g_atomic_int_get: it takes no pointer to const. */
+  return __atomic_load_n (&s->cancelled, __ATOMIC_SEQ_CST) != 0;
 }
 
 /* ---- worker side ---- */
@@ -442,6 +459,7 @@ run_there (Shared *s, const GbkOpsHooks *hooks, GPtrArray *created, GError **err
     case GBK_JOB_INFO:
     case GBK_JOB_FETCH:
     case GBK_JOB_UPLOAD:
+    case GBK_JOB_SAVE:
     case GBK_JOB_RUN:   /* run_commands */
     default: gbk_fatal ("job kind %d doesn't run there this way", (int) s->kind);
     }
@@ -456,6 +474,64 @@ run_there (Shared *s, const GbkOpsHooks *hooks, GPtrArray *created, GError **err
 /* The result travels as `error` alone, so it must say what the return value said: false
  * exactly when the error is set (GError's convention). Read the error only after the call
  * has returned: as two arguments of one call, their order is unspecified. */
+/* `data` as the new file `path`. */
+[[nodiscard]] static bool
+write_new (const char *path, GBytes *data, GError **error)
+{
+  int fd = open (path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0666);
+  size_t len;
+  const uint8_t *p = g_bytes_get_data (data, &len);
+  int err = fd < 0 ? errno : 0;
+  while (err == 0 && len > 0)
+    {
+      ssize_t n = write (fd, p, len);
+      if (n < 0 && errno == EINTR)
+        continue;
+      if (n <= 0)
+        err = n < 0 ? errno : EIO;
+      else
+        {
+          p += n;
+          len -= (size_t) n;
+        }
+    }
+  if (fd >= 0 && close (fd) != 0 && err == 0)
+    err = errno;
+  if (err != 0)
+    g_set_error (error, G_IO_ERROR, (int) g_io_error_from_errno (err), "Can't write %s: %s", path,
+                 g_strerror (err));
+  return err == 0;
+}
+
+static bool
+save_tick (uint64_t bytes, void *data)
+{
+  Shared *s = data;
+  hook_progress (bytes, 0, s->stage_path, s);
+  return !is_cancelled (s);
+}
+
+/* SAVE: stage the bytes or the download here, then put it in place like any copy (here:
+ * moved, so a big download isn't written twice; to another machine: copied there). */
+[[nodiscard]] static bool
+run_save (Shared *s, const GbkOpsHooks *hooks, GPtrArray *created, GError **error)
+{
+  bool ok = s->save_url != nullptr ? gbk_download (s->save_url, s->stage_path, save_tick, s, error)
+                                   : write_new (s->stage_path, s->save_data, error);
+  if (ok && is_cancelled (s))
+    {
+      g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled");
+      ok = false;
+    }
+  bool here = s->asker == nullptr && s->source == nullptr;
+  if (ok)
+    ok = run_transfer (s, here ? GBK_OP_MOVE : GBK_OP_COPY, hooks, created, error);
+  /* Done with it, whatever happened (and again when freed, for a job never started). */
+  unlink (s->stage_path);
+  rmdir (s->stage_dir);
+  return ok;
+}
+
 static void
 agree (bool ok, const GError *error)
 {
@@ -475,7 +551,7 @@ worker (void *data)
   const char *first = g_ptr_array_index (s->sources, 0);
   bool ok;
   if (s->asker != nullptr && s->kind != GBK_JOB_COPY && s->kind != GBK_JOB_MOVE
-      && s->kind != GBK_JOB_UPLOAD)
+      && s->kind != GBK_JOB_UPLOAD && s->kind != GBK_JOB_SAVE)
     {
       ok = run_there (s, &hooks, done->created, &done->error);
       agree (ok, done->error);
@@ -525,6 +601,10 @@ worker (void *data)
       break;
     case GBK_JOB_UPLOAD:
       ok = run_upload (s, &hooks, done);
+      agree (ok, done->error);
+      break;
+    case GBK_JOB_SAVE:
+      ok = run_save (s, &hooks, done->created, &done->error);
       agree (ok, done->error);
       break;
     case GBK_JOB_RUN:   /* always there: run_there */
@@ -1000,6 +1080,50 @@ gbk_job_new_upload (const char *local, const GbkLoc *target, const GbkFileToken 
   s->dest = g_strdup (gbk_loc_path (target));
   s->base = *base;
   return job;
+}
+
+/* SAVE: staged in a folder of its own under the cache, then copied to `dest_dir` as any
+ * copy is (wherever that is). */
+static GbkJob *
+job_new_save (GBytes *data, const char *url, const char *name, GbkLoc *dest_dir)
+{
+  g_autoptr (GError) why = nullptr;
+  g_autofree char *base = g_build_filename (g_get_user_cache_dir (), "quoin", "paste", nullptr);
+  g_autofree char *dir = g_build_filename (base, "XXXXXX", nullptr);
+  bool valid = gbk_ops_valid_name (name, &why);
+  bool made
+      = valid && g_mkdir_with_parents (base, 0700) == 0 && g_mkdtemp_full (dir, 0700) != nullptr;
+  if (valid && !made)
+    why = g_error_new (G_IO_ERROR, (int) g_io_error_from_errno (errno), "Can't make %s: %s", base,
+                       g_strerror (errno));
+  g_autofree char *stage = g_build_filename (made ? dir : base, valid ? name : "invalid", nullptr);
+  g_autoptr (GPtrArray) one = gbk_loc_array_new ();
+  g_ptr_array_add (one, gbk_loc_new_local (stage));
+  GbkJob *job = job_new (GBK_JOB_COPY, one, dest_dir);
+  Shared *s = job->s;
+  s->kind = GBK_JOB_SAVE;
+  if (made)
+    {
+      s->stage_dir = g_steal_pointer (&dir);
+      s->stage_path = g_steal_pointer (&stage);
+    }
+  else if (s->refused == nullptr)
+    s->refused = g_steal_pointer (&why);
+  s->save_data = data != nullptr ? g_bytes_ref (data) : nullptr;
+  s->save_url = g_strdup (url);
+  return job;
+}
+
+GbkJob *
+gbk_job_new_save_bytes (GBytes *data, const char *name, GbkLoc *dest_dir)
+{
+  return job_new_save (data, nullptr, name, dest_dir);
+}
+
+GbkJob *
+gbk_job_new_download (const char *url, const char *name, GbkLoc *dest_dir)
+{
+  return job_new_save (nullptr, url, name, dest_dir);
 }
 
 const GPtrArray *

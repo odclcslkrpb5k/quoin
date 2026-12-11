@@ -96,6 +96,15 @@ bool
 gbk_capture (const char *const *argv, const char *const *envp, const char *cwd, int cancel_fd,
              int timeout_ms, size_t out_max, GbkCaptured *out, GError **error)
 {
+  return gbk_capture_ticking (argv, envp, cwd, cancel_fd, timeout_ms, out_max, nullptr, nullptr,
+                              out, error);
+}
+
+bool
+gbk_capture_ticking (const char *const *argv, const char *const *envp, const char *cwd,
+                     int cancel_fd, int timeout_ms, size_t out_max, GbkCaptureTick tick,
+                     void *tick_data, GbkCaptured *out, GError **error)
+{
   memset (out, 0, sizeof *out);
   int o[2], e[2];
   if (pipe2 (o, O_CLOEXEC) != 0)
@@ -141,13 +150,15 @@ gbk_capture (const char *const *argv, const char *const *envp, const char *cwd, 
       };
       /* With both pipes closed, only the exit is left to wait for: look now and then. */
       int wait_ms = out_open || err_open ? (int) MIN (left_ms, 1000) : WAIT_POLL_MS;
+      if (tick != nullptr)
+        wait_ms = MIN (wait_ms, GBK_CAPTURE_TICK_MS);
       int n = poll (p, 3, wait_ms);
       if (n < 0 && errno != EINTR)
         {
           end = RUN_CANCELLED; /* can't wait any more: stop it */
           break;
         }
-      if (cancel_fd >= 0 && (p[2].revents & POLLIN))
+      if ((cancel_fd >= 0 && (p[2].revents & POLLIN)) || (tick != nullptr && !tick (tick_data)))
         end = RUN_CANCELLED;
       if (out_open && (p[0].revents & (POLLIN | POLLHUP | POLLERR)))
         out_open = drain (o[0], data, 0);

@@ -133,3 +133,121 @@ gbk_clip_parse_locs (const char *data, size_t len, bool *cut)
     }
   return out;
 }
+
+/* ---- what isn't files ---- */
+
+static const char *const IMAGES[] = { "image/png",     "image/jpeg", "image/webp", "image/gif",
+                                      "image/svg+xml", "image/avif", "image/bmp",  "image/tiff" };
+static const char *const TEXTS[]
+    = { "UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING", "TEXT" };
+
+static bool
+has_target (const char *const *targets, size_t n, const char *want)
+{
+  for (size_t i = 0; i < n; i++)
+    if (targets[i] != nullptr && g_ascii_strcasecmp (targets[i], want) == 0)
+      return true;
+  return false;
+}
+
+/* The first of `targets` starting with `prefix` (or equal to `exact`). */
+static const char *
+first_with (const char *const *targets, size_t n, const char *prefix, const char *exact)
+{
+  for (size_t i = 0; i < n; i++)
+    if (targets[i] != nullptr
+        && ((prefix != nullptr && g_ascii_strncasecmp (targets[i], prefix, strlen (prefix)) == 0
+             && targets[i][strlen (prefix)] != '\0')
+            || (exact != nullptr && g_ascii_strcasecmp (targets[i], exact) == 0)))
+      return targets[i];
+  return nullptr;
+}
+
+const char *
+gbk_clip_pick_target (const char *const *targets, size_t n, bool *is_text)
+{
+  *is_text = false;
+  for (size_t i = 0; i < G_N_ELEMENTS (IMAGES); i++)
+    if (has_target (targets, n, IMAGES[i]))
+      return IMAGES[i];
+  const char *other = first_with (targets, n, "image/", nullptr);
+  if (other == nullptr)
+    other = first_with (targets, n, "audio/", nullptr);
+  if (other == nullptr)
+    other = first_with (targets, n, "video/", nullptr);
+  if (other == nullptr)
+    other = first_with (targets, n, nullptr, "application/pdf");
+  if (other != nullptr)
+    return other;
+  for (size_t i = 0; i < G_N_ELEMENTS (TEXTS); i++)
+    if (has_target (targets, n, TEXTS[i]))
+      {
+        *is_text = true;
+        return TEXTS[i];
+      }
+  return nullptr;
+}
+
+char *
+gbk_clip_url (const char *text, size_t len)
+{
+  if (len > 8192 || memchr (text, '\0', len) != nullptr)
+    return nullptr;
+  g_autofree char *s = g_strndup (text, len);
+  g_strstrip (s);
+  for (const char *c = s; *c != '\0'; c++)
+    if ((unsigned char) *c <= ' ' || (unsigned char) *c == 0x7f)
+      return nullptr;               /* one URL: no spaces, lines or controls inside */
+  if (!g_utf8_validate (s, -1, nullptr))
+    return nullptr;
+  g_autoptr (GUri) uri = g_uri_parse (s, G_URI_FLAGS_ENCODED, nullptr);
+  if (uri == nullptr)
+    return nullptr;
+  const char *scheme = g_uri_get_scheme (uri);
+  const char *host = g_uri_get_host (uri);
+  if ((g_ascii_strcasecmp (scheme, "http") != 0 && g_ascii_strcasecmp (scheme, "https") != 0)
+      || host == nullptr || host[0] == '\0')
+    return nullptr;
+  return g_steal_pointer (&s);
+}
+
+char *
+gbk_clip_name_for_url (const char *url)
+{
+  g_autoptr (GUri) uri = g_uri_parse (url, G_URI_FLAGS_ENCODED, nullptr);
+  const char *path = uri != nullptr ? g_uri_get_path (uri) : nullptr;
+  if (path == nullptr)
+    return g_strdup ("download");
+  g_autofree char *trimmed = g_strdup (path);
+  size_t len = strlen (trimmed);
+  while (len > 0 && trimmed[len - 1] == '/')
+    trimmed[--len] = '\0';
+  const char *slash = strrchr (trimmed, '/');
+  const char *last = slash != nullptr ? slash + 1 : trimmed;
+  /* nullptr if it hides a '/' or a NUL. */
+  g_autofree char *name = g_uri_unescape_string (last, "/");
+  if (name == nullptr || name[0] == '\0' || strcmp (name, ".") == 0 || strcmp (name, "..") == 0
+      || strlen (name) > 200 || !g_utf8_validate (name, -1, nullptr))
+    return g_strdup ("download");
+  for (const char *c = name; *c != '\0'; c++)
+    if ((unsigned char) *c < ' ' || (unsigned char) *c == 0x7f)
+      return g_strdup ("download");
+  return g_steal_pointer (&name);
+}
+
+const char *
+gbk_clip_ext_for_type (const char *type)
+{
+  static const char *const map[][2] = {
+    { "image/png", ".png" },       { "image/jpeg", ".jpg" },    { "image/webp", ".webp" },
+    { "image/gif", ".gif" },       { "image/svg+xml", ".svg" }, { "image/avif", ".avif" },
+    { "image/bmp", ".bmp" },       { "image/tiff", ".tiff" },   { "image/x-icon", ".ico" },
+    { "application/pdf", ".pdf" }, { "audio/mpeg", ".mp3" },    { "audio/ogg", ".ogg" },
+    { "audio/wav", ".wav" },       { "audio/x-wav", ".wav" },   { "audio/flac", ".flac" },
+    { "video/mp4", ".mp4" },       { "video/webm", ".webm" },   { "text/plain", ".txt" },
+  };
+  for (size_t i = 0; i < G_N_ELEMENTS (map); i++)
+    if (g_ascii_strcasecmp (type, map[i][0]) == 0)
+      return map[i][1];
+  return "";
+}

@@ -202,3 +202,102 @@ gbk_clipboard_get_files (GObject *owner, GtkWidget *widget, GbkFilesFunc fn, voi
   gbk_clipboard_request (owner, gtk_widget_get_clipboard (widget, GDK_SELECTION_CLIPBOARD),
                          gdk_atom_intern_static_string (LOCS_TARGET), got_locs, g, g_free);
 }
+
+/* ---- what isn't files ---- */
+
+typedef struct
+{
+  GObject *owner;          /* borrowed: the request wrapper checks it's alive */
+  GtkWidget *widget;
+  GbkContentFunc fn;
+  void *data;
+  char *type;              /* the target asked for */
+} GetContent;
+
+static void
+get_content_free (void *p)
+{
+  GetContent *g = p;
+  g_free (g->type);
+  g_free (g);
+}
+
+static void
+got_text (GtkSelectionData *sd, void *p)
+{
+  GetContent *g = p;
+  g_autofree char *text = (char *) gtk_selection_data_get_text (sd);
+  GbkClipContent c = { 0 };
+  size_t len = text != nullptr ? strlen (text) : 0;
+  g_autofree char *url = len > 0 ? gbk_clip_url (text, len) : nullptr;
+  g_autoptr (GBytes) bytes = nullptr;
+  if (url != nullptr)
+    c.url = url;
+  else if (len > 0)
+    {
+      bytes = g_bytes_new (text, len);
+      c.data = bytes;
+      c.type = "text/plain";
+      c.is_text = true;
+    }
+  g->fn (&c, g->data);
+}
+
+static void
+got_data (GtkSelectionData *sd, void *p)
+{
+  GetContent *g = p;
+  int len = gtk_selection_data_get_length (sd);
+  GbkClipContent c = { 0 };
+  g_autoptr (GBytes) bytes = nullptr;
+  if (len > 0)
+    {
+      bytes = g_bytes_new (gtk_selection_data_get_data (sd), (size_t) len);
+      c.data = bytes;
+      c.type = g->type;
+    }
+  g->fn (&c, g->data);
+}
+
+static void
+got_targets (GtkSelectionData *sd, void *p)
+{
+  GetContent *g = p;
+  GdkAtom *atoms = nullptr;
+  int n = 0;
+  if (!gtk_selection_data_get_targets (sd, &atoms, &n))
+    n = 0;
+  g_autoptr (GPtrArray) names = g_ptr_array_new_with_free_func (g_free);
+  for (int i = 0; i < n; i++)
+    g_ptr_array_add (names, gdk_atom_name (atoms[i]));
+  g_free (atoms);
+  bool is_text = false;
+  const char *pick
+      = gbk_clip_pick_target ((const char *const *) names->pdata, names->len, &is_text);
+  if (pick == nullptr)
+    {
+      GbkClipContent none = { 0 };
+      g->fn (&none, g->data);
+      return;
+    }
+  /* We were called, so the owner is alive: handing a copy of the request on is safe. */
+  GetContent *next = g_new0 (GetContent, 1);
+  *next = *g;
+  next->type = g_strdup (pick);
+  gbk_clipboard_request (g->owner, gtk_widget_get_clipboard (g->widget, GDK_SELECTION_CLIPBOARD),
+                         gdk_atom_intern (pick, false), is_text ? got_text : got_data, next,
+                         get_content_free);
+}
+
+void
+gbk_clipboard_get_content (GObject *owner, GtkWidget *widget, GbkContentFunc fn, void *data)
+{
+  GetContent *g = g_new0 (GetContent, 1);
+  g->owner = owner;
+  g->widget = widget;
+  g->fn = fn;
+  g->data = data;
+  gbk_clipboard_request (owner, gtk_widget_get_clipboard (widget, GDK_SELECTION_CLIPBOARD),
+                         gdk_atom_intern_static_string ("TARGETS"), got_targets, g,
+                         get_content_free);
+}

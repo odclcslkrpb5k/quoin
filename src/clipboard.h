@@ -19,3 +19,16 @@ void gbk_clipboard_get_files (GObject *owner, GtkWidget *widget, GbkFilesFunc fn
 
 /* After a cut has been pasted: clear the clipboard if we still own it. */
 void gbk_clipboard_clear_if_ours (GtkWidget *widget);
+
+/* What else the CLIPBOARD holds, to save as a file (asynchronously; `fn` runs only if
+ * `owner` is still alive): data with its MIME type (a picture, say: preferred), else a
+ * single http(s) URL, else text (as UTF-8 bytes, `is_text`). All nullptr: nothing. */
+typedef struct
+{
+  GBytes *data;
+  const char *type;  /* data's MIME type ("image/png"; "text/plain" for text) */
+  bool is_text;
+  const char *url;
+} GbkClipContent;
+typedef void (*GbkContentFunc) (const GbkClipContent *c, void *data);
+void gbk_clipboard_get_content (GObject *owner, GtkWidget *widget, GbkContentFunc fn, void *data);
