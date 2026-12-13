@@ -32,19 +32,20 @@ const char *gbk_git_state_label (GbkGitState state, bool folder);
 typedef struct
 {
   GbkGitState state;
-  char path[];          /* relative to the top of the work tree; folders end in '/' */
+  uint32_t size;        /* bytes in `path`, its \0 included; set before it is written */
+  char path[] GBK_COUNTED_BY (size); /* relative to the top of the work tree; folders end in '/' */
 } GbkGitPath;
 
 /* One `git status` answer. */
 typedef struct
 {
-  char *head;           /* branch, or nullptr when detached */
-  char *oid;            /* commit, or nullptr before the first commit */
-  char *upstream;       /* nullptr when there is none */
-  bool has_ab;          /* ahead and behind are known */
+  char *head; /* branch, or nullptr when detached */
+  char *oid; /* commit, or nullptr before the first commit */
+  char *upstream; /* nullptr when there is none */
+  bool has_ab; /* ahead and behind are known */
   uint64_t ahead, behind;
   unsigned n_conflict, n_modified, n_staged, n_untracked;
-  GPtrArray *paths;     /* GbkGitPath*; renames also list the old path (as staged) */
+  GPtrArray *paths; /* GbkGitPath*; renames also list the old path (as staged) */
 } GbkGitStatus;
 
 /* Parse `git status --porcelain=v2 -z --branch` output. Strict: anything unexpected is
@@ -88,9 +89,9 @@ bool gbk_git_fs_refused (int64_t f_type, const char *path);
 
 typedef struct
 {
-  char *hash;           /* abbreviated */
+  char *hash; /* abbreviated */
   char *author;
-  int64_t time;         /* Unix seconds */
+  int64_t time; /* Unix seconds */
   char *subject;
 } GbkGitCommit;
 
@@ -104,11 +105,11 @@ void gbk_git_commit_clear (GbkGitCommit *c);
 /* What the Properties window shows about one file or folder. */
 typedef struct
 {
-  bool known;           /* it's in a work tree git may be run in */
-  char *error;          /* git failed or took too long: nothing more is known */
-  GbkGitState state;    /* for a folder, the most urgent state inside it */
-  char *branch;         /* gbk_git_branch */
-  GbkGitCommit commit;  /* the last commit that changed it; hash nullptr when none */
+  bool known; /* it's in a work tree git may be run in */
+  char *error; /* git failed or took too long: nothing more is known */
+  GbkGitState state; /* for a folder, the most urgent state inside it */
+  char *branch; /* gbk_git_branch */
+  GbkGitCommit commit; /* the last commit that changed it; hash nullptr when none */
 } GbkGitFileInfo;
 
 /* Fill `out` for `path` (absolute; `folder`: it is one). Blocking. */
@@ -116,5 +117,5 @@ void gbk_git_file_info (const char *path, bool folder, GbkGitFileInfo *out);
 void gbk_git_file_info_clear (GbkGitFileInfo *info);
 
 #define GBK_GIT_OUTPUT_MAX (UINT64_C (64) << 20) /* more than this: "too many changes" */
-#define GBK_GIT_TIMEOUT_MS 15000                 /* a folder's status */
-#define GBK_GIT_INFO_TIMEOUT_MS 5000             /* one file's, for Properties */
+#define GBK_GIT_TIMEOUT_MS 15000 /* a folder's status */
+#define GBK_GIT_INFO_TIMEOUT_MS 5000 /* one file's, for Properties */

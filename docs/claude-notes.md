@@ -657,3 +657,14 @@ the URL (gbk_clip_name_for_url, else "download").
   /job/save-bytes,/job/download; test-remotewin /remotewin/save-there; test-window
   /window/paste-content.
 - Not done: Quoin's own "Copy Full Path" text pastes as a text file containing the path.
+
+## Standard controls from the C/GTK appendix (2026-12-13, user: adopt all three)
+Asked by another Claude session for the coding standard; report back without project names.
+- counted_by: GBK_COUNTED_BY(n) (prelude.h) on GbkEntry.data (data_len replaced key_len;
+  gbk_entry_key_len() computes it; same struct size) and GbkGitPath.path (size, +4 bytes).
+  Count set right after g_malloc, before any write (fortify would read garbage otherwise).
+  Planted e->data[e->data_len]: UBSan "index 14 out of bounds for type 'char [*]'";
+  WITHOUT the attribute nothing caught it, not even ASan (the byte falls in the struct's
+  tail padding, still inside the allocation). cppcheck: unknown macros make it skip the
+  header AND every file including it (old findings showed as FIXED): define every new
+  attribute macro in tools/cppcheck-glib.cfg; the baseline gate caught it.

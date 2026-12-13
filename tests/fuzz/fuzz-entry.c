@@ -38,7 +38,7 @@ LLVMFuzzerTestOneInput (const uint8_t *data, size_t size)
   g_assert (gbk_entry_name (e)[len] == '\0');
   g_assert (g_utf8_validate (gbk_entry_display (e), -1, nullptr));
   g_assert (g_utf8_validate (gbk_entry_key (e), -1, nullptr));
-  g_assert (strlen (gbk_entry_key (e)) == e->key_len);
+  g_assert (strlen (gbk_entry_key (e)) == gbk_entry_key_len (e));
   g_assert (e->type < gbk_type_table_size (types));
   return 0;
 }

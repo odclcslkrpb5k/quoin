@@ -17,13 +17,13 @@ typedef struct
   int64_t mtime_ns;
   uint64_t size;
   uint32_t name_len;      /* raw name, bytes */
-  uint32_t key_len;       /* sort key, bytes */
+  uint32_t data_len;      /* bytes in `data`, set before anything is written there */
   uint32_t display_off;   /* offset of display name in data (0 = same as raw name) */
   uint32_t key_off;       /* offset of sort key in data */
   GbkTypeId type;
   GbkFileKind kind;
   uint8_t flags;
-  char data[];            /* name \0 [display \0] key \0 */
+  char data[] GBK_COUNTED_BY (data_len); /* name \0 [display \0] key \0 */
 } GbkEntry;
 
 static inline const char *
@@ -43,6 +43,13 @@ static inline const char *
 gbk_entry_key (const GbkEntry *e)
 {
   return e->data + e->key_off;
+}
+
+/* The sort key's length in bytes: it ends `data`, before its \0. */
+static inline size_t
+gbk_entry_key_len (const GbkEntry *e)
+{
+  return (size_t) e->data_len - e->key_off - 1;
 }
 
 static inline bool

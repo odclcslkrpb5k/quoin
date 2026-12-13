@@ -985,7 +985,7 @@ search_jump (GbkView *v)
     {
       GbkHandle h = handle_at_index (v, i);
       const GbkEntry *e = gbk_dir_model_get (v->model, h);
-      if (e->key_len >= key_len && memcmp (gbk_entry_key (e), key, key_len) == 0)
+      if (gbk_entry_key_len (e) >= key_len && memcmp (gbk_entry_key (e), key, key_len) == 0)
         {
           gbk_view_select_only (v, h);
           return true;

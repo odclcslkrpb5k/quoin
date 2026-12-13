@@ -49,6 +49,7 @@ gbk_entry_new (const char *name, size_t name_len, const GbkEntryInfo *info,
     gbk_fatal ("entry size overflow");
 
   GbkEntry *e = g_malloc (total);
+  e->data_len = (uint32_t) data_len;   /* first: the bounds of `data` (counted_by) */
   memcpy (e->data, raw, name_len + 1);
   e->name_len = (uint32_t) name_len;
   e->display_off = 0;
@@ -58,7 +59,6 @@ gbk_entry_new (const char *name, size_t name_len, const GbkEntryInfo *info,
       memcpy (e->data + e->display_off, display, shown_len + 1);
     }
   e->key_off = (uint32_t) key_off;
-  e->key_len = (uint32_t) key_len;
   memcpy (e->data + key_off, key, key_len + 1);
 
   e->kind = info->kind;

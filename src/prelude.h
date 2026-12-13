@@ -50,6 +50,11 @@
 #include <glib-object.h>
 #include <gtk/gtk.h>
 
+/* A flexible array member's length is the field named: with -fsanitize=bounds (in
+ * -fsanitize=undefined) an access past it stops the program, and _FORTIFY_SOURCE=3 knows
+ * the size. Set the field before anything touches the array. */
+#define GBK_COUNTED_BY(n) __attribute__ ((counted_by (n)))
+
 #include "gbk-config.h"
 #include "fatal.h"
 #ifdef GBK_ANALYZER

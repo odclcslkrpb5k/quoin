@@ -125,7 +125,8 @@ compare_entries (const GbkEntry *a, const GbkEntry *b, GbkSortMode mode)
     return a->mtime_ns > b->mtime_ns ? -1 : 1;
   if (mode == GBK_SORT_SIZE && !da && a->size != b->size)
     return a->size > b->size ? -1 : 1;
-  int c = gbk_natural_compare (gbk_entry_key (a), a->key_len, gbk_entry_key (b), b->key_len);
+  int c = gbk_natural_compare (gbk_entry_key (a), gbk_entry_key_len (a), gbk_entry_key (b),
+                               gbk_entry_key_len (b));
   if (c != 0)
     return c;
   /* Raw names are unique in a directory, so this makes the order total. */

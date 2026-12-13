@@ -87,7 +87,10 @@ static void
 add_path (GbkGitStatus *s, GbkGitState state, const char *path)
 {
   size_t len = strlen (path);
+  if (len >= UINT32_MAX)
+    gbk_fatal ("git path too long");
   GbkGitPath *p = g_malloc (sizeof *p + len + 1);
+  p->size = (uint32_t) (len + 1);   /* first: the bounds of `path` (counted_by) */
   p->state = state;
   memcpy (p->path, path, len + 1);
   g_ptr_array_add (s->paths, p);
