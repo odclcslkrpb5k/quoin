@@ -72,18 +72,28 @@ static inline void
 gbk_ui_enter (void)
 {
 }
-/* Around G_DEFINE_TYPE of a GTK subclass: its generated functions call the parent's
- * _get_type, and generated code can't be marked GBK_UI. Registering a type is thread-safe
- * (GType), so the analysis is off for just that. */
+/* G_DEFINE_FINAL_TYPE of a GTK subclass: the generated functions call the parent's _get_type,
+ * and generated code can't be marked GBK_UI. Registering a type is thread-safe (GType), so
+ * the analysis is off for just that: here, the one place it is. */
 #ifdef __clang__
-#define GBK_UI_TYPE_BEGIN \
+#define GBK_UI_TYPE_OFF_ \
   _Pragma ("clang diagnostic push") \
       _Pragma ("clang diagnostic ignored \"-Wthread-safety-analysis\"")
-#define GBK_UI_TYPE_END _Pragma ("clang diagnostic pop")
+#define GBK_UI_TYPE_ON_ _Pragma ("clang diagnostic pop")
 #else
-#define GBK_UI_TYPE_BEGIN
-#define GBK_UI_TYPE_END
+#define GBK_UI_TYPE_OFF_
+#define GBK_UI_TYPE_ON_
 #endif
+#define GBK_UI_DEFINE_FINAL_TYPE(...) \
+  GBK_UI_TYPE_OFF_ G_DEFINE_FINAL_TYPE (__VA_ARGS__) GBK_UI_TYPE_ON_
+/* Not by forwarding to G_DEFINE_FINAL_TYPE_WITH_CODE: its code argument (G_IMPLEMENT_INTERFACE)
+ * is expanded on the way, and its commas then split it. GLib's own expansion of it instead. */
+#define GBK_UI_DEFINE_FINAL_TYPE_WITH_CODE(TN, t_n, T_P, ...) \
+  GBK_UI_TYPE_OFF_ _G_DEFINE_TYPE_EXTENDED_BEGIN (TN, t_n, T_P, G_TYPE_FLAG_FINAL) \
+  { \
+    __VA_ARGS__; \
+  } \
+  _G_DEFINE_TYPE_EXTENDED_END () GBK_UI_TYPE_ON_
 
 #include <gtk/gtk.h>
 

@@ -26,9 +26,7 @@ struct _GbkProps
   uint32_t loaded_rwx;
 };
 
-GBK_UI_TYPE_BEGIN
-G_DEFINE_FINAL_TYPE (GbkProps, gbk_props, GTK_TYPE_WINDOW)
-GBK_UI_TYPE_END
+GBK_UI_DEFINE_FINAL_TYPE (GbkProps, gbk_props, GTK_TYPE_WINDOW)
 
 /* ---- permissions ---- */
 

@@ -19,9 +19,7 @@ struct _GbkPathbar
   bool updating;       /* programmatic toggles: ignore their "clicked" */
 };
 
-GBK_UI_TYPE_BEGIN
-G_DEFINE_FINAL_TYPE (GbkPathbar, gbk_pathbar, GTK_TYPE_BOX)
-GBK_UI_TYPE_END
+GBK_UI_DEFINE_FINAL_TYPE (GbkPathbar, gbk_pathbar, GTK_TYPE_BOX)
 
 enum
 {

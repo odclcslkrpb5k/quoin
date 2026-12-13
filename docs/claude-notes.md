@@ -670,7 +670,7 @@ Asked by another Claude session for the coding standard; report back without pro
   attribute macro in tools/cppcheck-glib.cfg; the baseline gate caught it.
 - UI-thread check: prelude.h defines role gbk_ui, GBK_UI (requires_capability), _GDK_EXTERN
   marking all GTK/GDK, gbk_ui_enter() (main.c), GBK_UI_TYPE_BEGIN/END around the 5
-  G_DEFINE_*_TYPE of GTK subclasses (generated get_type calls the parent's: unmarkable).
+  G_DEFINE_*_TYPE of GTK subclasses: now GBK_UI_DEFINE_FINAL_TYPE[_WITH_CODE] in prelude.h, the one suppression (standard LN-8; check-source refuses it elsewhere). WITH_CODE expands GLib's _G_DEFINE_TYPE_EXTENDED_* itself: forwarding G_IMPLEMENT_INTERFACE splits on its commas.
   `#pragma clang attribute` does NOT support requires_capability: every function marked by
   hand (out/mark-ui.py loop on the compiler's errors: 294 definitions + 74 header
   prototypes in 13 files, plus the ACTION macro). ./build check step `uicheck`: CC=clang

@@ -341,7 +341,7 @@ def nobans(path, text):
             for m in NO_BANS.finditer(text)]
 
 
-THREAD_START = re.compile(r"\b(?:g_thread_try_new|g_thread_new|pthread_create)\s*\([^;]*?,\s*(\w+)\s*,")
+THREAD_START = re.compile(r"\b(?:g_thread_try_new|g_thread_new|pthread_create|g_task_run_in_thread)\s*\([^;]*?,\s*(\w+)\s*[,)]")
 
 
 def uithread(path, text):
@@ -350,8 +350,10 @@ def uithread(path, text):
     defined anywhere but prelude.h, which gives GTK and GDK the GBK_UI requirement."""
     found = []
     if path != "src/prelude.h":
-        found += [f"{path}:{text.count(chr(10), 0, m.start()) + 1}: _GDK_EXTERN is prelude.h's "
-                  f"(the UI-thread analysis)" for m in re.finditer(r"\b_GDK_EXTERN\b", text)]
+        found += [f"{path}:{text.count(chr(10), 0, m.start()) + 1}: {m.group(0)} is prelude.h's "
+                  f"(the UI-thread analysis: its one exception)"
+                  for m in re.finditer(r"\b_GDK_EXTERN\b|\bGBK_UI_TYPE_O(?:FF|N)_\b|-Wthread-safety-analysis",
+                                       text)]
     for m in THREAD_START.finditer(text):
         name = m.group(1)
         d = re.search(r"^(?:\[\[\w+\]\] )?GBK_UI\b[^\n]*\n" + name + r" \(", text, re.M)
@@ -470,8 +472,11 @@ EXAMPLES = [
     (uithread, "src/x.c", "GBK_UI static void *\nworker (void *p)\n{}\nt = g_thread_try_new (\"w\", worker, a, &e);", 1),
     (uithread, "src/x.c", "static void *\nworker (void *p)\n{}\nt = g_thread_try_new (\"w\", worker, a, &e);", 0),
     (uithread, "src/x.c", "GBK_UI static void\nshow (void)\n{}\nt = g_thread_new (\"w\", worker, a);", 0),
+    (uithread, "src/x.c", "GBK_UI static void\nrun (GTask *t)\n{}\ng_task_run_in_thread (task, run);", 1),
     (uithread, "src/x.c", "#define _GDK_EXTERN extern", 1),
     (uithread, "src/prelude.h", "#define _GDK_EXTERN extern", 0),
+    (uithread, "src/x.c", "GBK_UI_TYPE_OFF_\nG_DEFINE_FINAL_TYPE (A, a, B)\nGBK_UI_TYPE_ON_", 2),
+    (uithread, "src/x.c", "_Pragma (\"clang diagnostic ignored \\\"-Wthread-safety-analysis\\\"\")", 1),
 ]
 
 

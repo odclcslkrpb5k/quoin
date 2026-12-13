@@ -53,9 +53,7 @@ closed_tab_free (ClosedTab *t)
   g_free (t);
 }
 
-GBK_UI_TYPE_BEGIN
-G_DEFINE_FINAL_TYPE (GbkWindow, gbk_window, GTK_TYPE_APPLICATION_WINDOW)
-GBK_UI_TYPE_END
+GBK_UI_DEFINE_FINAL_TYPE (GbkWindow, gbk_window, GTK_TYPE_APPLICATION_WINDOW)
 
 /* ---- tabs ---- */
 

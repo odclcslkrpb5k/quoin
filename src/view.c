@@ -160,10 +160,8 @@ enum
 };
 static guint signals[N_SIGNALS];
 
-GBK_UI_TYPE_BEGIN
-G_DEFINE_FINAL_TYPE_WITH_CODE (GbkView, gbk_view, GTK_TYPE_WIDGET,
-                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, nullptr))
-GBK_UI_TYPE_END
+GBK_UI_DEFINE_FINAL_TYPE_WITH_CODE (GbkView, gbk_view, GTK_TYPE_WIDGET,
+                                    G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, nullptr))
 
 /* ---- small helpers ---- */
 

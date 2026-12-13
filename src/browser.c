@@ -43,9 +43,7 @@ struct _GbkBrowser
   char *message;
 };
 
-GBK_UI_TYPE_BEGIN
-G_DEFINE_FINAL_TYPE (GbkBrowser, gbk_browser, GTK_TYPE_BOX)
-GBK_UI_TYPE_END
+GBK_UI_DEFINE_FINAL_TYPE (GbkBrowser, gbk_browser, GTK_TYPE_BOX)
 
 enum
 {
