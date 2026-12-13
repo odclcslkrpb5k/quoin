@@ -631,13 +631,15 @@ upload (Edit *e, const GbkFileToken *cur, int64_t now)
       return;
     }
   e->retry_ms = 0;
-  const GbkHello *h = gbk_conn_hello (c);
+  const GbkHello *h = gbk_conn_ready_hello (c);
   if (!g_str_equal (h->machine_id, e->rec->machine_id) || h->uid != e->rec->uid)
     {
       refuse (e, h);
       return;
     }
   g_autoptr (GbkLoc) target = gbk_loc_new_remote (e->rec->host, e->rec->remote);
+  if (target == nullptr)   /* edit-store.c refuses such records when it reads them */
+    gbk_fatal ("an edit record that names no location");
   g_autofree char *copy = gbk_edit_record_copy (E.cache, e->rec);
   e->sending = *cur;
   e->job = gbk_job_new_upload (copy, target, &e->rec->base);
@@ -888,7 +890,7 @@ gbk_edits_names_in (const GbkLoc *folder)
   for (guint i = 0; i < E.edits->len; i++)
     {
       const Edit *e = g_ptr_array_index (E.edits, i);
-      if (!g_str_equal (e->rec->host, gbk_loc_host (folder)))
+      if (!g_str_equal (e->rec->host, gbk_loc_remote_host (folder)))
         continue;
       add_name (&names, e->asked, path);
       add_name (&names, e->rec->remote, path);

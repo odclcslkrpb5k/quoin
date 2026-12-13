@@ -2,6 +2,8 @@
  * for "Show in folder" (org.freedesktop.FileManager1's ShowItems). */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct
 {
   char *dir;             /* absolute */
@@ -14,5 +16,7 @@ void gbk_select_free (GbkSelect *sel);
  * in the order first seen: one window each. Repeats are dropped; "/" opens "/" with
  * nothing selected. A GPtrArray of GbkSelect, or nullptr and `error` (an argument that
  * isn't a local file). */
-[[nodiscard]] GPtrArray *gbk_selects_parse (const char *const *args, int n, const char *cwd,
-                                            GError **error);
+[[nodiscard]] GPtrArray *_Nullable gbk_selects_parse (const char *const *args, int n,
+                                                      const char *cwd, GError **error);
+
+GBK_ASSUME_NONNULL_END

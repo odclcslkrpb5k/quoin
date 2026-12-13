@@ -11,6 +11,8 @@
 #include "gitwatch.h"
 #include "scanner.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef uint64_t GbkHandle;
 #define GBK_HANDLE_NONE ((GbkHandle) 0)
 
@@ -50,7 +52,7 @@ bool gbk_dir_model_live (const GbkDirModel *m);          /* live updates active 
 /* On another machine: reconnect now if DISCONNECTED (Reload, the window coming back). */
 void gbk_dir_model_reconnect (GbkDirModel *m);
 /* DISCONNECTED: why (one line), and whether logging in once in a terminal may fix it. */
-const char *gbk_dir_model_conn_error (const GbkDirModel *m);
+const char *_Nullable gbk_dir_model_conn_error (const GbkDirModel *m);
 bool gbk_dir_model_needs_login (const GbkDirModel *m);
 /* Still connecting to the folder's machine. */
 bool gbk_dir_model_connecting (const GbkDirModel *m);
@@ -74,7 +76,10 @@ GbkHandle gbk_dir_model_visible_handle (GbkDirModel *m, size_t i);
 size_t gbk_dir_model_visible_index (GbkDirModel *m, GbkHandle h);
 
 /* nullptr if the handle is stale. Valid until the model next changes. */
-const GbkEntry *gbk_dir_model_get (GbkDirModel *m, GbkHandle h);
+const GbkEntry *_Nullable gbk_dir_model_get (GbkDirModel *m, GbkHandle h);
+/* The same, for a handle known to be live (from the visible list just now, say): a bug if
+ * it isn't (fatal). */
+const GbkEntry *gbk_dir_model_get_live (GbkDirModel *m, GbkHandle h);
 GbkHandle gbk_dir_model_find (GbkDirModel *m, const char *raw_name);
 
 /* Test hooks. A detached model has no scanner; feed it messages with apply_for_test (takes
@@ -84,3 +89,5 @@ void gbk_dir_model_apply_for_test (GbkDirModel *m, GbkScanMsg *msg);
 /* Test hook: rebuild the visible order from scratch and check it equals the current
  * (possibly incrementally maintained) order. Fatal on mismatch. */
 void gbk_dir_model_check_order (GbkDirModel *m);
+
+GBK_ASSUME_NONNULL_END

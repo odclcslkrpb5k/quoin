@@ -5,6 +5,8 @@
 #pragma once
 #include "fileops.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* The output kept for a failure's message. */
 #define GBK_RUN_TAIL 2048
 
@@ -13,3 +15,5 @@
  * hooks->progress hears the program's name once. False with *error unless it exits 0. */
 [[nodiscard]] bool gbk_run_command (const GPtrArray *argv, const char *cwd,
                                     const GbkOpsHooks *hooks, GError **error);
+
+GBK_ASSUME_NONNULL_END

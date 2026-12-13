@@ -10,6 +10,8 @@
 #include "dnd.h"
 #include "git.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_VIEW (gbk_view_get_type ())
 G_DECLARE_FINAL_TYPE (GbkView, gbk_view, GBK, VIEW, GtkWidget)
 
@@ -27,7 +29,7 @@ G_DECLARE_FINAL_TYPE (GbkView, gbk_view, GBK, VIEW, GtkWidget)
 GBK_UI GtkWidget *gbk_view_new (GbkTypeTable *types);
 
 /* Takes a reference. nullptr clears. Resets cursor and selection. */
-GBK_UI void gbk_view_set_model (GbkView *v, GbkDirModel *model);
+GBK_UI void gbk_view_set_model (GbkView *v, GbkDirModel *_Nullable model);
 GbkDirModel *gbk_view_get_model (const GbkView *v);
 
 GbkHandle gbk_view_cursor (const GbkView *v);
@@ -43,11 +45,11 @@ GbkHandle *gbk_view_selected (GbkView *v, size_t *n);
 bool gbk_view_is_selected (GbkView *v, GbkHandle h);
 /* Names in this folder that are open for editing (from another machine, edits.h): drawn
  * with an emblem and a bold name. A set of char* (referenced); nullptr: none. */
-GBK_UI void gbk_view_set_marked (GbkView *v, GHashTable *names);
+GBK_UI void gbk_view_set_marked (GbkView *v, GHashTable *_Nullable names);
 bool gbk_view_is_marked (const GbkView *v, GbkHandle h);
 /* Git states of names in this folder (git.h: raw name -> state, referenced; nullptr: none),
  * and of names not in it: drawn on a coloured background, bold, or italic when ignored. */
-GBK_UI void gbk_view_set_git (GbkView *v, GHashTable *names, GbkGitState inherit);
+GBK_UI void gbk_view_set_git (GbkView *v, GHashTable *_Nullable names, GbkGitState inherit);
 GbkGitState gbk_view_git_state (const GbkView *v, GbkHandle h);
 
 /* How items are shown: Compact (small icons, names beside them, columns scrolling
@@ -109,3 +111,5 @@ GBK_UI bool gbk_view_drop_for_test (GbkView *v, const char *uri_list, double x, 
 /* Tests: as if `locs` (GbkLoc*) were dropped at (x, y) from a Quoin window. */
 GBK_UI bool gbk_view_drop_locs_for_test (GbkView *v, GPtrArray *locs, double x, double y,
                                          GdkEvent *trigger);
+
+GBK_ASSUME_NONNULL_END

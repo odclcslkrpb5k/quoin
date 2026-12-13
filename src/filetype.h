@@ -13,6 +13,8 @@
  * A finished GbkTypeTable is immutable and atomically refcounted: share it across threads. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef uint16_t GbkTypeId;
 
 /* Built-in types, always present at these ids. */
@@ -85,3 +87,5 @@ const char *gbk_type_table_mime (const GbkTypeTable *t, GbkTypeId id);
 /* Theme icon names: specific ("application-zip") and generic ("package-x-generic"). */
 const char *gbk_type_table_icon (const GbkTypeTable *t, GbkTypeId id);
 const char *gbk_type_table_generic_icon (const GbkTypeTable *t, GbkTypeId id);
+
+GBK_ASSUME_NONNULL_END

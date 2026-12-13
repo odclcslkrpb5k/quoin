@@ -3,6 +3,8 @@
 
 #include "loc.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* Put `locs` (GbkLoc*) on the CLIPBOARD as a copy or a cut. Other Quoin windows get them
  * all; other apps get file:// URIs only when every one is on this machine (else just
  * host:/path text). Returns false only if it couldn't be done. */
@@ -35,3 +37,5 @@ typedef struct
 typedef void (*GbkContentFunc) (const GbkClipContent *c, void *data);
 GBK_UI void gbk_clipboard_get_content (GObject *owner, GtkWidget *widget, GbkContentFunc fn,
                                        void *data);
+
+GBK_ASSUME_NONNULL_END

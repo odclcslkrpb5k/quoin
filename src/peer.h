@@ -23,6 +23,8 @@
 #pragma once
 #include "proto.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* A channel number never used before in this process; the server's have
  * GBK_PROTO_SERVER_CHANNEL set. Any thread. */
 uint64_t gbk_peer_channel (bool server);
@@ -77,8 +79,8 @@ int64_t gbk_asker_unused_since (GbkAsker *a);
  * destination into `created` (may be nullptr). Cancelling (hooks->cancelled) stops it there
  * too. UPLOAD: *uploaded (may be nullptr) gets the new file's state, when one was written. */
 [[nodiscard]] bool gbk_asker_run_job (GbkAsker *a, const GbkJobRequest *r, const GPtrArray *sources,
-                                      const GbkOpsHooks *hooks, GPtrArray *created,
-                                      GbkFileToken *uploaded, GError **error);
+                                      const GbkOpsHooks *hooks, GPtrArray *_Nullable created,
+                                      GbkFileToken *_Nullable uploaded, GError **error);
 
 /* ---- answering ---- */
 
@@ -103,7 +105,7 @@ uint64_t gbk_answerer_open (GbkAnswerer *a, const GPtrArray *roots, bool record)
  * there to the other machine passes through here. A move's REMOVE is passed on, and the
  * third machine decides by its own record (`via` made with record). */
 uint64_t gbk_answerer_open_via (GbkAnswerer *a, const GPtrArray *roots, bool record,
-                                GbkSource *via);
+                                GbkSource *_Nullable via);
 void gbk_answerer_close (GbkAnswerer *a, uint64_t session);
 /* End everything in progress (reads stop) and refuse whatever comes later. */
 void gbk_answerer_stop (GbkAnswerer *a);
@@ -125,3 +127,5 @@ bool gbk_job_runner_takes (GbkMsgType type);
 /* Cancel every job and wait up to `ms` for them to finish (removing their temp files). */
 void gbk_job_runner_stop (GbkJobRunner *r, int ms);
 void gbk_job_runner_unref (GbkJobRunner *r);
+
+GBK_ASSUME_NONNULL_END

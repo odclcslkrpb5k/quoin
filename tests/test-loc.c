@@ -70,6 +70,8 @@ test_machines (void)
   g_autoptr (GbkLoc) other = gbk_loc_new_remote ("ws2", "/home/u/x");
   g_autoptr (GbkLoc) home_there = gbk_loc_new_remote ("ws", "/home/u");
   g_autoptr (GbkLoc) home_here = gbk_loc_new_local ("/home/u");
+  g_assert_true (there != nullptr && there2 != nullptr && other != nullptr
+                 && home_there != nullptr);
   g_assert_false (gbk_loc_equal (here, there));
   g_assert_true (gbk_loc_equal (there, there2));
   g_assert_false (gbk_loc_equal (there, other));

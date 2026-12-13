@@ -17,6 +17,8 @@
 #include "gitwatch.h"
 #include "scanner.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_PROTO_MAGIC "QUOIN-SERVE"
 /* Wire format version: both ends are always the same build (quoin-serve is pushed by the
  * laptop), so this only has to change with the format, and a mismatch is refused. */
@@ -100,13 +102,13 @@ typedef struct
   GbkOpKind kind;
   bool sources_here;      /* the sources are on the asking machine: read them from it */
   uint64_t session;       /* sources_here: the asking machine's session for those reads */
-  char *dest;             /* COPY, MOVE, UPLOAD (the file replaced), CREATE_* (the folder):
-               * absolute; else nullptr */
+  char *_Nullable dest;   /* COPY, MOVE, UPLOAD (the file replaced), CREATE_* (the folder):
+                         * absolute; else nullptr */
   GbkFileToken base;      /* UPLOAD: the file there as it was opened */
-  char *name;             /* RENAME (the new name), CREATE_*: one filename; else nullptr */
+  char *_Nullable name;   /* RENAME (the new name), CREATE_*: one filename; else nullptr */
   uint32_t rwx;           /* PERMISSIONS: the bits (0777 at most); else 0 */
-  GPtrArray *argv;        /* RUN (char*, `dest` the folder it runs in): see
-                    * gbk_proto_argv_fits; else nullptr */
+  GPtrArray *_Nullable argv; /* RUN (char*, `dest` the folder it runs in): see
+                              * gbk_proto_argv_fits; else nullptr */
 } GbkJobRequest;
 
 /* Can `argv` (char*) go in a RUN request: 1 to GBK_PROTO_ARGV_MAX arguments, a program
@@ -187,7 +189,8 @@ void gbk_proto_put_job (GByteArray *out, uint64_t channel, const GbkJobRequest *
 /* `other` and `other_is_dir` for CONFLICT, `error` for ERROR, `other_is_dir` (linked) for
  * UPLOAD (otherwise ignored). */
 void gbk_proto_put_question (GByteArray *out, uint64_t channel, GbkAskKind kind, const char *path,
-                             const char *other, bool other_is_dir, const GError *error);
+                             const char *_Nullable other, bool other_is_dir,
+                             const GError *_Nullable error);
 void gbk_proto_put_answer (GByteArray *out, uint64_t channel, GbkChoice choice, bool apply_all);
 void gbk_proto_put_progress (GByteArray *out, uint64_t channel, uint64_t done, uint64_t total,
                              const char *current);
@@ -200,7 +203,7 @@ void gbk_proto_put_credit (GByteArray *out, uint64_t channel, uint32_t bytes);
 [[nodiscard]] bool gbk_proto_get_hello (const GbkFrame *f, GbkHello *h);
 /* LISTING: the entries (GbkStatEntry*, owned; names valid, no two alike in one frame). */
 [[nodiscard]] bool gbk_proto_get_listing (const GbkFrame *f, GPtrArray **entries, bool *last);
-[[nodiscard]] GbkStatEntry *gbk_proto_get_stated (const GbkFrame *f);
+[[nodiscard]] GbkStatEntry *_Nullable gbk_proto_get_stated (const GbkFrame *f);
 /* DATA: the bytes, borrowed from the frame. */
 [[nodiscard]] bool gbk_proto_get_data (const GbkFrame *f, const uint8_t **data, size_t *len);
 [[nodiscard]] bool gbk_proto_get_end (const GbkFrame *f, bool *changed, GbkFileToken *as_read);
@@ -224,14 +227,17 @@ void gbk_proto_put_credit (GByteArray *out, uint64_t channel, uint32_t bytes);
 [[nodiscard]] bool gbk_proto_get_credit (const GbkFrame *f, uint32_t *bytes);
 /* WATCH, GET_INFO, RESOLVE, RESOLVED: an absolute path without NUL bytes, or nullptr.
  * g_free. */
-[[nodiscard]] char *gbk_proto_get_path (const GbkFrame *f);
+[[nodiscard]] char *_Nullable gbk_proto_get_path (const GbkFrame *f);
 [[nodiscard]] bool gbk_proto_get_empty (const GbkFrame *f);
 /* The failure as a G_IO_ERROR in *error (its message made valid UTF-8). */
 [[nodiscard]] bool gbk_proto_get_failed (const GbkFrame *f, GError **error);
-[[nodiscard]] GbkFileInfo *gbk_proto_get_info (const GbkFrame *f);
+[[nodiscard]] GbkFileInfo *_Nullable gbk_proto_get_info (const GbkFrame *f);
 /* GIT: one piece (names valid filenames, states in range, text valid UTF-8); *more: pieces
  * follow, whose names add to this one's. */
-[[nodiscard]] GbkGitResult *gbk_proto_get_git (const GbkFrame *f, bool *more);
+[[nodiscard]] GbkGitResult *_Nullable gbk_proto_get_git (const GbkFrame *f, bool *more);
 /* Entries are built here with the caller's type table, so the remote never decides types,
  * and every name passes gbk_entry_name_valid. */
-[[nodiscard]] GbkScanMsg *gbk_proto_get_scan (const GbkFrame *f, const GbkTypeTable *types);
+[[nodiscard]] GbkScanMsg *_Nullable gbk_proto_get_scan (const GbkFrame *f,
+                                                        const GbkTypeTable *types);
+
+GBK_ASSUME_NONNULL_END

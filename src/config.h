@@ -9,6 +9,8 @@
 #include "dirmodel.h"
 #include "filetype.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct
 {
   char *id;             /* from [Action <id>] */
@@ -66,3 +68,5 @@ void gbk_config_apply_types (const GbkConfig *c, GbkTypeBuilder *b);
 
 /* Does `action` apply to an entry of this MIME type / kind? */
 bool gbk_action_matches (const GbkAction *a, const char *mime, bool is_dir);
+
+GBK_ASSUME_NONNULL_END

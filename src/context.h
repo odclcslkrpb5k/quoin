@@ -7,6 +7,8 @@
 #include "config.h"
 #include "remote.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct
 {
   GbkTypeTable *types;
@@ -16,7 +18,9 @@ typedef struct
 } GbkContext;
 
 /* Loads config from `config_path` (nullptr: default path) and the system type table. */
-[[nodiscard]] GbkContext *gbk_context_new (const char *config_path);
+[[nodiscard]] GbkContext *gbk_context_new (const char *_Nullable config_path);
 GbkContext *gbk_context_ref (GbkContext *c);
 void gbk_context_unref (GbkContext *c);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkContext, gbk_context_unref)
+
+GBK_ASSUME_NONNULL_END

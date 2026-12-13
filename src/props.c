@@ -179,7 +179,7 @@ show_details (GbkProps *p, const GbkFileInfo *info)
   if (!gbk_loc_is_local (p->loc))
     {
       GbkRemote *r = gbk_remote_default ();
-      const GbkConn *c = r != nullptr ? gbk_remote_peek (r, gbk_loc_host (p->loc)) : nullptr;
+      const GbkConn *c = r != nullptr ? gbk_remote_peek (r, gbk_loc_remote_host (p->loc)) : nullptr;
       const GbkHello *hello = c != nullptr ? gbk_conn_hello (c) : nullptr;
       me = hello != nullptr ? (int64_t) hello->uid : -1;
     }
@@ -238,7 +238,7 @@ read_info (GbkProps *p)
       GbkRemote *r = gbk_remote_default ();
       g_autoptr (GError) error = nullptr;
       g_autoptr (GbkConn) c
-          = r != nullptr ? gbk_remote_conn (r, gbk_loc_host (p->loc), &error) : nullptr;
+          = r != nullptr ? gbk_remote_conn (r, gbk_loc_remote_host (p->loc), &error) : nullptr;
       if (c == nullptr)
         {
           if (error == nullptr)

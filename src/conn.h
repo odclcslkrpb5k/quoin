@@ -23,6 +23,8 @@
 #include "loc.h"
 #include "peer.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef enum
 {
   GBK_CONN_CONNECTING,
@@ -39,11 +41,14 @@ G_DECLARE_FINAL_TYPE (GbkConn, gbk_conn, GBK, CONN, GObject)
 /* Start connecting to `host` (an ssh destination, as typed to ssh). Listings are typed with
  * `types` (referenced). Fails at once (G_IO_ERROR_INVALID_ARGUMENT) for a host
  * gbk_host_valid() refuses. */
-[[nodiscard]] GbkConn *gbk_conn_new (const char *host, GbkTypeTable *types, GError **error);
+[[nodiscard]] GbkConn *_Nullable gbk_conn_new (const char *host, GbkTypeTable *types,
+                                               GError **error);
 const char *gbk_conn_host (const GbkConn *c);
 GbkConnState gbk_conn_state (const GbkConn *c);
 /* READY or DEAD after READY: who answered. nullptr before. */
-const GbkHello *gbk_conn_hello (const GbkConn *c);
+const GbkHello *_Nullable gbk_conn_hello (const GbkConn *c);
+/* The same, of a connection known to be GBK_CONN_READY (a bug if it isn't: fatal). */
+const GbkHello *gbk_conn_ready_hello (const GbkConn *c);
 /* READY: the other end is this very machine (same machine-id, e.g. ssh localhost). */
 bool gbk_conn_is_this_machine (const GbkConn *c);
 /* DEAD: why, in one line for the user. */
@@ -57,10 +62,10 @@ int64_t gbk_conn_unused_since (const GbkConn *c);
 
 /* A folder watch: `fn` gets every GbkScanMsg (owned) for the folder, on the main thread,
  * while `owner` is alive; then, if the connection dies first, one call with nullptr. */
-typedef void (*GbkConnScanFn) (GbkScanMsg *msg, void *data);
+typedef void (*GbkConnScanFn) (GbkScanMsg *_Nullable msg, void *data);
 typedef struct GbkConnWatch GbkConnWatch;
 [[nodiscard]] GbkConnWatch *gbk_conn_watch (GbkConn *c, const char *path, GObject *owner,
-                                            GbkConnScanFn fn, void *data);
+                                            GbkConnScanFn fn, void *_Nullable data);
 /* Stop it and free it (also after the connection died). `fn` isn't called again. */
 void gbk_conn_unwatch (GbkConnWatch *w);
 /* The folder's git status (gitwatch.h; owned) whenever the other machine has a new one, to
@@ -103,3 +108,5 @@ int gbk_conn_live (void);
 #define GBK_CONN_PING_MS 10000
 #define GBK_CONN_DEAD_MS 30000
 #define GBK_CONN_CONNECT_MS 30000        /* ssh's own ConnectTimeout is 10 s of this */
+
+GBK_ASSUME_NONNULL_END

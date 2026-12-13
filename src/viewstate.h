@@ -5,6 +5,8 @@
  * only those choices (each folder shows its default), never anything else. Main thread. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef enum
 {
   GBK_VIEW_CHOICE_NONE,      /* never switched: the default applies */
@@ -18,3 +20,5 @@ void gbk_view_state_set (const char *where, GbkViewChoice choice);
 
 /* Tests: forget what was read, so the file is read again. */
 void gbk_view_state_forget_for_test (void);
+
+GBK_ASSUME_NONNULL_END

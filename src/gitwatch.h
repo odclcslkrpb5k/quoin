@@ -11,12 +11,14 @@
 #pragma once
 #include "git.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct
 {
   bool repo;            /* false: not in a work tree git may be run in; show nothing */
   char *error;          /* git failed or took too long, or nullptr */
   char *summary;        /* gbk_git_summary; nullptr unless git answered */
-  char *upstream;       /* the branch's upstream, or nullptr */
+  char *_Nullable upstream; /* the branch's upstream, or nullptr */
   GHashTable *names;    /* gbk_git_folder_states (raw name -> state); never nullptr */
   GbkGitState inherit;  /* the state of anything not in `names` */
 } GbkGitResult;
@@ -44,3 +46,5 @@ int gbk_git_watch_runs (void);
 
 #define GBK_GIT_QUIET_MS 200      /* run once changes have stopped this long... */
 #define GBK_GIT_MAX_DELAY_MS 1000 /* ...but never wait longer than this */
+
+GBK_ASSUME_NONNULL_END

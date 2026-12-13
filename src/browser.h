@@ -6,6 +6,8 @@
 #include "pathbar.h"
 #include "view.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_BROWSER (gbk_browser_get_type ())
 G_DECLARE_FINAL_TYPE (GbkBrowser, gbk_browser, GBK, BROWSER, GtkBox)
 
@@ -48,7 +50,7 @@ void gbk_browser_set_sort (GbkBrowser *b, GbkSortMode sort);
 
 /* Select these names as they appear (e.g. just pasted). Gives up a short while after the
  * folder has loaded. */
-GBK_UI void gbk_browser_select_names (GbkBrowser *b, GPtrArray *names);
+GBK_UI void gbk_browser_select_names (GbkBrowser *b, GPtrArray *_Nullable names);
 
 /* A transient message shown instead of the usual status, until the selection changes. */
 void gbk_browser_set_message (GbkBrowser *b, const char *message);
@@ -62,8 +64,10 @@ char *gbk_browser_status (GbkBrowser *b);
 
 /* Git (gitwatch.h): the work tree's branch and changes ("main ↑1 · 2 modified"), or why
  * git couldn't say (then gbk_browser_git_failed); nullptr outside a work tree. */
-const char *gbk_browser_git_summary (const GbkBrowser *b);
+const char *_Nullable gbk_browser_git_summary (const GbkBrowser *b);
 bool gbk_browser_git_failed (const GbkBrowser *b);
-const char *gbk_browser_git_upstream (const GbkBrowser *b);   /* or nullptr */
+const char *_Nullable gbk_browser_git_upstream (const GbkBrowser *b);
 /* Look at the git status again soon (the window is back in use). */
 void gbk_browser_refresh_git (const GbkBrowser *b);
+
+GBK_ASSUME_NONNULL_END

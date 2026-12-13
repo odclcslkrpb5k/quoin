@@ -55,12 +55,20 @@ gbk_loc_host (const GbkLoc *loc)
   return loc->host;
 }
 
+const char *
+gbk_loc_remote_host (const GbkLoc *loc)
+{
+  if (loc->host == nullptr)
+    gbk_fatal ("the host of a location on this machine");
+  return loc->host;
+}
+
 void
 gbk_address_clear (GbkAddress *a)
 {
   g_free (a->host);
   g_free (a->path);
-  a->host = a->path = nullptr;
+  *a = (GbkAddress) { 0 };
 }
 
 bool

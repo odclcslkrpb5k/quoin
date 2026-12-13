@@ -9,6 +9,8 @@
 #include "fileops.h"
 #include "loc.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef enum
 {
   GBK_QUESTION_CONFLICT,     /* `path` (source) vs `other` (existing destination) */
@@ -69,11 +71,12 @@ G_DECLARE_FINAL_TYPE (GbkJob, gbk_job, GBK, JOB, GObject)
  * files alone; copy and move: across, too). INFO there finishes at once with
  * G_IO_ERROR_NOT_SUPPORTED (Properties asks the connection itself). `dest_dir` for
  * COPY/MOVE. */
-[[nodiscard]] GbkJob *gbk_job_new (GbkOpKind kind, const GPtrArray *sources, GbkLoc *dest_dir);
+[[nodiscard]] GbkJob *gbk_job_new (GbkOpKind kind, const GPtrArray *sources,
+                                   GbkLoc *_Nullable dest_dir);
 /* Why a COPY or MOVE of `locs` into `dest` can't run, whatever the files (sources on
  * several machines): a message, or nullptr if it can. Any machine to any other works: two
  * other machines through this one. */
-const char *gbk_job_transfer_refusal (const GPtrArray *locs, const GbkLoc *dest);
+const char *_Nullable gbk_job_transfer_refusal (const GPtrArray *locs, const GbkLoc *dest);
 [[nodiscard]] GbkJob *gbk_job_new_rename (GbkLoc *loc, const char *new_name);
 /* Create an empty file or folder `name` in `dir` (never replacing anything). */
 [[nodiscard]] GbkJob *gbk_job_new_create (GbkLoc *dir, const char *name, bool folder);
@@ -124,3 +127,5 @@ bool gbk_job_uploaded (const GbkJob *job, GbkFileToken *token);
 
 /* Jobs still running (tests wait for 0). */
 int gbk_job_live (void);
+
+GBK_ASSUME_NONNULL_END

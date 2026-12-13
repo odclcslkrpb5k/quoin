@@ -184,7 +184,9 @@ remote_item (const char *path, const char *mime, bool dir)
 {
   GbkItem *it = item (path, mime, dir, !dir, false);
   gbk_loc_unref (it->loc);
-  it->loc = gbk_loc_new_remote ("ws", path);
+  GbkLoc *there = gbk_loc_new_remote ("ws", path);
+  g_assert_nonnull (there);
+  it->loc = there;
   return it;
 }
 

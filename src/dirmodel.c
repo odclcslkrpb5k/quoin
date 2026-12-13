@@ -642,7 +642,7 @@ start_remote (GbkDirModel *m)
   if (m->cwatch != nullptr)
     return;
   g_autoptr (GError) error = nullptr;
-  m->conn = gbk_remote_conn (m->remote, gbk_loc_host (m->loc), &error);
+  m->conn = gbk_remote_conn (m->remote, gbk_loc_remote_host (m->loc), &error);
   if (m->conn == nullptr)
     {
       m->state = GBK_DIR_ERROR;        /* a host gbk_host_valid() refused: can't happen */
@@ -855,6 +855,15 @@ gbk_dir_model_visible_index (GbkDirModel *m, GbkHandle h)
 {
   Slot *s = resolve (m, h);
   return (s == nullptr || s->pos == NO_POS) ? SIZE_MAX : s->pos;
+}
+
+const GbkEntry *
+gbk_dir_model_get_live (GbkDirModel *m, GbkHandle h)
+{
+  const Slot *s = resolve (m, h);
+  if (s == nullptr)
+    gbk_fatal ("a stale handle where a live one was promised");
+  return s->e;
 }
 
 const GbkEntry *

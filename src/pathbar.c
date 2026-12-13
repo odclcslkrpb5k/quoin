@@ -155,8 +155,8 @@ rebuild (GbkPathbar *bar)
     {
       GbkRemote *r = gbk_remote_default ();
       const GbkConn *c = r != nullptr ? gbk_remote_peek (r, host) : nullptr;
-      home_path
-          = c != nullptr && gbk_conn_hello (c) != nullptr ? gbk_conn_hello (c)->home : nullptr;
+      const GbkHello *h = c != nullptr ? gbk_conn_hello (c) : nullptr;
+      home_path = h != nullptr ? h->home : nullptr;
     }
   g_autoptr (GbkLoc) home
       = home_path != nullptr ? gbk_loc_new_like (bar->deep, home_path) : nullptr;

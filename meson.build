@@ -43,7 +43,11 @@ gcc_warning_flags = [
   '-Wsuggest-attribute=format',    # our own printf-like functions are G_GNUC_PRINTF
 ]
 # Clang's -Wextra, unlike GCC's, leaves out -Wimplicit-fallthrough.
-clang_warning_flags = ['-Wimplicit-fallthrough']
+# Nullability (prelude.h): _Nullable is a clang extension (-Wpedantic would refuse every
+# one), and assume_nonnull leaves pointers to pointers (GError **, GLib's autoptr macros)
+# unmarked, which completeness would refuse everywhere.
+clang_warning_flags = ['-Wimplicit-fallthrough', '-Wno-nullability-extension',
+                       '-Wno-nullability-completeness']
 if cc.get_id() == 'gcc'
   warning_flags += gcc_warning_flags
 elif cc.get_id() == 'clang'
@@ -137,7 +141,8 @@ endif
 
 if get_option('ui_check')
   assert(cc.get_id() == 'clang', 'the UI-thread analysis needs clang')
-  add_project_arguments('-Wthread-safety', '-ferror-limit=0', language : 'c')
+  add_project_arguments('-Wthread-safety', '-Wnullable-to-nonnull-conversion', '-ferror-limit=0',
+                        language : 'c')
 endif
 
 if get_option('fuzzing')
@@ -268,6 +273,21 @@ if get_option('ui_check')
       error('the UI-thread analysis lets ' + what + ' compile: prelude.h GBK_UI is not working')
     endif
   endforeach
+  # Nullability: in a GBK_ASSUME_NONNULL region a null, or a _Nullable value, can't go
+  # where a pointer is wanted.
+  nn = 'GBK_ASSUME_NONNULL_BEGIN\nint len (const char *s);\nconst char *_Nullable find (void);\n' \
+       + 'GBK_ASSUME_NONNULL_END\nint f (void); int f (void) { return '
+  nn_args = ui_args + ['-Wnullable-to-nonnull-conversion', '-Wno-nullability-extension']
+  foreach what, call : {'a null argument' : 'len (nullptr)', 'a _Nullable argument' : 'len (find ())'}
+    if cc.compiles(nn + call + '; }', args : nn_args, dependencies : probe_deps,
+                   name : 'nullability refuses ' + what)
+      error('nullability lets ' + what + ' compile: prelude.h GBK_ASSUME_NONNULL is not working')
+    endif
+  endforeach
+  if not cc.compiles(nn + 'len ("x"); }', args : nn_args, dependencies : probe_deps,
+                     name : 'nullability allows a pointer')
+    error('the nullability probe fails on a valid call; fix the probe')
+  endif
   ui_good = 'GBK_UI static void show (void *p) { gtk_widget_show (p); }\n' \
             + 'int main (void); int main (void) { gbk_ui_enter (); show (nullptr); return 0; }'
   if not cc.compiles(ui_good, args : ui_args, dependencies : probe_deps,

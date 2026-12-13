@@ -49,10 +49,11 @@ analyze() {
   meson compile -C out/analyze
 }
 
-# GTK and GDK only on the UI thread: clang's thread-safety analysis (prelude.h GBK_UI).
-# Compile only, the programs alone (tests call GTK from functions run through pointers).
+# GTK and GDK only on the UI thread (clang's thread-safety analysis, prelude.h GBK_UI), and
+# no null where our headers want a pointer (GBK_ASSUME_NONNULL, _Nullable). Compile only,
+# the programs alone (tests call GTK from functions run through pointers).
 uicheck() {
-  echo "== UI thread (clang -Wthread-safety) =="
+  echo "== UI thread and nullability (clang) =="
   CC=clang setup out/uicheck -Dbuildtype=debug -Dui_check=true
   meson compile -C out/uicheck quoin quoin-serve quoin-appimage
 }

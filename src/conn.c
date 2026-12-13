@@ -1334,6 +1334,14 @@ gbk_conn_hello (const GbkConn *c)
   return c->have_hello ? &c->hello : nullptr;
 }
 
+const GbkHello *
+gbk_conn_ready_hello (const GbkConn *c)
+{
+  if (!c->have_hello)
+    gbk_fatal ("a connection's hello before it came");
+  return &c->hello;
+}
+
 bool
 gbk_conn_is_this_machine (const GbkConn *c)
 {

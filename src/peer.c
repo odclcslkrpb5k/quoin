@@ -2054,13 +2054,16 @@ run_single (Job *j, GbkSource *src, const GbkOpsHooks *hooks, GPtrArray *created
         }
       if (r->kind == GBK_OP_PERMISSIONS)
         return gbk_ops_set_permissions (first, r->rwx, error);
-      if (r->kind == GBK_OP_RENAME
-              ? !gbk_ops_rename (first, r->name, error)
-              : !gbk_ops_create (r->dest, r->name, r->kind == GBK_OP_CREATE_FOLDER, error))
+      /* gbk_proto_get_job requires `name` (and `dest`, creating; `argv` and `dest`,
+       * running) of these kinds. */
+      if (r->kind == GBK_OP_RENAME ? !gbk_ops_rename (first, GBK_CHECKED (r->name), error)
+                                   : !gbk_ops_create (GBK_CHECKED (r->dest), GBK_CHECKED (r->name),
+                                                      r->kind == GBK_OP_CREATE_FOLDER, error))
         return false;
       g_ptr_array_add (created, g_strdup (r->name));
       return true;
-    case GBK_OP_RUN: return gbk_run_command (r->argv, r->dest, hooks, error);
+    case GBK_OP_RUN:
+      return gbk_run_command (GBK_CHECKED (r->argv), GBK_CHECKED (r->dest), hooks, error);
     case GBK_OP_UPLOAD:
     default:
       g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "Not a job");
@@ -2087,8 +2090,8 @@ job_worker (void *data)
       g_autofree char *written = nullptr;
       GbkFileToken token = { 0 };
       ok = j->sources->len == 1
-           && gbk_ops_upload (src, g_ptr_array_index (j->sources, 0), j->req.dest, &j->req.base,
-                              &hooks, &written, &token, &error);
+           && gbk_ops_upload (src, g_ptr_array_index (j->sources, 0), GBK_CHECKED (j->req.dest),
+                              &j->req.base, &hooks, &written, &token, &error);
       if (j->sources->len != 1)
         error = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "Upload one file");
       if (ok && written != nullptr)

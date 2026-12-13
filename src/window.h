@@ -6,6 +6,8 @@
 #include "devices.h"
 #include "pathbar.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_WINDOW (gbk_window_get_type ())
 G_DECLARE_FINAL_TYPE (GbkWindow, gbk_window, GBK, WINDOW, GtkApplicationWindow)
 
@@ -45,3 +47,5 @@ GBK_UI GbkPathbar *gbk_window_pathbar (GbkWindow *w);
  * opens (the first folder comes first). */
 GbkDevices *gbk_window_devices (const GbkWindow *w);
 #define GBK_WINDOW_DEVICES_DELAY_MS 300
+
+GBK_ASSUME_NONNULL_END

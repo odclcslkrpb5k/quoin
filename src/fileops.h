@@ -20,17 +20,19 @@
 #pragma once
 #include "git.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_OPS_MAX_DEPTH 512
 
 /* One file's details as a copy needs them (lstat: a link isn't followed). */
 typedef struct
 {
-  char *name;             /* LISTING: a valid filename; STATED: nullptr */
+  char *_Nullable name;   /* LISTING: a valid filename; STATED: nullptr */
   uint32_t mode;          /* type and permission bits */
   uint32_t uid, gid;
   uint64_t nlink, size, dev, ino, rdev;
   int64_t atime_ns, mtime_ns, ctime_ns;
-  char *target;           /* links: what the link says (bytes); otherwise nullptr */
+  char *_Nullable target; /* links: what the link says (bytes); otherwise nullptr */
 } GbkStatEntry;
 
 /* A file's state, to tell later whether it changed: the same file (device, inode), with
@@ -49,8 +51,8 @@ bool gbk_file_token_same (const GbkFileToken *a, const GbkFileToken *b);
 void gbk_stat_entry_free (GbkStatEntry *e);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkStatEntry, gbk_stat_entry_free)
 /* From a struct stat (and the link's target, for a link). Owned copies. */
-[[nodiscard]] GbkStatEntry *gbk_stat_entry_new (const char *name, const struct stat *st,
-                                                const char *target);
+[[nodiscard]] GbkStatEntry *gbk_stat_entry_new (const char *_Nullable name, const struct stat *st,
+                                                const char *_Nullable target);
 
 /* Where a copy reads from: this machine (gbk_source_local) or another one (conn.h). Paths
  * are that machine's. Every call runs on the job's worker thread and may block; a remote
@@ -102,8 +104,9 @@ struct GbkSource
 /* `name` relative to `dirfd` (AT_FDCWD: a path), by lstat, with the link's target for a
  * link; named `entry_name` (nullptr: unnamed). nullptr with *error. An empty `name` means
  * `dirfd` itself (an O_PATH descriptor, which may be a link). */
-[[nodiscard]] GbkStatEntry *gbk_stat_entry_at (int dirfd, const char *name, const char *entry_name,
-                                               GError **error);
+[[nodiscard]] GbkStatEntry *_Nullable gbk_stat_entry_at (int dirfd, const char *name,
+                                                         const char *_Nullable entry_name,
+                                                         GError **error);
 
 /* Is this file as it was when it was listed? `path` is the name it was listed under. */
 typedef bool (*GbkUnchangedFn) (const char *path, const struct stat *st, void *data);
@@ -168,15 +171,16 @@ typedef struct
  * Returns false only on cancellation or a fatal precondition (error set); per-item failures
  * go through hooks->error. `created` (may be nullptr) receives the basenames created in
  * dest_dir (char*, owned) so the caller can select them. */
-[[nodiscard]] bool gbk_ops_run (GbkOpKind kind, GPtrArray *sources, const char *dest_dir,
-                                const GbkOpsHooks *hooks, GPtrArray *created, GError **error);
+[[nodiscard]] bool gbk_ops_run (GbkOpKind kind, GPtrArray *sources, const char *_Nullable dest_dir,
+                                const GbkOpsHooks *hooks, GPtrArray *_Nullable created,
+                                GError **error);
 /* The same, reading the sources from `src` (another machine's paths). From another machine
  * only COPY and MOVE are possible (others fail with G_IO_ERROR_NOT_SUPPORTED). A MOVE copies
  * each source, makes the copy durable, then has the source remove it (GbkSourceOps.remove),
  * only if nothing in it was skipped or failed. */
 [[nodiscard]] bool gbk_ops_run_from (GbkSource *src, GbkOpKind kind, GPtrArray *sources,
-                                     const char *dest_dir, const GbkOpsHooks *hooks,
-                                     GPtrArray *created, GError **error);
+                                     const char *_Nullable dest_dir, const GbkOpsHooks *hooks,
+                                     GPtrArray *_Nullable created, GError **error);
 
 /* Save `src_path` (read from `src`) over `target`, an edited file going back where it came
  * from: compare-and-replace. The new contents are written beside it and made durable, then
@@ -235,8 +239,8 @@ typedef struct
   GbkGitFileInfo git;      /* local only, so far */
 } GbkFileInfo;
 
-[[nodiscard]] GbkFileInfo *gbk_ops_info (const char *path, GError **error);
-void gbk_file_info_free (GbkFileInfo *info);
+[[nodiscard]] GbkFileInfo *_Nullable gbk_ops_info (const char *path, GError **error);
+void gbk_file_info_free (GbkFileInfo *_Nullable info);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkFileInfo, gbk_file_info_free)
 
 /* Test hooks. Moves act as if source and destination were on different filesystems (the
@@ -245,3 +249,5 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkFileInfo, gbk_file_info_free)
 void gbk_ops_force_exdev_for_test (bool force);
 void gbk_ops_fail_flush_for_test (int err);
 int gbk_ops_flushes (void);
+
+GBK_ASSUME_NONNULL_END

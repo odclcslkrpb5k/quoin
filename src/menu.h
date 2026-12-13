@@ -15,6 +15,8 @@
 
 #include "open.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef enum
 {
   GBK_MENU_SEPARATOR,
@@ -69,4 +71,6 @@ bool gbk_menu_works_remote (GbkMenuKind kind);
                                         GbkMenuTarget target);
 
 /* The common MIME type of all items, or nullptr if they differ or include folders. */
-const char *gbk_menu_common_mime (GPtrArray *items);
+const char *_Nullable gbk_menu_common_mime (GPtrArray *items);
+
+GBK_ASSUME_NONNULL_END

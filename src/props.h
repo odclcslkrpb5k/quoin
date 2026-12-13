@@ -7,6 +7,8 @@
 #pragma once
 #include "loc.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_PROPS (gbk_props_get_type ())
 G_DECLARE_FINAL_TYPE (GbkProps, gbk_props, GBK, PROPS, GtkWindow)
 
@@ -15,9 +17,11 @@ GBK_UI GbkProps *gbk_props_new (GtkWindow *parent, GbkLoc *loc, const char *mime
 
 /* For tests. */
 bool gbk_props_loaded (const GbkProps *p);                          /* details are on screen */
-GBK_UI const char *gbk_props_value (GbkProps *p,
-                                    const char *field); /* "Modified" etc.; nullptr if absent */
+GBK_UI const char *_Nullable gbk_props_value (
+    GbkProps *p, const char *field); /* "Modified" etc.; nullptr if absent */
 /* who: 0 owner, 1 group, 2 others; what: 0 read, 1 write, 2 execute. */
 GtkToggleButton *gbk_props_permission (GbkProps *p, int who, int what);
 GBK_UI GtkButton *gbk_props_apply_button (GbkProps *p);
 GBK_UI const char *gbk_props_octal (GbkProps *p);
+
+GBK_ASSUME_NONNULL_END

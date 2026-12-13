@@ -6,6 +6,8 @@
 #pragma once
 #include "loc.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* Build the clipboard payloads for absolute `paths`. Free with g_free. */
 [[nodiscard]] char *gbk_clip_format_gnome (GPtrArray *paths, bool cut);
 [[nodiscard]] char *gbk_clip_format_uri_list (GPtrArray *paths);
@@ -29,12 +31,12 @@
  * a picture first (image/png, then other image formats), then other media (audio, video,
  * application/pdf), then text. *is_text: it is text (read it as text, which
  * converts it to UTF-8). */
-[[nodiscard]] const char *gbk_clip_pick_target (const char *const *targets, size_t n,
-                                                bool *is_text);
+[[nodiscard]] const char *_Nullable gbk_clip_pick_target (const char *const *targets, size_t n,
+                                                          bool *is_text);
 
 /* `text` as a single http:// or https:// URL (spaces around it ignored), or nullptr.
  * g_free. */
-[[nodiscard]] char *gbk_clip_url (const char *text, size_t len);
+[[nodiscard]] char *_Nullable gbk_clip_url (const char *text, size_t len);
 
 /* A file name for what `url` fetches: the last part of its path, %-decoded, if that makes
  * a sensible file name; else "download". g_free. */
@@ -42,3 +44,5 @@
 
 /* The usual extension for a MIME type (".png"); "" if none is known. */
 const char *gbk_clip_ext_for_type (const char *type);
+
+GBK_ASSUME_NONNULL_END

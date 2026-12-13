@@ -13,6 +13,8 @@
  * Everything here that touches the filesystem or runs git blocks: worker threads only. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* In order of urgency: a folder shows the most urgent state of anything inside it. */
 typedef enum
 {
@@ -39,9 +41,9 @@ typedef struct
 /* One `git status` answer. */
 typedef struct
 {
-  char *head; /* branch, or nullptr when detached */
-  char *oid; /* commit, or nullptr before the first commit */
-  char *upstream; /* nullptr when there is none */
+  char *_Nullable head; /* branch, or nullptr when detached */
+  char *_Nullable oid; /* commit, or nullptr before the first commit */
+  char *_Nullable upstream; /* nullptr when there is none */
   bool has_ab; /* ahead and behind are known */
   uint64_t ahead, behind;
   unsigned n_conflict, n_modified, n_staged, n_untracked;
@@ -50,7 +52,7 @@ typedef struct
 
 /* Parse `git status --porcelain=v2 -z --branch` output. Strict: anything unexpected is
  * an error (fuzzed). */
-[[nodiscard]] GbkGitStatus *gbk_git_parse (const char *buf, size_t len, GError **error);
+[[nodiscard]] GbkGitStatus *_Nullable gbk_git_parse (const char *buf, size_t len, GError **error);
 void gbk_git_status_free (GbkGitStatus *s);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkGitStatus, gbk_git_status_free)
 
@@ -84,8 +86,9 @@ bool gbk_git_fs_refused (int64_t f_type, const char *path);
 /* Run `git status` in the work tree `top`, for all of it or just `pathspec` (relative to
  * top; taken literally). Ends early when `cancel_fd` (an eventfd, or -1) becomes readable
  * (G_IO_ERROR_CANCELLED) or after `timeout_ms` (G_IO_ERROR_TIMED_OUT). Blocking. */
-[[nodiscard]] GbkGitStatus *gbk_git_status (const char *top, const char *pathspec, int cancel_fd,
-                                            int timeout_ms, GError **error);
+[[nodiscard]] GbkGitStatus *_Nullable gbk_git_status (const char *top,
+                                                      const char *_Nullable pathspec, int cancel_fd,
+                                                      int timeout_ms, GError **error);
 
 typedef struct
 {
@@ -119,3 +122,5 @@ void gbk_git_file_info_clear (GbkGitFileInfo *info);
 #define GBK_GIT_OUTPUT_MAX (UINT64_C (64) << 20) /* more than this: "too many changes" */
 #define GBK_GIT_TIMEOUT_MS 15000 /* a folder's status */
 #define GBK_GIT_INFO_TIMEOUT_MS 5000 /* one file's, for Properties */
+
+GBK_ASSUME_NONNULL_END

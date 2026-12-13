@@ -107,7 +107,9 @@ remove_empty (const char *dir)
 char *
 gbk_fetch_open_copy (const GbkLoc *loc)
 {
-  return gbk_edits_find (gbk_loc_host (loc), gbk_loc_path (loc));
+  /* Only files on other machines are edited as copies here. */
+  const char *host = gbk_loc_host (loc);
+  return host != nullptr ? gbk_edits_find (host, gbk_loc_path (loc)) : nullptr;
 }
 
 void
@@ -123,7 +125,7 @@ gbk_fetch_watch (const GbkLoc *orig, const GbkFetched *got, const char *dir, con
                  const char *executable, bool dropped, uint64_t *id)
 {
   GbkRemote *r = gbk_remote_default ();
-  const GbkConn *c = r != nullptr ? gbk_remote_peek (r, gbk_loc_host (orig)) : nullptr;
+  const GbkConn *c = r != nullptr ? gbk_remote_peek (r, gbk_loc_remote_host (orig)) : nullptr;
   const GbkHello *hello = c != nullptr ? gbk_conn_hello (c) : nullptr;
   g_autofree char *copy = g_build_filename (dir, got->name, nullptr);
   struct stat st;

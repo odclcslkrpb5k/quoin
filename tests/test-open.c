@@ -229,6 +229,7 @@ test_remote_terminal (void)
 {
   g_autofree char *record = path_in ("ssh-args");
   g_autoptr (GbkLoc) odd = gbk_loc_new_remote ("ws", "/srv/x';rm -rf ~;'");
+  g_assert_nonnull (odd);
   g_autoptr (GError) error = nullptr;
   g_assert_true (gbk_open_terminal (config, odd, &error));
   g_assert_no_error (error);

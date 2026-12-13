@@ -5,6 +5,8 @@
 #pragma once
 #include "loc.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_PATHBAR (gbk_pathbar_get_type ())
 G_DECLARE_FINAL_TYPE (GbkPathbar, gbk_pathbar, GBK, PATHBAR, GtkBox)
 
@@ -34,3 +36,5 @@ GtkEntry *gbk_pathbar_entry (const GbkPathbar *bar);
 /* For tests: as if `uri_list` were dropped on the button for `path`. */
 void gbk_pathbar_drop_for_test (GbkPathbar *bar, const char *path, const char *uri_list,
                                 GdkEvent *trigger);
+
+GBK_ASSUME_NONNULL_END

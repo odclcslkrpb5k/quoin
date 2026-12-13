@@ -1,4 +1,5 @@
 #include "edit-store.h"
+#include "loc.h"
 
 #define GROUP "Edit"
 
@@ -165,8 +166,9 @@ gbk_edit_record_load (const char *cache, const char *id, GError **error)
   bool names_ok = r->name != nullptr && strchr (r->name, '/') == nullptr
                   && !g_str_equal (r->name, ".") && !g_str_equal (r->name, "..")
                   && r->remote != nullptr && r->remote[0] == '/';
-  if (!names_ok || r->host == nullptr || r->machine_id == nullptr || r->app == nullptr
-      || uid_error != nullptr || uid > UINT32_MAX)
+  /* A host gbk_host_valid refuses can't be reached, nor made a location (nullptr). */
+  if (!names_ok || r->host == nullptr || !gbk_host_valid (r->host) || r->machine_id == nullptr
+      || r->app == nullptr || uid_error != nullptr || uid > UINT32_MAX)
     {
       g_set_error (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "A damaged record: %s", id);
       return nullptr;

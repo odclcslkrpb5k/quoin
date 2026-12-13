@@ -64,7 +64,7 @@ gbk_hello_clear (GbkHello *h)
   g_free (h->build);
   g_free (h->machine_id);
   g_free (h->home);
-  h->build = h->machine_id = h->home = nullptr;
+  *h = (GbkHello) { 0 };
 }
 
 /* ---- writing ---- */
@@ -558,7 +558,7 @@ gbk_proto_put_job (GByteArray *out, uint64_t channel, const GbkJobRequest *r,
   put_str16 (out, r->name != nullptr ? r->name : "", NAME_MAX_BYTES);
   put_u32 (out, r->rwx);
   guint n = r->argv != nullptr ? r->argv->len : 0;
-  if (n > 0 && !gbk_proto_argv_fits (r->argv))
+  if (n > 0 && !gbk_proto_argv_fits (GBK_CHECKED (r->argv)))
     gbk_fatal ("protocol: a command that doesn't fit (check gbk_proto_argv_fits first)");
   put_u16 (out, (uint16_t) n);
   for (guint i = 0; i < n; i++)
@@ -590,6 +590,8 @@ void
 gbk_proto_put_question (GByteArray *out, uint64_t channel, GbkAskKind kind, const char *path,
                         const char *other, bool other_is_dir, const GError *error)
 {
+  if ((kind == GBK_ASK_CONFLICT && other == nullptr) || (kind == GBK_ASK_ERROR && error == nullptr))
+    gbk_fatal ("protocol: question %d without what it asks about", (int) kind);
   size_t f = begin_frame (out, GBK_MSG_QUESTION, channel);
   put_u8 (out, (uint8_t) kind);
   put_u8 (out, (kind == GBK_ASK_CONFLICT || kind == GBK_ASK_UPLOAD) && other_is_dir ? 1 : 0);

@@ -99,6 +99,7 @@ test_one_per_host (void)
   g_autoptr (GError) error = nullptr;
   g_autoptr (GbkConn) a = gbk_remote_conn (r, "ws", &error);
   g_assert_no_error (error);
+  g_assert_nonnull (a);
   g_autoptr (GbkConn) b = gbk_remote_conn (r, "ws", &error);
   g_assert_true (a == b);
   g_autoptr (GbkConn) other = gbk_remote_conn (r, "ws2", &error);
@@ -230,6 +231,7 @@ test_idle_close (void)
   g_autoptr (GObject) owner = g_object_new (G_TYPE_OBJECT, nullptr);
   g_autoptr (GbkConn) busy = gbk_remote_conn (r, "ws", nullptr);
   g_autoptr (GbkConn) idle = gbk_remote_conn (r, "ws2", nullptr);
+  g_assert_true (busy != nullptr && idle != nullptr);
   g_assert_true (wait_until (ready, busy, 20000));
   g_assert_true (wait_until (ready, idle, 20000));
   GbkConnWatch *w = gbk_conn_watch (busy, home, owner, on_scan, nullptr);

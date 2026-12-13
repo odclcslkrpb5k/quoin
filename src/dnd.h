@@ -18,6 +18,8 @@
 #pragma once
 #include "loc.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 enum
 {
   GBK_DND_LOCS,
@@ -49,7 +51,7 @@ typedef struct GbkDragOut GbkDragOut;
 /* What it offers. */
 [[nodiscard]] GBK_UI GtkTargetList *gbk_drag_out_targets (const GbkDragOut *d);
 /* The drag data in format `info`; nullptr if it can't be had (yet). */
-[[nodiscard]] GBK_UI char *gbk_drag_out_data (GbkDragOut *d, guint info);
+[[nodiscard]] GBK_UI char *_Nullable gbk_drag_out_data (GbkDragOut *d, guint info);
 /* Fill drag data in format `info`; nothing set if it can't be had (yet). */
 GBK_UI void gbk_drag_out_get (GbkDragOut *d, GtkSelectionData *sd, guint info);
 /* The drop happened (the drag ended, and the target said it took it): copies another app
@@ -61,3 +63,5 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkDragOut, gbk_drag_out_free)
 
 /* Tests: whatever other apps get is ready (a download has finished with every file). */
 [[nodiscard]] bool gbk_drag_out_ready (const GbkDragOut *d);
+
+GBK_ASSUME_NONNULL_END

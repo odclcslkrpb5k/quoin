@@ -10,6 +10,8 @@
  * Main thread only. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* Return true to keep the source, false to remove it. */
 typedef bool (*GbkSourceFunc) (void *data);
 typedef bool (*GbkFdFunc) (int fd, GIOCondition condition, void *data);
@@ -25,16 +27,16 @@ typedef bool (*GbkFdFunc) (int fd, GIOCondition condition, void *data);
 #define gbk_connect_after(owner, instance, signal, callback, data) \
   gbk_connect_named (owner, instance, signal, callback, data, true, #callback)
 gulong gbk_connect_named (GObject *owner, gpointer instance, const char *signal, GCallback callback,
-                          void *data, bool after, const char *name);
+                          void *_Nullable data, bool after, const char *name);
 
 /* Run `fn(data)` when idle / every `interval_ms`, until it returns false or `owner` is
  * disposed. Returns a source id usable with gbk_source_cancel(). */
 #define gbk_idle_add(owner, fn, data) gbk_idle_add_named (owner, fn, data, #fn)
 #define gbk_timeout_add(owner, interval_ms, fn, data) \
   gbk_timeout_add_named (owner, interval_ms, fn, data, #fn)
-guint gbk_idle_add_named (GObject *owner, GbkSourceFunc fn, void *data, const char *name);
-guint gbk_timeout_add_named (GObject *owner, guint interval_ms, GbkSourceFunc fn, void *data,
-                             const char *name);
+guint gbk_idle_add_named (GObject *owner, GbkSourceFunc fn, void *_Nullable data, const char *name);
+guint gbk_timeout_add_named (GObject *owner, guint interval_ms, GbkSourceFunc fn,
+                             void *_Nullable data, const char *name);
 
 /* Call `fn` whenever `fd` meets `condition`, until it returns false or `owner` is disposed.
  * Does not take ownership of `fd`, which must stay open while the watch exists. The watch
@@ -53,8 +55,8 @@ typedef void (*GbkClipboardFunc) (GtkSelectionData *sd, void *data);
 #define gbk_clipboard_request(owner, clipboard, target, fn, data, destroy) \
   gbk_clipboard_request_named (owner, clipboard, target, fn, data, destroy, #fn)
 GBK_UI void gbk_clipboard_request_named (GObject *owner, GtkClipboard *clipboard, GdkAtom target,
-                                         GbkClipboardFunc fn, void *data, GDestroyNotify destroy,
-                                         const char *name);
+                                         GbkClipboardFunc fn, void *data,
+                                         GDestroyNotify _Nullable destroy, const char *name);
 
 /* Follow a D-Bus signal: `fn` gets each emission's parameters while `owner` lives. Getting
  * the bus is asynchronous; with no bus (or none of that type) nothing ever arrives. The
@@ -80,3 +82,5 @@ void gbk_source_cancel (guint *id);
 
 /* Number of live registrations (connections + sources). Tests assert this returns to 0. */
 int gbk_lifetime_live (void);
+
+GBK_ASSUME_NONNULL_END

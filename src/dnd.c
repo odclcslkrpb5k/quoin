@@ -160,6 +160,8 @@ gbk_drag_out_targets (const GbkDragOut *d)
 static const GbkFetched *
 fetched_in (const GbkDragOut *d, int slot)
 {
+  if (d->job == nullptr)
+    return nullptr;
   const GPtrArray *got = gbk_job_fetched (d->job);
   for (guint i = 0; got != nullptr && i < got->len; i++)
     {

@@ -8,6 +8,8 @@
  * next time (as GNOME and Xfce do). Asynchronous (no nested main loop); main thread only. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* What the chosen application gets used on. */
 typedef void (*GbkAppChosen) (GAppInfo *app, void *data);
 
@@ -15,9 +17,11 @@ typedef void (*GbkAppChosen) (GAppInfo *app, void *data);
  * type `mime` (nullptr: of several types; no tick box then). The dialog is modal on
  * `parent` and goes when `parent` does. `done` runs with the choice, only if one is made;
  * `destroy` (may be nullptr) frees `data` in every case. */
-GBK_UI void gbk_appchoose (GtkWindow *parent, const char *what, const char *mime, GbkAppChosen done,
-                           void *data, GDestroyNotify destroy);
+GBK_UI void gbk_appchoose (GtkWindow *parent, const char *what, const char *_Nullable mime,
+                           GbkAppChosen done, void *data, GDestroyNotify destroy);
 
 /* Tests: the application a choice made in the dialog stands for (instead of the selected
  * one, which a test can't click); nullptr to stop. Referenced. */
-void gbk_appchoose_set_pick_for_test (GAppInfo *app);
+void gbk_appchoose_set_pick_for_test (GAppInfo *_Nullable app);
+
+GBK_ASSUME_NONNULL_END

@@ -17,6 +17,8 @@
 #pragma once
 #include <cairo.h>
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* Is it named like an AppImage (".AppImage", any case)? */
 bool gbk_app_icons_named (const char *name);
 
@@ -51,3 +53,5 @@ int gbk_app_icons_live_workers (void);
 
 #define GBK_APP_ICONS_THUMB_PX 256      /* the thumbnail specification's "large" */
 #define GBK_APP_ICONS_TIMEOUT_MS 15000  /* one helper run */
+
+GBK_ASSUME_NONNULL_END

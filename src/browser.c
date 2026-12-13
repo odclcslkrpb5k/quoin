@@ -97,7 +97,7 @@ gbk_browser_status (GbkBrowser *b)
       g_autofree GbkHandle *sel = gbk_view_selected (b->view, &n_sel);
       if (n_sel == 1)
         {
-          const GbkEntry *e = gbk_dir_model_get (m, sel[0]);
+          const GbkEntry *e = gbk_dir_model_get_live (m, sel[0]);
           g_string_append (s, gbk_entry_display (e));
           if (!gbk_entry_is_dir (e) && !(e->flags & GBK_ENTRY_STAT_FAILED))
             {
@@ -113,7 +113,7 @@ gbk_browser_status (GbkBrowser *b)
           uint64_t total = 0;
           for (size_t i = 0; i < n_sel; i++)
             {
-              const GbkEntry *e = gbk_dir_model_get (m, sel[i]);
+              const GbkEntry *e = gbk_dir_model_get_live (m, sel[i]);
               if (!gbk_entry_is_dir (e))
                 total += e->size;
             }
@@ -124,8 +124,11 @@ gbk_browser_status (GbkBrowser *b)
         {
           size_t n = gbk_dir_model_n_visible (m), dirs = 0;
           for (size_t i = 0; i < n; i++)
-            if (gbk_entry_is_dir (gbk_dir_model_get (m, gbk_dir_model_visible_handle (m, i))))
-              dirs++;
+            {
+              const GbkEntry *e = gbk_dir_model_get (m, gbk_dir_model_visible_handle (m, i));
+              if (e != nullptr && gbk_entry_is_dir (e))
+                dirs++;
+            }
           size_t files = n - dirs;
           if (dirs > 0)
             g_string_append_printf (s, "%zu %s", dirs, dirs == 1 ? "folder" : "folders");
@@ -314,7 +317,7 @@ on_bar_response (GtkInfoBar *bar G_GNUC_UNUSED, int response, GbkBrowser *b)
   if (response == RESPONSE_LOGIN)
     {
       g_autoptr (GError) error = nullptr;
-      if (!gbk_open_ssh_login (b->ctx->config, gbk_loc_host (b->loc), &error))
+      if (!gbk_open_ssh_login (b->ctx->config, gbk_loc_remote_host (b->loc), &error))
         gbk_browser_set_message (b, error->message);
       return;       /* the retry comes when the window has the focus back (see window.c) */
     }
@@ -585,7 +588,7 @@ on_pending_conn (GbkConn *c, GbkBrowser *b)
     {
       GbkAddress a = b->pending;         /* moved out */
       b->has_pending = false;
-      g_autofree char *home = g_strdup (gbk_conn_hello (c)->home);
+      g_autofree char *home = g_strdup (gbk_conn_ready_hello (c)->home);
       g_clear_object (&b->pending_conn);
       open_resolved (b, &a, a.host, home);
       gbk_address_clear (&a);
@@ -628,7 +631,7 @@ gbk_browser_open_address (GbkBrowser *b, const GbkAddress *a)
     }
   if (gbk_conn_state (c) == GBK_CONN_READY)
     {
-      open_resolved (b, a, host, gbk_conn_hello (c)->home);
+      open_resolved (b, a, host, gbk_conn_ready_hello (c)->home);
       return;
     }
   b->has_pending = true;

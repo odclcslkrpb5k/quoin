@@ -13,6 +13,8 @@
 
 #include "inotify-parse.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct GbkInotifySub GbkInotifySub;
 
 [[nodiscard]] GbkInotifySub *gbk_inotify_sub_new (void);
@@ -33,3 +35,5 @@ void gbk_inotify_sub_take (GbkInotifySub *sub, GbkInotifyFn fn, void *data);
 /* Test hook: per-subscriber buffer cap. */
 void gbk_inotify_set_max_pending_for_test (unsigned n);
 #define GBK_INOTIFY_MAX_PENDING 16384
+
+GBK_ASSUME_NONNULL_END

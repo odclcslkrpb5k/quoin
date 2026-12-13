@@ -863,6 +863,25 @@ test_cache_cleanup (void)
   g_assert_true (g_file_test (young, G_FILE_TEST_IS_DIR));
 }
 
+/* A record whose host can't be one (damaged, or not written by us) is refused when read:
+ * it would make no location, and an upload of it nothing to go to. */
+static void
+test_damaged_record (void)
+{
+  put ("data/bad.txt", "x");
+  leave_unsent ("badhost", "bad.txt", "", "x");
+  g_autofree char *cache = gbk_edits_cache ();
+  g_autofree char *ini = g_build_filename (cache, "badhost.ini", nullptr);
+  g_autoptr (GKeyFile) kf = g_key_file_new ();
+  g_assert_true (g_key_file_load_from_file (kf, ini, G_KEY_FILE_KEEP_COMMENTS, nullptr));
+  g_key_file_set_string (kf, "Edit", "Host", "-oProxyCommand=touch /tmp/x");
+  g_assert_true (g_key_file_save_to_file (kf, ini, nullptr));
+  g_autoptr (GError) error = nullptr;
+  g_autoptr (GbkEditRecord) rec = gbk_edit_record_load (cache, "badhost", &error);
+  g_assert_null (rec);
+  g_assert_error (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+}
+
 /* The context menu for the selection, as the Menu key opens it; its first entry's label. */
 static char *
 first_menu_label (GbkWindow *w)
@@ -1823,6 +1842,7 @@ main (int argc, char **argv)
   g_test_add_func ("/remotewin/git-there", test_git_there);
   g_test_add_func ("/remotewin/drop-edits", test_drop_edits);
   g_test_add_func ("/remotewin/save-there", test_save_there);
+  g_test_add_func ("/remotewin/damaged-record", test_damaged_record);
   int status = g_test_run ();
 
   while (gtk_events_pending ())

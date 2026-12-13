@@ -404,6 +404,8 @@ run_fetch (Shared *s, const GbkOpsHooks *hooks, GPtrArray *fetched, GError **err
 static bool
 run_upload (Shared *s, const GbkOpsHooks *hooks, Msg *done)
 {
+  if (s->asker == nullptr || s->answerer == nullptr)   /* refused before it started */
+    gbk_fatal ("an upload without a connection");
   uint64_t session = gbk_answerer_open (s->answerer, s->sources, false);
   GbkJobRequest req = { .kind = GBK_OP_UPLOAD,
                         .sources_here = true,
@@ -803,14 +805,14 @@ plan_transfer (Shared *s, const GPtrArray *locs, const GbkLoc *dest)
 {
   if (dest == nullptr)
     gbk_fatal ("a copy or move without a destination");
-  const char *why = gbk_job_transfer_refusal (locs, dest);
-  if (why != nullptr)
+  const char *from = one_machine (locs);
+  if (from == nullptr)
     {
-      s->refused = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, why);
+      s->refused = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                                        gbk_job_transfer_refusal (locs, dest));
       return;
     }
-  const char *from = one_machine (locs);
-  const char *to = gbk_loc_is_local (dest) ? "" : gbk_loc_host (dest);
+  const char *to = gbk_loc_is_local (dest) ? "" : gbk_loc_remote_host (dest);
   if (from[0] != '\0' && to[0] != '\0' && !g_str_equal (from, to))
     {
       /* Between two other machines: run on the destination's, which reads the sources
@@ -987,7 +989,7 @@ remote_conn (Shared *s, const GbkLoc *loc)
           = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "That is on this machine");
       return nullptr;
     }
-  return conn_for (s, gbk_loc_host (loc));
+  return conn_for (s, gbk_loc_remote_host (loc));
 }
 
 GbkJob *

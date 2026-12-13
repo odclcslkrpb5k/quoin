@@ -13,6 +13,8 @@
 
 #include "entry.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef enum
 {
   GBK_SCAN_CHUNK,   /* part of a full snapshot: upserts only */
@@ -77,3 +79,5 @@ int gbk_scanner_rescans (void);
 #define GBK_SCAN_QUIET_MS 10          /* coalesce events until this long without new ones */
 #define GBK_SCAN_MAX_DELAY_MS 50      /* ...but never hold an event longer than this */
 #define GBK_SCAN_PENDING_MAX 4096     /* more distinct changed names than this: rescan */
+
+GBK_ASSUME_NONNULL_END

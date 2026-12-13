@@ -10,6 +10,8 @@
  * Immutable and atomically refcounted: share freely, across threads too. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct GbkLoc GbkLoc;
 
 /* A location on this machine. `path` is made absolute (relative to the current directory)
@@ -55,7 +57,7 @@ bool gbk_loc_is_child_of (const GbkLoc *loc, const GbkLoc *dir);
 /* Locations for local paths (char*), in order. */
 [[nodiscard]] GPtrArray *gbk_loc_array_from_local (const GPtrArray *paths);
 /* The local paths (char*, owned) of `locs`, or nullptr if any is not on this machine. */
-[[nodiscard]] GPtrArray *gbk_loc_array_as_local (const GPtrArray *locs);
+[[nodiscard]] GPtrArray *_Nullable gbk_loc_array_as_local (const GPtrArray *locs);
 
 /* An ssh destination we accept: not empty, at most 255 bytes, not starting with '-' (ssh
  * would read it as an option: -oProxyCommand=... runs a command), only [A-Za-z0-9._@:%+-[]].
@@ -63,9 +65,11 @@ bool gbk_loc_is_child_of (const GbkLoc *loc, const GbkLoc *dir);
 bool gbk_host_valid (const char *host);
 
 /* `path` (absolute) on the machine ssh reaches as `host`; nullptr if either is invalid. */
-[[nodiscard]] GbkLoc *gbk_loc_new_remote (const char *host, const char *path);
+[[nodiscard]] GbkLoc *_Nullable gbk_loc_new_remote (const char *host, const char *path);
 /* The ssh destination, or nullptr for this machine. */
-const char *gbk_loc_host (const GbkLoc *loc);
+const char *_Nullable gbk_loc_host (const GbkLoc *loc);
+/* The ssh destination of `loc`, known to be on another machine (a bug if it isn't: fatal). */
+const char *gbk_loc_remote_host (const GbkLoc *loc);
 
 /* What a person typed as a location (location bar, command line), before it can be a
  * GbkLoc: the machine is named, the folder may depend on where they are.
@@ -84,7 +88,7 @@ typedef enum
 
 typedef struct
 {
-  char *host;             /* nullptr: the machine being looked at */
+  char *_Nullable host;   /* nullptr: the machine being looked at */
   GbkAddressBase base;
   char *path;             /* bytes as typed (after the host and any "~/") */
 } GbkAddress;
@@ -92,3 +96,5 @@ typedef struct
 /* False for empty text, or a machine name gbk_host_valid() refuses. */
 [[nodiscard]] bool gbk_address_parse (const char *text, GbkAddress *out);
 void gbk_address_clear (GbkAddress *a);
+
+GBK_ASSUME_NONNULL_END

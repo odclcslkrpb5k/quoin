@@ -4,6 +4,8 @@
  * (on the scanner thread), the comparison is a cheap byte walk. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* Sort key for a display name (valid UTF-8, `len` bytes): NFD-normalised and case-folded.
  * ASCII-only names take a fast path. Free with g_free. */
 [[nodiscard]] char *gbk_sort_key_new (const char *display, size_t len, size_t *key_len);
@@ -14,3 +16,5 @@
  * (transitive, antisymmetric up to equivalence); callers break remaining ties on the raw
  * name. */
 int gbk_natural_compare (const char *a, size_t alen, const char *b, size_t blen);
+
+GBK_ASSUME_NONNULL_END

@@ -7,7 +7,7 @@ gbk_item_free (GbkItem *it)
 {
   if (it == nullptr)
     return;
-  g_clear_pointer (&it->loc, gbk_loc_unref);
+  gbk_loc_unref (it->loc);
   g_free (it->display);
   g_free (it->mime);
   g_free (it);
@@ -275,7 +275,8 @@ gbk_open_terminal (const GbkConfig *config, const GbkLoc *dir_loc, GError **erro
   if (!gbk_loc_as_local (dir_loc, &dir))
     {
       /* Another machine: ssh, in a terminal, to a shell in that folder there. */
-      g_auto (GStrv) argv = gbk_conn_shell_argv (gbk_loc_host (dir_loc), gbk_loc_path (dir_loc));
+      g_auto (GStrv) argv
+          = gbk_conn_shell_argv (gbk_loc_remote_host (dir_loc), gbk_loc_path (dir_loc));
       if (argv == nullptr)
         {
           g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,

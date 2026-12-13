@@ -1231,6 +1231,8 @@ gbk_ops_run_from (GbkSource *src, GbkOpKind kind, GPtrArray *sources, const char
   Ctx c = { .h = hooks, .links = links, .src = src };
   bool bytes = kind == GBK_OP_COPY || kind == GBK_OP_MOVE;
 
+  if (bytes && dest_dir == nullptr)
+    gbk_fatal ("a copy or move without a destination");
   if (bytes)
     {
       struct stat st;

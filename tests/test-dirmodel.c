@@ -159,7 +159,7 @@ test_handles (void)
   g_assert_cmpuint (bb & 0xffffffffu, ==, b & 0xffffffffu);   /* same slot... */
   g_assert_cmpuint (bb, !=, b);                               /* ...new generation */
   g_assert_null (gbk_dir_model_get (m, b));
-  g_assert_cmpstr (gbk_entry_name (gbk_dir_model_get (m, bb)), ==, "bb");
+  g_assert_cmpstr (gbk_entry_name (gbk_dir_model_get_live (m, bb)), ==, "bb");
 
   g_assert_null (gbk_dir_model_get (m, GBK_HANDLE_NONE));
   g_assert_null (gbk_dir_model_get (m, ((GbkHandle) 1 << 32) | 9999));
@@ -177,7 +177,7 @@ test_update_keeps_handle (void)
   g_ptr_array_add (d->upserts, mk ("a", GBK_KIND_REGULAR, 999));
   gbk_dir_model_apply_for_test (m, d);
   g_assert_nonnull (gbk_dir_model_get (m, a));
-  g_assert_cmpint (gbk_dir_model_get (m, a)->mtime_ns, ==, 999);
+  g_assert_cmpint (gbk_dir_model_get_live (m, a)->mtime_ns, ==, 999);
   g_assert_cmpuint (gbk_dir_model_n_entries (m), ==, 2);
   gbk_dir_model_check_order (m);
 }
@@ -218,7 +218,7 @@ test_duplicate_in_message (void)
   g_ptr_array_add (s->upserts, mk ("x", GBK_KIND_REGULAR, 2));
   gbk_dir_model_apply_for_test (m, s);
   g_assert_cmpuint (gbk_dir_model_n_entries (m), ==, 1);
-  g_assert_cmpint (gbk_dir_model_get (m, gbk_dir_model_find (m, "x"))->mtime_ns, ==, 2);
+  g_assert_cmpint (gbk_dir_model_get_live (m, gbk_dir_model_find (m, "x"))->mtime_ns, ==, 2);
   gbk_dir_model_check_order (m);
 }
 

@@ -4,6 +4,8 @@
  * when it is cancelled, takes too long or prints too much. Blocking: worker threads only. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct
 {
   GByteArray *out;      /* all of stdout */
@@ -19,20 +21,23 @@ void gbk_captured_clear (GbkCaptured *c);
  * when `cancel_fd` (an eventfd, or -1) became readable, G_IO_ERROR_TIMED_OUT after
  * `timeout_ms`, G_IO_ERROR_NO_SPACE when stdout passed `out_max` bytes. Otherwise true,
  * whatever its exit status (in out->status). */
-[[nodiscard]] bool gbk_capture (const char *const *argv, const char *const *envp, const char *cwd,
-                                int cancel_fd, int timeout_ms, size_t out_max, GbkCaptured *out,
-                                GError **error);
+[[nodiscard]] bool gbk_capture (const char *const *argv, const char *const *envp,
+                                const char *_Nullable cwd, int cancel_fd, int timeout_ms,
+                                size_t out_max, GbkCaptured *out, GError **error);
 
 /* The same, calling `tick(tick_data)` about every GBK_CAPTURE_TICK_MS while it runs (for
  * progress); when that returns false, it is cancelled as by `cancel_fd`. */
-typedef bool (*GbkCaptureTick) (void *data);
+typedef bool (*GbkCaptureTick) (void *_Nullable data);
 [[nodiscard]] bool gbk_capture_ticking (const char *const *argv, const char *const *envp,
-                                        const char *cwd, int cancel_fd, int timeout_ms,
-                                        size_t out_max, GbkCaptureTick tick, void *tick_data,
-                                        GbkCaptured *out, GError **error);
+                                        const char *_Nullable cwd, int cancel_fd, int timeout_ms,
+                                        size_t out_max, GbkCaptureTick _Nullable tick,
+                                        void *_Nullable tick_data, GbkCaptured *out,
+                                        GError **error);
 #define GBK_CAPTURE_TICK_MS 200
 
 /* The last line of what it said on stderr (valid UTF-8; "" if nothing). g_free. */
 [[nodiscard]] char *gbk_captured_last_line (const GbkCaptured *c);
 
 #define GBK_CAPTURE_ERR_TAIL 2048
+
+GBK_ASSUME_NONNULL_END

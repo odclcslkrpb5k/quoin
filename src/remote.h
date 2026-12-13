@@ -13,6 +13,8 @@
 #pragma once
 #include "conn.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_REMOTE (gbk_remote_get_type ())
 G_DECLARE_FINAL_TYPE (GbkRemote, gbk_remote, GBK, REMOTE, GObject)
 
@@ -23,7 +25,7 @@ G_DECLARE_FINAL_TYPE (GbkRemote, gbk_remote, GBK, REMOTE, GObject)
 [[nodiscard]] GbkRemote *gbk_remote_new (GbkTypeTable *types);
 /* The connection to `host`, connecting or ready, made if there is none (or only a dead
  * one). New reference. Fails only for a host gbk_host_valid() refuses. */
-[[nodiscard]] GbkConn *gbk_remote_conn (GbkRemote *r, const char *host, GError **error);
+[[nodiscard]] GbkConn *_Nullable gbk_remote_conn (GbkRemote *r, const char *host, GError **error);
 /* Hosts this process has connected to (char*, sorted). */
 [[nodiscard]] GPtrArray *gbk_remote_hosts (GbkRemote *r);
 /* The machine names in an ssh config file (char*, in order, once each): every name on a
@@ -38,7 +40,7 @@ void gbk_remote_close_all (GbkRemote *r);
 
 /* The process's registry, which folder models on other machines use (nullptr: none, and
  * such folders can't be read). Set once by whoever owns it (the GUI context); referenced. */
-void gbk_remote_set_default (GbkRemote *r);
+void gbk_remote_set_default (GbkRemote *_Nullable r);
 GbkRemote *gbk_remote_default (void);
 
 #define GBK_REMOTE_IDLE_MS ((int) 5 * 60 * 1000)
@@ -47,3 +49,5 @@ GbkRemote *gbk_remote_default (void);
  * logind and NetworkManager), and check for idle connections every `ms` with this limit. */
 void gbk_remote_use_session_bus_for_test (bool session);
 void gbk_remote_set_idle_for_test (int check_ms, int idle_ms);
+
+GBK_ASSUME_NONNULL_END

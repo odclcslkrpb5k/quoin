@@ -4,6 +4,8 @@
  * (analyzer-infinite-loop), and suppressing the analyzer would hide real findings. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 [[noreturn]] G_GNUC_PRINTF (1, 2) static inline void gbk_fatal (const char *format, ...)
 {
   va_list args;
@@ -12,3 +14,5 @@
   va_end (args);
   abort ();
 }
+
+GBK_ASSUME_NONNULL_END

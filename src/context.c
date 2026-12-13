@@ -17,8 +17,10 @@ gbk_context_new (const char *config_path)
   GbkContext *c = g_atomic_rc_box_new0 (GbkContext);
   c->config_errors = g_ptr_array_new_with_free_func (g_free);
   g_autofree char *default_path = gbk_config_default_path ();
-  c->config = gbk_config_load_file (config_path != nullptr ? config_path : default_path,
-                                    c->config_errors);
+  const char *path = config_path;   /* nullptr: the default */
+  if (path == nullptr)
+    path = default_path;
+  c->config = gbk_config_load_file (path, c->config_errors);
 
   /* System database, then the config's [Types] overrides on top (they always win). */
   GbkTypeBuilder *b = gbk_type_builder_new_system ();

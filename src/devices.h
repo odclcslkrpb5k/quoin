@@ -16,6 +16,8 @@
  *       when another program unmounts through gvfs. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_TYPE_DEVICES (gbk_devices_get_type ())
 G_DECLARE_FINAL_TYPE (GbkDevices, gbk_devices, GBK, DEVICES, GObject)
 
@@ -30,7 +32,7 @@ GMenuModel *gbk_devices_menu (GbkDevices *d);
 /* Finished: `path` is the opened device's folder (open only, else nullptr); `error` is
  * nullptr on success. G_IO_ERROR_FAILED_HANDLED means the user has already been told (or
  * cancelled a password prompt): show nothing. Runs only while `owner` is alive. */
-typedef void (*GbkDeviceDone) (GObject *owner, const char *path, const GError *error);
+typedef void (*GbkDeviceDone) (GObject *owner, const char *path, const GError *_Nullable error);
 
 /* Each returns false, doing nothing, if `id` names no current device (or the device can't
  * do that). `op` (may be nullptr) asks for passwords and shows "device is busy" details.
@@ -47,4 +49,6 @@ bool gbk_devices_eject (GbkDevices *d, const char *id, GMountOperation *op, GObj
 #define GBK_DEVICES_RELEASE_MS 2000
 
 /* Tests: use this monitor instead of the system's (nullptr: the system's again). */
-void gbk_devices_use_monitor_for_test (GVolumeMonitor *monitor);
+void gbk_devices_use_monitor_for_test (GVolumeMonitor *_Nullable monitor);
+
+GBK_ASSUME_NONNULL_END

@@ -104,7 +104,8 @@ idx (Fixture *f, GbkHandle h)
 static const char *
 name_at (Fixture *f, size_t i)
 {
-  return gbk_entry_name (gbk_dir_model_get (f->model, gbk_dir_model_visible_handle (f->model, i)));
+  return gbk_entry_name (
+      gbk_dir_model_get_live (f->model, gbk_dir_model_visible_handle (f->model, i)));
 }
 
 static const char *
@@ -372,7 +373,7 @@ test_live_changes (Fixture *f, const void *data G_GNUC_UNUSED)
 
   /* The selected file is deleted: selection drops it, cursor stays at the same index. */
   GbkScanMsg *d = msg (GBK_SCAN_DELTA);
-  g_ptr_array_add (d->removes, g_strdup (gbk_entry_name (gbk_dir_model_get (f->model, h5))));
+  g_ptr_array_add (d->removes, g_strdup (gbk_entry_name (gbk_dir_model_get_live (f->model, h5))));
   g_ptr_array_add (d->upserts, mk ("aaa-new.txt", GBK_KIND_REGULAR));
   gbk_dir_model_apply_for_test (f->model, d);
   flush ();

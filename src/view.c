@@ -499,7 +499,7 @@ relayout (GbkView *v)
       for (size_t i = c * v->rows; i < end; i++)
         {
           GbkHandle h = handle_at_index (v, i);
-          const GbkEntry *e = gbk_dir_model_get (v->model, h);
+          const GbkEntry *e = gbk_dir_model_get_live (v->model, h);
           w = MAX (w, PAD_X + ICON_SIZE + ICON_GAP + text_width (v, h, e) + PAD_X);
         }
       int add = MIN (w, cap);
@@ -986,7 +986,7 @@ search_jump (GbkView *v)
   for (size_t i = 0; i < n; i++)
     {
       GbkHandle h = handle_at_index (v, i);
-      const GbkEntry *e = gbk_dir_model_get (v->model, h);
+      const GbkEntry *e = gbk_dir_model_get_live (v->model, h);
       if (gbk_entry_key_len (e) >= key_len && memcmp (gbk_entry_key (e), key, key_len) == 0)
         {
           gbk_view_select_only (v, h);
@@ -1048,9 +1048,9 @@ gbk_view_set_model (GbkView *v, GbkDirModel *model)
 
   if (model != nullptr)
     {
-      v->model = g_object_ref (model);
+      v->model = g_object_ref (GBK_CHECKED (model));
       v->model_changed_id
-          = gbk_connect (G_OBJECT (v), model, "changed", G_CALLBACK (on_model_changed), v);
+          = gbk_connect (G_OBJECT (v), v->model, "changed", G_CALLBACK (on_model_changed), v);
     }
   relayout (v);
   gtk_widget_queue_draw (GTK_WIDGET (v));
@@ -1282,7 +1282,7 @@ GBK_UI static void
 draw_cell (GbkView *v, cairo_t *cr, GtkStyleContext *sc, GbkHandle h, int x, int y, bool focused,
            GtkStateFlags base, bool dark)
 {
-  const GbkEntry *e = gbk_dir_model_get (v->model, h);
+  const GbkEntry *e = gbk_dir_model_get_live (v->model, h);
   GtkStateFlags state = base;
   bool selected = gbk_view_is_selected (v, h);
   if (selected)
@@ -1430,7 +1430,7 @@ gbk_view_draw (GtkWidget *w, cairo_t *cr)
           if (i >= n || y >= clip.y + clip.height)
             break;
           GbkHandle h = handle_at_index (v, i);
-          const GbkEntry *e = gbk_dir_model_get (v->model, h);
+          const GbkEntry *e = gbk_dir_model_get_live (v->model, h);
 
           GtkStateFlags state = base;
           if (gbk_view_is_selected (v, h))
@@ -1588,7 +1588,7 @@ selected_locs (GbkView *v)
   g_autofree GbkHandle *sel = gbk_view_selected (v, &n);
   for (size_t i = 0; i < n; i++)
     {
-      const GbkEntry *e = gbk_dir_model_get (v->model, sel[i]);
+      const GbkEntry *e = gbk_dir_model_get_live (v->model, sel[i]);
       if (e != nullptr)
         g_ptr_array_add (locs, gbk_loc_child (dir, gbk_entry_name (e)));
     }
@@ -1607,7 +1607,7 @@ drag_out (GbkView *v)
   uint64_t total = 0;
   for (size_t i = 0; i < n && fetchable; i++)
     {
-      const GbkEntry *e = gbk_dir_model_get (v->model, sel[i]);
+      const GbkEntry *e = gbk_dir_model_get_live (v->model, sel[i]);
       fetchable = e != nullptr && e->kind == GBK_KIND_REGULAR && !(e->flags & GBK_ENTRY_STAT_FAILED)
                   && e->size <= GBK_DND_FETCH_MAX - total;
       total += fetchable ? e->size : 0;

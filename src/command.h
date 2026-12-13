@@ -14,13 +14,16 @@
  * The program (first argument) must be literal. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef struct GbkCommand GbkCommand;
 
 #define GBK_COMMAND_ERROR (gbk_command_error_quark ())
 GQuark gbk_command_error_quark (void);
 
 /* `allowed` lists the placeholder letters valid in this context, e.g. "d" or "dfF". */
-[[nodiscard]] GbkCommand *gbk_command_parse (const char *tmpl, const char *allowed, GError **error);
+[[nodiscard]] GbkCommand *_Nullable gbk_command_parse (const char *tmpl, const char *allowed,
+                                                       GError **error);
 void gbk_command_free (GbkCommand *c);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkCommand, gbk_command_free)
 
@@ -39,3 +42,5 @@ typedef struct
 /* Returns a NULL-terminated argv (g_strfreev). For %f, n_files must be 1: callers run the
  * command once per file. */
 [[nodiscard]] char **gbk_command_expand (const GbkCommand *c, const GbkCommandArgs *args);
+
+GBK_ASSUME_NONNULL_END

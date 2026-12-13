@@ -3,6 +3,8 @@
  * (lengths, UTF-8, the icon's size, every pixel). Fuzzed. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 #define GBK_APPIMAGE_OUT_MAGIC "QUOIN-APPIMAGE 1\n"
 #define GBK_APPIMAGE_OUT_ICON_MAX 256            /* px, either side */
 #define GBK_APPIMAGE_OUT_TEXT_MAX 1024           /* bytes, the name and the version */
@@ -12,10 +14,10 @@
 
 typedef struct
 {
-  char *name;           /* nullptr when the AppImage has none */
-  char *version;        /* nullptr when it has none */
+  char *_Nullable name;    /* nullptr when the AppImage has none */
+  char *_Nullable version; /* nullptr when it has none */
   int width, height;    /* 0 x 0: no icon */
-  uint32_t *pixels;     /* width * height ARGB32, premultiplied, native byte order */
+  uint32_t *_Nullable pixels; /* width * height ARGB32, premultiplied, native byte order */
 } GbkAppImageInfo;
 
 void gbk_appimage_info_clear (GbkAppImageInfo *info);
@@ -28,4 +30,6 @@ void gbk_appimage_info_clear (GbkAppImageInfo *info);
  * "Snapmaker_Orca_Linux_AppImage_Ubuntu2404_V2.4.1-alpha.AppImage" -> "2.4.1-alpha".
  * The first part (between '_', '-' or ' ') that is digits with at least one '.', after an
  * optional 'v', with a pre-release mark if one follows (alpha, beta, rc, ...). g_free. */
-[[nodiscard]] char *gbk_appimage_version_in_name (const char *name);
+[[nodiscard]] char *_Nullable gbk_appimage_version_in_name (const char *name);
+
+GBK_ASSUME_NONNULL_END

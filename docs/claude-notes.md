@@ -684,3 +684,20 @@ Asked by another Claude session for the coding standard; report back without pro
   Side effect: GTK as system headers let cppcheck parse tests/test-window.c for the first
   time (syntaxError baseline entry gone): 10 findings fixed, one real (mkdirs ignored
   failures). Also: GBK_STALL_MS 750 for sanitizer builds, 250 release (4th stall flake).
+- Nullability: GBK_ASSUME_NONNULL_BEGIN/END (prelude.h) in 48 src headers (after their
+  #includes); _Nullable/_Nonnull empty under GCC. All clang builds: -Wno-nullability-
+  extension (-Wpedantic flags every _Nullable) and -Wno-nullability-completeness
+  (assume_nonnull skips T ** : GError **, GLib autoptr macros: 5898 errors otherwise).
+  ui_check build adds -Wnullable-to-nonnull-conversion; -Wnonnull is default. First count:
+  6004 = 5898 completeness + 106 real (65 null returns, 41 null args); out/mark-null.py
+  marked returns/params; 102 _Nullable in headers now. Compile check is flow-insensitive:
+  guarded uses need GBK_CHECKED(x) (6), gbk_loc_remote_host (10), gbk_conn_ready_hello (4),
+  gbk_dir_model_get_live (15); locals launder (only the analyzer sees through them).
+  clang-analyzer-nullability.* (already in clang-analyzer-*) then raised 43; all resolved.
+  REAL DEFECT: edit-store.c loaded records without gbk_host_valid; a damaged record's host
+  made gbk_loc_new_remote return nullptr into gbk_job_new_upload (crash when offering
+  unsent edits). Fixed at load; /remotewin/damaged-record. Latent: gbk_fetch_open_copy
+  with a local loc (unreachable; now handled). meson probes: null / _Nullable argument
+  refused, valid call allowed (the valid probe caught missing dependencies).
+  Planted: literal null and _Nullable arg refused by clang; a laundered null caught only by
+  the analyzer (NullablePassedToNonnull).

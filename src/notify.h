@@ -4,6 +4,8 @@
  * later one with the same key replaces it on screen instead of piling up. Main thread. */
 #pragma once
 
+GBK_ASSUME_NONNULL_BEGIN
+
 typedef enum
 {
   GBK_NOTIFY_LOW,       /* news: goes away by itself after a few seconds */
@@ -19,6 +21,8 @@ void gbk_notify_shutdown (void);
 /* Tests: notifications go to `fn` instead of the service (nullptr: back to the service). */
 typedef void (*GbkNotifyFn) (const char *key, GbkNotifyKind kind, const char *summary,
                              const char *body);
-void gbk_notify_set_for_test (GbkNotifyFn fn);
+void gbk_notify_set_for_test (GbkNotifyFn _Nullable fn);
 
 #define GBK_NOTIFY_LOW_MS 5000
+
+GBK_ASSUME_NONNULL_END

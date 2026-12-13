@@ -4,6 +4,8 @@
 
 #include "filetype.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 enum : uint8_t
 {
   GBK_ENTRY_HIDDEN = 1 << 0,   /* leading '.' or trailing '~' */
@@ -73,14 +75,18 @@ bool gbk_entry_name_valid (const char *name, size_t len);
 
 /* Pure constructor. `name` must be valid (gbk_entry_name_valid). Returns nullptr for an
  * invalid name. */
-[[nodiscard]] GbkEntry *gbk_entry_new (const char *name, size_t name_len, const GbkEntryInfo *info,
-                                       const GbkTypeTable *types);
+[[nodiscard]] GbkEntry *_Nullable gbk_entry_new (const char *name, size_t name_len,
+                                                 const GbkEntryInfo *info,
+                                                 const GbkTypeTable *types);
 
 /* statx `name` relative to `dirfd` (following a symlink for the target's kind).
  * `d_type` (DT_*) is the fallback kind if statx fails. Returns nullptr if the entry no
  * longer exists (ENOENT/ENOTDIR). */
-[[nodiscard]] GbkEntry *gbk_entry_new_at (int dirfd, const char *name, unsigned char d_type,
-                                          const GbkTypeTable *types);
+[[nodiscard]] GbkEntry *_Nullable gbk_entry_new_at (int dirfd, const char *name,
+                                                    unsigned char d_type,
+                                                    const GbkTypeTable *types);
 
 void gbk_entry_free (GbkEntry *e);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkEntry, gbk_entry_free)
+
+GBK_ASSUME_NONNULL_END

@@ -402,7 +402,7 @@ snapshot_selection (const GbkWindow *w, const GbkBrowser *b)
   g_autofree GbkHandle *sel = gbk_view_selected (gbk_browser_view (b), &n);
   for (size_t i = 0; i < n; i++)
     {
-      const GbkEntry *e = gbk_dir_model_get (m, sel[i]);
+      const GbkEntry *e = gbk_dir_model_get_live (m, sel[i]);
       if (e != nullptr)
         g_ptr_array_add (items,
                          gbk_item_new (w->ctx->config, w->ctx->types, gbk_browser_loc (b), e));

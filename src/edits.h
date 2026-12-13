@@ -22,6 +22,8 @@
 #include "context.h"
 #include "edit-store.h"
 
+GBK_ASSUME_NONNULL_BEGIN
+
 /* Start: `app` is kept running while anything is watched; connections come from `ctx`. Also
  * looks for copies an earlier Quoin left unsent, and removes old finished ones. */
 void gbk_edits_init (GtkApplication *app, GbkContext *ctx);
@@ -38,19 +40,19 @@ GBK_UI void gbk_edits_shutdown (void);
  * desktop), the watch ends once any change has gone back. Returns an id for
  * gbk_edits_launched. */
 uint64_t gbk_edits_watch (GbkEditRecord *rec, int lock_fd, const char *asked,
-                          const char *executable, bool dropped);
+                          const char *_Nullable executable, bool dropped);
 /* The app for watch `id` started as process `pid`. */
 void gbk_edits_launched (uint64_t id, GPid pid);
 /* The copy of `host`:`path` being watched (nullptr: none). g_free. */
-[[nodiscard]] char *gbk_edits_find (const char *host, const char *path);
+[[nodiscard]] char *_Nullable gbk_edits_find (const char *host, const char *path);
 /* How many copies are watched. */
 guint gbk_edits_count (void);
 /* Copies being watched, for the ☰ menu: each item's action is win.show-edit with the
  * watch's id (uint64); "None open" when there are none. nullptr before init. */
-GMenuModel *gbk_edits_menu (void);
+GMenuModel *_Nullable gbk_edits_menu (void);
 /* The names in `folder` (another machine's) that are being edited here: a set of char*, or
  * nullptr for none. */
-[[nodiscard]] GHashTable *gbk_edits_names_in (const GbkLoc *folder);
+[[nodiscard]] GHashTable *_Nullable gbk_edits_names_in (const GbkLoc *folder);
 /* Where watch `id`'s file is: its folder there and its name (as opened). */
 [[nodiscard]] bool gbk_edits_where (uint64_t id, GbkLoc **folder, char **name);
 /* Does an inotify descriptor's fdinfo text show a watch on (dev, ino)? (Exposed for tests.) */
@@ -79,7 +81,7 @@ typedef enum
   GBK_EDITS_SHOW,
   GBK_EDITS_UPLOAD,
 } GbkEditsAnswer;
-void gbk_edits_set_unsent_answer_for_test (GbkEditsAnswer (*answer) (guint n));
+void gbk_edits_set_unsent_answer_for_test (GbkEditsAnswer (*_Nullable answer) (guint n));
 /* Tests: whether a Quoin window counts as the one in use (1), not (0), or as it really is
  * (-1, the default): notifications go out only when it isn't. */
 void gbk_edits_set_in_front_for_test (int in_front);
@@ -90,3 +92,5 @@ void gbk_edits_set_in_front_for_test (int in_front);
 #define GBK_EDITS_DROP_GRACE_MS 20000
 #define GBK_EDITS_AFTER_WINDOWS_MS ((int) 10 * 60 * 1000) /* app unknown: after the last window */
 #define GBK_EDITS_KEEP_DAYS 7                       /* finished copies are kept this long */
+
+GBK_ASSUME_NONNULL_END

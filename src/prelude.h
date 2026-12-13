@@ -87,6 +87,24 @@ gbk_ui_enter (void)
 
 #include <gtk/gtk.h>
 
+/* Nullability (clang): in our headers every pointer is non-null unless marked _Nullable;
+ * each header's declarations sit between GBK_ASSUME_NONNULL_BEGIN and _END. Clang refuses
+ * a null, or a _Nullable value, where non-null is wanted (-Wnonnull,
+ * -Wnullable-to-nonnull-conversion in the ui_check build; the analyzer follows the rest).
+ * GCC has none of it. */
+#ifdef __clang__
+#define GBK_ASSUME_NONNULL_BEGIN _Pragma ("clang assume_nonnull begin")
+#define GBK_ASSUME_NONNULL_END _Pragma ("clang assume_nonnull end")
+#else
+#define GBK_ASSUME_NONNULL_BEGIN
+#define GBK_ASSUME_NONNULL_END
+#define _Nullable
+#define _Nonnull
+#endif
+/* `x`, tested non-null just before: clang's -Wnullable-to-nonnull-conversion doesn't follow
+ * tests (the analyzer does, and still checks every use). Never for an untested value. */
+#define GBK_CHECKED(x) ((__typeof__ (*(x)) *_Nonnull) (x))
+
 /* A flexible array member's length is the field named: with -fsanitize=bounds (in
  * -fsanitize=undefined) an access past it stops the program, and _FORTIFY_SOURCE=3 knows
  * the size. Set the field before anything touches the array. */
