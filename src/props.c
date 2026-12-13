@@ -26,11 +26,13 @@ struct _GbkProps
   uint32_t loaded_rwx;
 };
 
+GBK_UI_TYPE_BEGIN
 G_DEFINE_FINAL_TYPE (GbkProps, gbk_props, GTK_TYPE_WINDOW)
+GBK_UI_TYPE_END
 
 /* ---- permissions ---- */
 
-static uint32_t
+GBK_UI static uint32_t
 checked_rwx (GbkProps *p)
 {
   uint32_t rwx = 0;
@@ -41,7 +43,7 @@ checked_rwx (GbkProps *p)
   return rwx;
 }
 
-static void
+GBK_UI static void
 update_octal (GbkProps *p)
 {
   uint32_t rwx = checked_rwx (p);
@@ -50,7 +52,7 @@ update_octal (GbkProps *p)
   gtk_widget_set_sensitive (p->apply, p->loaded && rwx != p->loaded_rwx);
 }
 
-static void
+GBK_UI static void
 on_perm_toggled (GtkToggleButton *b G_GNUC_UNUSED, GbkProps *p)
 {
   if (!p->updating)
@@ -72,7 +74,7 @@ format_id (const char *name, uint32_t id)
   return name != nullptr ? g_strdup_printf ("%s (%u)", name, id) : g_strdup_printf ("%u", id);
 }
 
-static void
+GBK_UI static void
 add_field (GbkProps *p, int row, const char *field, const char *value)
 {
   GtkWidget *key = gtk_label_new (field);
@@ -91,7 +93,7 @@ add_field (GbkProps *p, int row, const char *field, const char *value)
 }
 
 /* Git: its state, the branch, and the last commit that changed it. */
-static void
+GBK_UI static void
 add_git (GbkProps *p, int row, const GbkGitFileInfo *git, bool is_dir)
 {
   if (!git->known)
@@ -112,7 +114,7 @@ add_git (GbkProps *p, int row, const GbkGitFileInfo *git, bool is_dir)
     }
 }
 
-static void
+GBK_UI static void
 show_details (GbkProps *p, const GbkFileInfo *info)
 {
   if (p->details != nullptr)
@@ -197,7 +199,7 @@ show_details (GbkProps *p, const GbkFileInfo *info)
   update_octal (p);
 }
 
-static void
+GBK_UI static void
 show_error (GbkProps *p, const GError *error)
 {
   g_autofree char *text = g_strdup_printf ("Can't read details: %s", error->message);
@@ -205,7 +207,7 @@ show_error (GbkProps *p, const GError *error)
   gtk_widget_set_visible (GTK_WIDGET (p->status), true);
 }
 
-static void
+GBK_UI static void
 on_info_finished (GbkJob *job, GError *error, GbkProps *p)
 {
   if (error != nullptr)
@@ -215,7 +217,7 @@ on_info_finished (GbkJob *job, GError *error, GbkProps *p)
 }
 
 /* Details of a file on another machine, read there (only while this window lives). */
-static void
+GBK_UI static void
 on_remote_info (GbkFileInfo *info, const GError *error, void *data)
 {
   GbkProps *p = data;
@@ -226,7 +228,7 @@ on_remote_info (GbkFileInfo *info, const GError *error, void *data)
   gbk_file_info_free (info);
 }
 
-static void
+GBK_UI static void
 read_info (GbkProps *p)
 {
   p->loaded = false;
@@ -255,14 +257,14 @@ read_info (GbkProps *p)
 
 /* ---- buttons ---- */
 
-static void
+GBK_UI static void
 on_permissions_finished (GbkJob *job G_GNUC_UNUSED, GError *error G_GNUC_UNUSED, GbkProps *p)
 {
   /* Errors are reported by the job UI. Either way, show what the file has now. */
   read_info (p);
 }
 
-static void
+GBK_UI static void
 on_apply (GtkButton *b G_GNUC_UNUSED, GbkProps *p)
 {
   if (!p->loaded)
@@ -273,13 +275,13 @@ on_apply (GtkButton *b G_GNUC_UNUSED, GbkProps *p)
   gbk_jobui_start (job, GTK_WINDOW (p));
 }
 
-static void
+GBK_UI static void
 on_close (GtkButton *b G_GNUC_UNUSED, GbkProps *p)
 {
   gtk_widget_destroy (GTK_WIDGET (p));
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_props_key_press (GtkWidget *w, GdkEventKey *ev)
 {
   if (ev->keyval == GDK_KEY_Escape)
@@ -302,7 +304,7 @@ gbk_props_finalize (GObject *o)
   G_OBJECT_CLASS (gbk_props_parent_class)->finalize (o);
 }
 
-static void
+GBK_UI static void
 gbk_props_class_init (GbkPropsClass *klass)
 {
   G_OBJECT_CLASS (klass)->finalize = gbk_props_finalize;
@@ -315,7 +317,7 @@ gbk_props_init (GbkProps *p)
   p->values = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, nullptr);
 }
 
-static GtkWidget *
+GBK_UI static GtkWidget *
 heading (const char *text)
 {
   GtkWidget *l = gtk_label_new (nullptr);
@@ -325,7 +327,7 @@ heading (const char *text)
   return l;
 }
 
-GbkProps *
+GBK_UI GbkProps *
 gbk_props_new (GtkWindow *parent, GbkLoc *loc, const char *mime)
 {
   GbkProps *p = g_object_new (GBK_TYPE_PROPS, "type", GTK_WINDOW_TOPLEVEL, nullptr);
@@ -414,7 +416,7 @@ gbk_props_loaded (const GbkProps *p)
   return p->loaded;
 }
 
-const char *
+GBK_UI const char *
 gbk_props_value (GbkProps *p, const char *field)
 {
   GtkLabel *l = g_hash_table_lookup (p->values, field);
@@ -429,13 +431,13 @@ gbk_props_permission (GbkProps *p, int who, int what)
   return p->perm[who][what];
 }
 
-GtkButton *
+GBK_UI GtkButton *
 gbk_props_apply_button (GbkProps *p)
 {
   return GTK_BUTTON (p->apply);
 }
 
-const char *
+GBK_UI const char *
 gbk_props_octal (GbkProps *p)
 {
   return gtk_label_get_text (p->octal);

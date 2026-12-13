@@ -8,7 +8,7 @@
 #define LOCS_TARGET "x-special/quoin-locations"   /* as the clipboard's (cliptext.h) */
 #define KEY_DIRS "gbk-drag-dirs"
 
-GtkTargetList *
+GBK_UI GtkTargetList *
 gbk_dnd_dest_targets (void)
 {
   GtkTargetList *t = gtk_target_list_new (nullptr, 0);
@@ -17,7 +17,7 @@ gbk_dnd_dest_targets (void)
   return t;
 }
 
-GdkDragAction
+GBK_UI GdkDragAction
 gbk_dnd_action (GdkDragContext *ctx)
 {
   GdkDragAction offered = gdk_drag_context_get_actions (ctx);
@@ -30,7 +30,7 @@ gbk_dnd_action (GdkDragContext *ctx)
   return 0;
 }
 
-GPtrArray *
+GBK_UI GPtrArray *
 gbk_dnd_locs (GtkSelectionData *sd)
 {
   const guchar *data = gtk_selection_data_get_data (sd);
@@ -145,7 +145,7 @@ gbk_drag_out_new (const GPtrArray *locs, bool fetchable)
   return d;
 }
 
-GtkTargetList *
+GBK_UI GtkTargetList *
 gbk_drag_out_targets (const GbkDragOut *d)
 {
   GtkTargetList *t = gtk_target_list_new (nullptr, 0);
@@ -194,7 +194,7 @@ copies (const GbkDragOut *d)
   return g_steal_pointer (&paths);
 }
 
-static char *
+GBK_UI static char *
 uri_list (GbkDragOut *d)
 {
   g_autoptr (GPtrArray) fetched = d->paths == nullptr ? copies (d) : nullptr;
@@ -225,7 +225,7 @@ text (const GbkDragOut *d)
   return g_string_free (s, false);
 }
 
-char *
+GBK_UI char *
 gbk_drag_out_data (GbkDragOut *d, guint info)
 {
   switch (info)
@@ -237,7 +237,7 @@ gbk_drag_out_data (GbkDragOut *d, guint info)
     }
 }
 
-void
+GBK_UI void
 gbk_drag_out_get (GbkDragOut *d, GtkSelectionData *sd, guint info)
 {
   g_autofree char *data = gbk_drag_out_data (d, info);
@@ -250,7 +250,7 @@ gbk_drag_out_get (GbkDragOut *d, GtkSelectionData *sd, guint info)
                             (int) strlen (data));
 }
 
-void
+GBK_UI void
 gbk_drag_out_dropped (GbkDragOut *d)
 {
   if (!d->taken || d->job == nullptr)

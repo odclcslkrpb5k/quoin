@@ -19,7 +19,9 @@ struct _GbkPathbar
   bool updating;       /* programmatic toggles: ignore their "clicked" */
 };
 
+GBK_UI_TYPE_BEGIN
 G_DEFINE_FINAL_TYPE (GbkPathbar, gbk_pathbar, GTK_TYPE_BOX)
+GBK_UI_TYPE_END
 
 enum
 {
@@ -31,7 +33,7 @@ enum
 };
 static guint signals[N_SIGNALS];
 
-static void
+GBK_UI static void
 on_button_clicked (GtkToggleButton *button, GbkPathbar *bar)
 {
   if (bar->updating)
@@ -45,7 +47,7 @@ on_button_clicked (GtkToggleButton *button, GbkPathbar *bar)
   g_signal_emit (bar, signals[SIGNAL_NAVIGATE], 0, target);
 }
 
-static gboolean
+GBK_UI static gboolean
 on_button_press (GtkWidget *button, GdkEventButton *ev, GbkPathbar *bar)
 {
   if (!gdk_event_triggers_context_menu ((GdkEvent *) ev))
@@ -57,7 +59,7 @@ on_button_press (GtkWidget *button, GdkEventButton *ev, GbkPathbar *bar)
 
 /* ---- drops onto buttons (see dnd.h): highlight, then hand the files to the window ---- */
 
-static gboolean
+GBK_UI static gboolean
 on_drag_motion (GtkWidget *button, GdkDragContext *ctx, int x G_GNUC_UNUSED, int y G_GNUC_UNUSED,
                 guint time, GbkPathbar *bar G_GNUC_UNUSED)
 {
@@ -69,14 +71,14 @@ on_drag_motion (GtkWidget *button, GdkDragContext *ctx, int x G_GNUC_UNUSED, int
   return true;
 }
 
-static void
+GBK_UI static void
 on_drag_leave (GtkWidget *button, GdkDragContext *ctx G_GNUC_UNUSED, guint time G_GNUC_UNUSED,
                GbkPathbar *bar G_GNUC_UNUSED)
 {
   gtk_drag_unhighlight (button);
 }
 
-static gboolean
+GBK_UI static gboolean
 on_drag_drop (GtkWidget *button, GdkDragContext *ctx, int x G_GNUC_UNUSED, int y G_GNUC_UNUSED,
               guint time, GbkPathbar *bar G_GNUC_UNUSED)
 {
@@ -97,7 +99,7 @@ deliver_drop (GbkPathbar *bar, GbkLoc *dest, GPtrArray *locs, GdkEvent *trigger)
   g_signal_emit (bar, signals[SIGNAL_DROP], 0, keep, locs, trigger);
 }
 
-static void
+GBK_UI static void
 on_drag_data_received (GtkWidget *button, GdkDragContext *ctx, int x G_GNUC_UNUSED,
                        int y G_GNUC_UNUSED, GtkSelectionData *sd, guint info G_GNUC_UNUSED,
                        guint time, GbkPathbar *bar)
@@ -109,7 +111,7 @@ on_drag_data_received (GtkWidget *button, GdkDragContext *ctx, int x G_GNUC_UNUS
   deliver_drop (bar, g_object_get_data (G_OBJECT (button), KEY_LOC), locs, trigger);
 }
 
-static GtkWidget *
+GBK_UI static GtkWidget *
 make_button (GbkPathbar *bar, GbkLoc *loc, const char *label, const char *icon)
 {
   GtkWidget *button = gtk_toggle_button_new ();
@@ -137,7 +139,7 @@ make_button (GbkPathbar *bar, GbkLoc *loc, const char *label, const char *icon)
   return button;
 }
 
-static void
+GBK_UI static void
 rebuild (GbkPathbar *bar)
 {
   g_autoptr (GList) old = gtk_container_get_children (GTK_CONTAINER (bar->buttons));
@@ -185,7 +187,7 @@ rebuild (GbkPathbar *bar)
   gtk_widget_show_all (GTK_WIDGET (bar->buttons));
 }
 
-static bool
+GBK_UI static bool
 scroll_to_current (void *data)
 {
   GbkPathbar *bar = data;
@@ -202,7 +204,7 @@ scroll_to_current (void *data)
   return false;
 }
 
-void
+GBK_UI void
 gbk_pathbar_set_loc (GbkPathbar *bar, GbkLoc *loc)
 {
   g_clear_pointer (&bar->loc, gbk_loc_unref);
@@ -223,7 +225,7 @@ gbk_pathbar_set_loc (GbkPathbar *bar, GbkLoc *loc)
   gbk_idle_add (G_OBJECT (bar), scroll_to_current, bar);
 }
 
-void
+GBK_UI void
 gbk_pathbar_refresh (GbkPathbar *bar)
 {
   if (bar->loc == nullptr)
@@ -235,7 +237,7 @@ gbk_pathbar_refresh (GbkPathbar *bar)
 
 /* ---- text entry mode ---- */
 
-static void
+GBK_UI static void
 show_buttons (GbkPathbar *bar)
 {
   gtk_stack_set_visible_child_name (bar->stack, "buttons");
@@ -244,7 +246,7 @@ show_buttons (GbkPathbar *bar)
   bar->updating = false;
 }
 
-void
+GBK_UI void
 gbk_pathbar_edit (GbkPathbar *bar)
 {
   g_autofree char *shown = bar->loc != nullptr ? gbk_loc_display (bar->loc) : g_strdup ("/");
@@ -257,13 +259,13 @@ gbk_pathbar_edit (GbkPathbar *bar)
   gtk_editable_select_region (GTK_EDITABLE (bar->entry), 0, -1);
 }
 
-bool
+GBK_UI bool
 gbk_pathbar_editing (GbkPathbar *bar)
 {
   return g_str_equal (gtk_stack_get_visible_child_name (bar->stack), "entry");
 }
 
-static void
+GBK_UI static void
 on_entry_activate (GtkEntry *entry, GbkPathbar *bar)
 {
   /* The entry holds UTF-8; locations are filename bytes. */
@@ -277,7 +279,7 @@ on_entry_activate (GtkEntry *entry, GbkPathbar *bar)
   gbk_address_clear (&a);
 }
 
-static gboolean
+GBK_UI static gboolean
 on_entry_key (GtkWidget *w G_GNUC_UNUSED, GdkEventKey *ev, GbkPathbar *bar)
 {
   if (ev->keyval == GDK_KEY_Escape)
@@ -288,7 +290,7 @@ on_entry_key (GtkWidget *w G_GNUC_UNUSED, GdkEventKey *ev, GbkPathbar *bar)
   return false;
 }
 
-static void
+GBK_UI static void
 on_edit_toggled (GtkToggleButton *b, GbkPathbar *bar)
 {
   if (bar->updating)
@@ -301,7 +303,7 @@ on_edit_toggled (GtkToggleButton *b, GbkPathbar *bar)
 
 /* ---- tests ---- */
 
-char *
+GBK_UI char *
 gbk_pathbar_describe (GbkPathbar *bar)
 {
   GString *s = g_string_new ("");
@@ -319,7 +321,7 @@ gbk_pathbar_describe (GbkPathbar *bar)
   return g_string_free (s, false);
 }
 
-void
+GBK_UI void
 gbk_pathbar_click (GbkPathbar *bar, const char *path)
 {
   g_autoptr (GList) kids = gtk_container_get_children (GTK_CONTAINER (bar->buttons));
@@ -332,7 +334,7 @@ gbk_pathbar_click (GbkPathbar *bar, const char *path)
   gbk_fatal ("no path bar button for that folder");
 }
 
-GtkWidget *
+GBK_UI GtkWidget *
 gbk_pathbar_button (GbkPathbar *bar, const char *path)
 {
   g_autoptr (GList) kids = gtk_container_get_children (GTK_CONTAINER (bar->buttons));
@@ -370,7 +372,7 @@ gbk_pathbar_finalize (GObject *o)
   G_OBJECT_CLASS (gbk_pathbar_parent_class)->finalize (o);
 }
 
-static void
+GBK_UI static void
 gbk_pathbar_class_init (GbkPathbarClass *klass)
 {
   G_OBJECT_CLASS (klass)->finalize = gbk_pathbar_finalize;
@@ -389,7 +391,7 @@ gbk_pathbar_class_init (GbkPathbarClass *klass)
                                        G_TYPE_POINTER, GDK_TYPE_EVENT | G_SIGNAL_TYPE_STATIC_SCOPE);
 }
 
-static void
+GBK_UI static void
 gbk_pathbar_init (GbkPathbar *bar)
 {
   gtk_orientable_set_orientation (GTK_ORIENTABLE (bar), GTK_ORIENTATION_HORIZONTAL);

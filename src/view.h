@@ -24,30 +24,30 @@ G_DECLARE_FINAL_TYPE (GbkView, gbk_view, GBK, VIEW, GtkWidget)
  *                       were dropped on, or GBK_HANDLE_NONE for the view's own folder.
  *                       Nothing has been done with them: the handler decides (asks). */
 
-GtkWidget *gbk_view_new (GbkTypeTable *types);
+GBK_UI GtkWidget *gbk_view_new (GbkTypeTable *types);
 
 /* Takes a reference. nullptr clears. Resets cursor and selection. */
-void gbk_view_set_model (GbkView *v, GbkDirModel *model);
+GBK_UI void gbk_view_set_model (GbkView *v, GbkDirModel *model);
 GbkDirModel *gbk_view_get_model (const GbkView *v);
 
 GbkHandle gbk_view_cursor (const GbkView *v);
 /* Moves the cursor to `h` (if visible), selects only it, scrolls it into view. */
-void gbk_view_select_only (GbkView *v, GbkHandle h);
-void gbk_view_select_all (GbkView *v);
+GBK_UI void gbk_view_select_only (GbkView *v, GbkHandle h);
+GBK_UI void gbk_view_select_all (GbkView *v);
 /* Select exactly the visible ones of `handles`; the cursor goes to the first in view order. */
-void gbk_view_set_selection (GbkView *v, const GbkHandle *handles, size_t n);
-void gbk_view_unselect_all (GbkView *v);
+GBK_UI void gbk_view_set_selection (GbkView *v, const GbkHandle *handles, size_t n);
+GBK_UI void gbk_view_unselect_all (GbkView *v);
 size_t gbk_view_n_selected (GbkView *v);
 /* Selected handles in visible order. g_free the result. */
 GbkHandle *gbk_view_selected (GbkView *v, size_t *n);
 bool gbk_view_is_selected (GbkView *v, GbkHandle h);
 /* Names in this folder that are open for editing (from another machine, edits.h): drawn
  * with an emblem and a bold name. A set of char* (referenced); nullptr: none. */
-void gbk_view_set_marked (GbkView *v, GHashTable *names);
+GBK_UI void gbk_view_set_marked (GbkView *v, GHashTable *names);
 bool gbk_view_is_marked (const GbkView *v, GbkHandle h);
 /* Git states of names in this folder (git.h: raw name -> state, referenced; nullptr: none),
  * and of names not in it: drawn on a coloured background, bold, or italic when ignored. */
-void gbk_view_set_git (GbkView *v, GHashTable *names, GbkGitState inherit);
+GBK_UI void gbk_view_set_git (GbkView *v, GHashTable *names, GbkGitState inherit);
 GbkGitState gbk_view_git_state (const GbkView *v, GbkHandle h);
 
 /* How items are shown: Compact (small icons, names beside them, columns scrolling
@@ -61,12 +61,12 @@ typedef enum
 } GbkViewMode;
 #define GBK_VIEW_ICON_MIN GBK_ICON_SIZE_MIN
 #define GBK_VIEW_ICON_MAX GBK_ICON_SIZE_MAX
-void gbk_view_set_mode (GbkView *v, GbkViewMode mode, int icon_size);
+GBK_UI void gbk_view_set_mode (GbkView *v, GbkViewMode mode, int icon_size);
 GbkViewMode gbk_view_mode (const GbkView *v);
 /* Tests: the label the Icons view shows for `h` (an AppImage's name and version once
  * known), and whether it has the AppImage's own icon yet. */
-const char *gbk_view_label_for_test (GbkView *v, GbkHandle h);
-bool gbk_view_has_app_icon_for_test (GbkView *v, GbkHandle h);
+GBK_UI const char *gbk_view_label_for_test (GbkView *v, GbkHandle h);
+GBK_UI bool gbk_view_has_app_icon_for_test (GbkView *v, GbkHandle h);
 
 /* Keyboard-style cursor movement, used by the key handler and by tests. */
 typedef enum
@@ -85,26 +85,27 @@ typedef enum
   GBK_SELECT_NONE,     /* Ctrl: move the cursor only */
 } GbkSelectMode;
 
-void gbk_view_move_cursor (GbkView *v, GbkMoveStep step, int count, GbkSelectMode mode);
-void gbk_view_toggle_cursor (GbkView *v);            /* Space */
+GBK_UI void gbk_view_move_cursor (GbkView *v, GbkMoveStep step, int count, GbkSelectMode mode);
+GBK_UI void gbk_view_toggle_cursor (GbkView *v);            /* Space */
 
 /* Type-ahead: append text to the search buffer and jump to the first visible item whose
  * name starts with the buffer (case-insensitive). Returns false if nothing matches. */
-bool gbk_view_type_ahead (GbkView *v, const char *utf8);
+GBK_UI bool gbk_view_type_ahead (GbkView *v, const char *utf8);
 const char *gbk_view_type_ahead_text (GbkView *v);   /* "" when idle */
 
 /* Layout introspection for tests. */
 size_t gbk_view_rows_per_column (const GbkView *v);
-GbkHandle gbk_view_item_at (GbkView *v, double x, double y);   /* widget coordinates */
+GBK_UI GbkHandle gbk_view_item_at (GbkView *v, double x, double y);   /* widget coordinates */
 
 /* Drag and drop (see dnd.h). Tests: what a drag of the current selection would carry. */
 [[nodiscard]] GbkDragOut *gbk_view_drag_out_for_test (GbkView *v);
 /* Would a drop at (x, y) be accepted, and where (*folder: an item, or NONE for the view's
  * folder)? `from_self`: the drag started in this view. */
-bool gbk_view_drop_target_at (GbkView *v, double x, double y, bool from_self, GbkHandle *folder);
+GBK_UI bool gbk_view_drop_target_at (GbkView *v, double x, double y, bool from_self,
+                                     GbkHandle *folder);
 /* Tests: as if `uri_list` were dropped at (x, y) from another app. */
-bool gbk_view_drop_for_test (GbkView *v, const char *uri_list, double x, double y,
-                             GdkEvent *trigger);
+GBK_UI bool gbk_view_drop_for_test (GbkView *v, const char *uri_list, double x, double y,
+                                    GdkEvent *trigger);
 /* Tests: as if `locs` (GbkLoc*) were dropped at (x, y) from a Quoin window. */
-bool gbk_view_drop_locs_for_test (GbkView *v, GPtrArray *locs, double x, double y,
-                                  GdkEvent *trigger);
+GBK_UI bool gbk_view_drop_locs_for_test (GbkView *v, GPtrArray *locs, double x, double y,
+                                         GdkEvent *trigger);

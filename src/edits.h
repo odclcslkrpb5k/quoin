@@ -28,7 +28,7 @@ void gbk_edits_init (GtkApplication *app, GbkContext *ctx);
 /* Initialized (otherwise remote files open read-only, unwatched). */
 bool gbk_edits_ready (void);
 /* Stop watching (at exit; copies not uploaded stay, offered next time). */
-void gbk_edits_shutdown (void);
+GBK_UI void gbk_edits_shutdown (void);
 
 /* Watch a copy (its record already saved, its lock held: `lock_fd`, taken over). `asked`:
  * the path there as it was opened (before links were resolved), to find it again.
@@ -58,7 +58,7 @@ bool gbk_edits_fdinfo_watches (const char *fdinfo, uint64_t dev, uint64_t ino);
 
 /* News about files being edited, for every window's status bar (gbk_window_set_activity);
  * the latest stays until there is newer. "" when there is none. */
-void gbk_edits_say (const char *text);
+GBK_UI void gbk_edits_say (const char *text);
 const char *gbk_edits_activity (void);
 
 /* The cache folder for copies (created if needed). g_free. */

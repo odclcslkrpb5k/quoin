@@ -48,6 +48,43 @@
 #include <glib.h>
 #include <glib-unix.h>
 #include <glib-object.h>
+
+/* The UI thread (clang; checked by the ui_check build, -Wthread-safety): GTK and GDK may be
+ * called only where the role `gbk_ui` is held. main() takes it (gbk_ui_enter); a function
+ * that calls GTK, or another GBK_UI function, is marked GBK_UI itself. Main-loop callbacks
+ * are called through pointers, which the analysis can't follow: they are GBK_UI and handed
+ * only to the main loop (lifetime.h). Worker threads' functions never are, and so can't
+ * reach GTK. GLib, GIO, cairo, Pango, GdkPixbuf and ATK are not GTK: workers may use them. */
+#ifdef __clang__
+typedef struct __attribute__ ((capability ("role"))) GbkUiRole
+{
+  char unused;
+} GbkUiRole;
+extern GbkUiRole gbk_ui;
+#define GBK_UI __attribute__ ((requires_capability (gbk_ui)))
+#define _GDK_EXTERN extern __attribute__ ((requires_capability (gbk_ui)))
+__attribute__ ((assert_capability (gbk_ui))) static inline void gbk_ui_enter (void);
+#else
+#define GBK_UI
+static inline void gbk_ui_enter (void);
+#endif
+static inline void
+gbk_ui_enter (void)
+{
+}
+/* Around G_DEFINE_TYPE of a GTK subclass: its generated functions call the parent's
+ * _get_type, and generated code can't be marked GBK_UI. Registering a type is thread-safe
+ * (GType), so the analysis is off for just that. */
+#ifdef __clang__
+#define GBK_UI_TYPE_BEGIN \
+  _Pragma ("clang diagnostic push") \
+      _Pragma ("clang diagnostic ignored \"-Wthread-safety-analysis\"")
+#define GBK_UI_TYPE_END _Pragma ("clang diagnostic pop")
+#else
+#define GBK_UI_TYPE_BEGIN
+#define GBK_UI_TYPE_END
+#endif
+
 #include <gtk/gtk.h>
 
 /* A flexible array member's length is the field named: with -fsanitize=bounds (in

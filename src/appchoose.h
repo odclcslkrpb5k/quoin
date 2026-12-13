@@ -15,8 +15,8 @@ typedef void (*GbkAppChosen) (GAppInfo *app, void *data);
  * type `mime` (nullptr: of several types; no tick box then). The dialog is modal on
  * `parent` and goes when `parent` does. `done` runs with the choice, only if one is made;
  * `destroy` (may be nullptr) frees `data` in every case. */
-void gbk_appchoose (GtkWindow *parent, const char *what, const char *mime, GbkAppChosen done,
-                    void *data, GDestroyNotify destroy);
+GBK_UI void gbk_appchoose (GtkWindow *parent, const char *what, const char *mime, GbkAppChosen done,
+                           void *data, GDestroyNotify destroy);
 
 /* Tests: the application a choice made in the dialog stands for (instead of the selected
  * one, which a test can't click); nullptr to stop. Referenced. */

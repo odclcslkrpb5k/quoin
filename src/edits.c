@@ -174,7 +174,7 @@ after_windows_ms (void)
   return E.after_windows_ms > 0 ? E.after_windows_ms : GBK_EDITS_AFTER_WINDOWS_MS;
 }
 
-static GtkWindow *
+GBK_UI static GtkWindow *
 some_window (void)
 {
   return E.app != nullptr ? gtk_application_get_active_window (E.app) : nullptr;
@@ -483,7 +483,7 @@ judge_app (Edit *e, const Survey *s, bool fresh, int64_t now)
 
 /* ---- news ---- */
 
-void
+GBK_UI void
 gbk_edits_say (const char *text)
 {
   g_free (E.activity);
@@ -507,7 +507,7 @@ gbk_edits_set_in_front_for_test (int in_front)
 }
 
 /* Is a Quoin window the one in use? Then the status bar is enough. */
-static bool
+GBK_UI static bool
 in_front (void)
 {
   if (E.in_front_test != 0)
@@ -520,7 +520,7 @@ in_front (void)
 }
 
 /* A desktop notification about `e`, unless Quoin is in front (it shows in the status bar). */
-static void
+GBK_UI static void
 tell (const Edit *e, GbkNotifyKind kind, const char *summary, const char *body)
 {
   if (in_front ())
@@ -531,7 +531,7 @@ tell (const Edit *e, GbkNotifyKind kind, const char *summary, const char *body)
 
 /* ---- uploading ---- */
 
-static void
+GBK_UI static void
 on_upload_question (GbkJob *job G_GNUC_UNUSED, GbkQuestion *q G_GNUC_UNUSED, Edit *e)
 {
   g_autofree char *name = g_filename_display_name (e->rec->name);
@@ -541,7 +541,7 @@ on_upload_question (GbkJob *job G_GNUC_UNUSED, GbkQuestion *q G_GNUC_UNUSED, Edi
         "It changed there since you opened it. Quoin asks what to do.");
 }
 
-static void
+GBK_UI static void
 on_uploaded (GbkJob *job, GError *error, Edit *e)
 {
   GbkFileToken t;
@@ -597,7 +597,7 @@ on_uploaded (GbkJob *job, GError *error, Edit *e)
   g_clear_object (&e->job);
 }
 
-static void
+GBK_UI static void
 refuse (Edit *e, const GbkHello *h)
 {
   e->blocked = true;
@@ -614,7 +614,7 @@ refuse (Edit *e, const GbkHello *h)
   gbk_jobui_error (some_window (), "Not uploaded", message);
 }
 
-static void
+GBK_UI static void
 upload (Edit *e, const GbkFileToken *cur, int64_t now)
 {
   g_autofree char *name = g_filename_display_name (e->rec->name);
@@ -649,7 +649,7 @@ upload (Edit *e, const GbkFileToken *cur, int64_t now)
 }
 
 /* Changed and then still for one look: the app has finished saving. */
-static void
+GBK_UI static void
 look (Edit *e, int64_t now)
 {
   if (e->job != nullptr || e->blocked)
@@ -713,7 +713,7 @@ hold (bool on)
     g_application_release (G_APPLICATION (E.app));
 }
 
-static bool
+GBK_UI static bool
 tick (void *data G_GNUC_UNUSED)
 {
   int64_t now = g_get_monotonic_time ();
@@ -857,7 +857,7 @@ rebuild_menu (void)
 }
 
 /* The set of edits changed: the ☰ menus and the marked files in every window follow. */
-static void
+GBK_UI static void
 changed (void)
 {
   rebuild_menu ();
@@ -914,14 +914,14 @@ gbk_edits_where (uint64_t id, GbkLoc **folder, char **name)
 
 /* ---- the last window closes ---- */
 
-static void
+GBK_UI static void
 on_notice_response (GtkDialog *d, int response G_GNUC_UNUSED, void *data G_GNUC_UNUSED)
 {
   gtk_widget_destroy (GTK_WIDGET (d));
 }
 
 /* Always, when the last window closes while anything is watched: which files, which apps. */
-static void
+GBK_UI static void
 notice (void)
 {
   GString *list = g_string_new ("");
@@ -950,7 +950,7 @@ notice (void)
 }
 
 /* Nothing is open any more: the notice isn't true now, so it goes. */
-static void
+GBK_UI static void
 notice_withdraw (void)
 {
   if (E.notice != nullptr)
@@ -964,7 +964,7 @@ on_notice_destroyed (GtkWidget *d G_GNUC_UNUSED, void *data G_GNUC_UNUSED)
 }
 
 /* File windows only: dialogs join the application too (gbk_jobui_keep_app). */
-static bool
+GBK_UI static bool
 file_window_open (GtkApplication *app)
 {
   for (GList *l = gtk_application_get_windows (app); l != nullptr; l = l->next)
@@ -984,7 +984,7 @@ on_window_added (GtkApplication *app G_GNUC_UNUSED, GtkWindow *w, void *data G_G
 
 /* The last window closed: look again at once whether anything still uses the copies, and
  * only then say that Quoin stays (tick); when nothing does, it simply ends. */
-static void
+GBK_UI static void
 on_window_removed (GtkApplication *app, GtkWindow *w, void *data G_GNUC_UNUSED)
 {
   if (!GBK_IS_WINDOW (w) || file_window_open (app))
@@ -999,7 +999,7 @@ on_window_removed (GtkApplication *app, GtkWindow *w, void *data G_GNUC_UNUSED)
 
 /* ---- copies an earlier Quoin left unsent ---- */
 
-static void
+GBK_UI static void
 act_on_unsent (GPtrArray *found, GbkEditsAnswer answer)
 {
   for (guint i = 0; i < found->len; i++)
@@ -1051,7 +1051,7 @@ act_on_unsent (GPtrArray *found, GbkEditsAnswer answer)
     }
 }
 
-static void
+GBK_UI static void
 on_unsent_response (GtkDialog *d, int response, GPtrArray *found)
 {
   GbkEditsAnswer answer = response == RESP_UPLOAD    ? GBK_EDITS_UPLOAD
@@ -1062,7 +1062,7 @@ on_unsent_response (GtkDialog *d, int response, GPtrArray *found)
   gtk_widget_destroy (GTK_WIDGET (d));   /* frees `found`, releasing the locks not taken */
 }
 
-static void
+GBK_UI static void
 offer_unsent (GPtrArray *found)
 {
   if (found->len == 0)
@@ -1211,7 +1211,7 @@ gbk_edits_ready (void)
   return E.edits != nullptr;
 }
 
-void
+GBK_UI void
 gbk_edits_shutdown (void)
 {
   if (E.edits == nullptr)

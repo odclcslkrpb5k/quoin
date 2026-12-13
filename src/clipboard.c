@@ -25,7 +25,7 @@ typedef struct
 /* The payload we currently own, if any (main thread only). */
 static Payload *owned;
 
-static void
+GBK_UI static void
 payload_get (GtkClipboard *cb G_GNUC_UNUSED, GtkSelectionData *sd, guint info, void *data)
 {
   Payload *p = data;
@@ -61,7 +61,7 @@ payload_clear (GtkClipboard *cb G_GNUC_UNUSED, void *data)
   g_free (p);
 }
 
-bool
+GBK_UI bool
 gbk_clipboard_set_files (GtkWidget *widget, const GPtrArray *locs, bool cut)
 {
   g_autoptr (GPtrArray) paths = gbk_loc_array_as_local (locs);
@@ -116,14 +116,14 @@ gbk_clipboard_set_files (GtkWidget *widget, const GPtrArray *locs, bool cut)
   return true;
 }
 
-void
+GBK_UI void
 gbk_clipboard_set_text (GtkWidget *widget, const char *text)
 {
   /* Taking ownership runs payload_clear on any files payload of ours, resetting `owned`. */
   gtk_clipboard_set_text (gtk_widget_get_clipboard (widget, GDK_SELECTION_CLIPBOARD), text, -1);
 }
 
-void
+GBK_UI void
 gbk_clipboard_clear_if_ours (GtkWidget *widget)
 {
   if (owned != nullptr)
@@ -138,7 +138,7 @@ typedef struct
   void *data;
 } Get;
 
-static void
+GBK_UI static void
 got_uris (GtkSelectionData *sd, void *p)
 {
   Get *g = p;
@@ -150,7 +150,7 @@ got_uris (GtkSelectionData *sd, void *p)
   g->fn (locs, false, g->data);
 }
 
-static void
+GBK_UI static void
 got_gnome (GtkSelectionData *sd, void *p)
 {
   Get *g = p;
@@ -173,7 +173,7 @@ got_gnome (GtkSelectionData *sd, void *p)
 
 /* Another Quoin window's locations first (they may be on other machines); then what file
  * managers put there. */
-static void
+GBK_UI static void
 got_locs (GtkSelectionData *sd, void *p)
 {
   Get *g = p;
@@ -191,7 +191,7 @@ got_locs (GtkSelectionData *sd, void *p)
                          gdk_atom_intern_static_string (GNOME_TARGET), got_gnome, next, g_free);
 }
 
-void
+GBK_UI void
 gbk_clipboard_get_files (GObject *owner, GtkWidget *widget, GbkFilesFunc fn, void *data)
 {
   Get *g = g_new0 (Get, 1);
@@ -222,7 +222,7 @@ get_content_free (void *p)
   g_free (g);
 }
 
-static void
+GBK_UI static void
 got_text (GtkSelectionData *sd, void *p)
 {
   GetContent *g = p;
@@ -243,7 +243,7 @@ got_text (GtkSelectionData *sd, void *p)
   g->fn (&c, g->data);
 }
 
-static void
+GBK_UI static void
 got_data (GtkSelectionData *sd, void *p)
 {
   GetContent *g = p;
@@ -259,7 +259,7 @@ got_data (GtkSelectionData *sd, void *p)
   g->fn (&c, g->data);
 }
 
-static void
+GBK_UI static void
 got_targets (GtkSelectionData *sd, void *p)
 {
   GetContent *g = p;
@@ -289,7 +289,7 @@ got_targets (GtkSelectionData *sd, void *p)
                          get_content_free);
 }
 
-void
+GBK_UI void
 gbk_clipboard_get_content (GObject *owner, GtkWidget *widget, GbkContentFunc fn, void *data)
 {
   GetContent *g = g_new0 (GetContent, 1);

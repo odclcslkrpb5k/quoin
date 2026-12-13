@@ -160,8 +160,10 @@ enum
 };
 static guint signals[N_SIGNALS];
 
+GBK_UI_TYPE_BEGIN
 G_DEFINE_FINAL_TYPE_WITH_CODE (GbkView, gbk_view, GTK_TYPE_WIDGET,
                                G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, nullptr))
+GBK_UI_TYPE_END
 
 /* ---- small helpers ---- */
 
@@ -201,13 +203,13 @@ content_width (GbkView *v)
   return v->col_x->len > 0 ? col_start (v, v->col_x->len - 1) : 0;
 }
 
-static int
+GBK_UI static int
 scroll_x (GbkView *v)
 {
   return v->hadj != nullptr ? (int) gtk_adjustment_get_value (v->hadj) : 0;
 }
 
-static int
+GBK_UI static int
 scroll_y (GbkView *v)
 {
   return v->vadj != nullptr ? (int) gtk_adjustment_get_value (v->vadj) : 0;
@@ -236,7 +238,7 @@ grid_lines (GbkView *v)
 
 /* ---- metrics & widths ---- */
 
-static void
+GBK_UI static void
 update_metrics (GbkView *v)
 {
   g_clear_object (&v->layout);
@@ -349,7 +351,7 @@ text_width (GbkView *v, GbkHandle h, const GbkEntry *e)
   return wc->width;
 }
 
-static int
+GBK_UI static int
 max_column_width (GbkView *v)
 {
   int alloc_w = gtk_widget_get_allocated_width (GTK_WIDGET (v));
@@ -361,7 +363,7 @@ max_column_width (GbkView *v)
 static size_t column_at (GbkView *v, int cx);
 
 /* Icons view: the vertical adjustment from the anchor; the horizontal one is unused. */
-static void
+GBK_UI static void
 update_grid_adjustment (GbkView *v)
 {
   v->adjusting = true;
@@ -380,7 +382,7 @@ update_grid_adjustment (GbkView *v)
   v->adjusting = false;
 }
 
-static void
+GBK_UI static void
 update_adjustment (GbkView *v)
 {
   if (v->grid)
@@ -411,7 +413,7 @@ update_adjustment (GbkView *v)
 }
 
 /* After the user (or scroll_to_index) moved the scroll position: remember it as content. */
-static void
+GBK_UI static void
 record_anchor (GbkView *v)
 {
   if (v->grid)
@@ -465,7 +467,7 @@ scroll_if_pending (GbkView *v)
     scroll_to_index (v, i);
 }
 
-static void
+GBK_UI static void
 relayout (GbkView *v)
 {
   /* Layout can be requested (set_model) before the first style_updated. */
@@ -524,7 +526,7 @@ column_at (GbkView *v, int cx)
   return lo;
 }
 
-static void
+GBK_UI static void
 scroll_to_index (GbkView *v, size_t i)
 {
   /* Not given its size yet (a new window), or not laid out since the item came (the
@@ -576,7 +578,7 @@ clear_icons (GbkView *v)
   g_array_set_size (v->icons_tried, 0);
 }
 
-static cairo_surface_t *
+GBK_UI static cairo_surface_t *
 icon_for (GbkView *v, GbkTypeId type)
 {
   int scale = gtk_widget_get_scale_factor (GTK_WIDGET (v));
@@ -618,7 +620,7 @@ emblem_px (const GbkView *v)
 }
 
 /* The "being edited" emblem, drawn over the bottom right of an item's icon. */
-static cairo_surface_t *
+GBK_UI static cairo_surface_t *
 emblem (GbkView *v)
 {
   if (v->emblem_tried)
@@ -635,7 +637,7 @@ emblem (GbkView *v)
   return v->emblem;
 }
 
-void
+GBK_UI void
 gbk_view_set_marked (GbkView *v, GHashTable *names)
 {
   bool had = v->marked != nullptr;
@@ -671,7 +673,7 @@ same_git (GHashTable *a, GbkGitState a_inherit, GHashTable *b, GbkGitState b_inh
   return true;
 }
 
-void
+GBK_UI void
 gbk_view_set_git (GbkView *v, GHashTable *names, GbkGitState inherit)
 {
   if (same_git (v->git, v->git_inherit, names, inherit))
@@ -699,7 +701,7 @@ gbk_view_is_marked (const GbkView *v, GbkHandle h)
   return e != nullptr && marked (v, e);
 }
 
-static void
+GBK_UI static void
 on_icon_theme_changed (GtkIconTheme *theme G_GNUC_UNUSED, GbkView *v)
 {
   clear_icons (v);
@@ -714,7 +716,7 @@ key_of (GbkHandle h)
   return (void *) (uintptr_t) h;
 }
 
-static void
+GBK_UI static void
 emit_selection_changed (GbkView *v)
 {
   g_signal_emit (v, signals[SIGNAL_SELECTION_CHANGED], 0);
@@ -744,7 +746,7 @@ select_range (GbkView *v, size_t a, size_t b)
     g_hash_table_add (v->selected, key_of (handle_at_index (v, i)));
 }
 
-void
+GBK_UI void
 gbk_view_select_only (GbkView *v, GbkHandle h)
 {
   size_t i = index_of (v, h);
@@ -758,7 +760,7 @@ gbk_view_select_only (GbkView *v, GbkHandle h)
   emit_selection_changed (v);
 }
 
-void
+GBK_UI void
 gbk_view_set_selection (GbkView *v, const GbkHandle *handles, size_t n)
 {
   g_hash_table_remove_all (v->selected);
@@ -781,7 +783,7 @@ gbk_view_set_selection (GbkView *v, const GbkHandle *handles, size_t n)
   emit_selection_changed (v);
 }
 
-void
+GBK_UI void
 gbk_view_select_all (GbkView *v)
 {
   size_t n = n_items (v);
@@ -790,7 +792,7 @@ gbk_view_select_all (GbkView *v)
   emit_selection_changed (v);
 }
 
-void
+GBK_UI void
 gbk_view_unselect_all (GbkView *v)
 {
   if (g_hash_table_size (v->selected) == 0)
@@ -857,7 +859,7 @@ prune_selection (GbkView *v)
 
 /* ---- cursor movement ---- */
 
-static size_t
+GBK_UI static size_t
 columns_per_page (GbkView *v)
 {
   size_t ncols = n_columns (v);
@@ -875,7 +877,7 @@ line_len (GbkView *v)
 }
 
 /* Items in a screenful. */
-static size_t
+GBK_UI static size_t
 page_len (GbkView *v)
 {
   if (!v->grid)
@@ -891,7 +893,7 @@ step_index (size_t cur, int64_t delta, size_t n)
   return (size_t) CLAMP (t, 0, (int64_t) n - 1);
 }
 
-void
+GBK_UI void
 gbk_view_move_cursor (GbkView *v, GbkMoveStep step, int count, GbkSelectMode mode)
 {
   size_t n = n_items (v);
@@ -942,7 +944,7 @@ gbk_view_move_cursor (GbkView *v, GbkMoveStep step, int count, GbkSelectMode mod
   emit_selection_changed (v);
 }
 
-void
+GBK_UI void
 gbk_view_toggle_cursor (GbkView *v)
 {
   if (index_of (v, v->cursor) == SIZE_MAX)
@@ -975,7 +977,7 @@ search_clear (GbkView *v)
   g_signal_emit (v, signals[SIGNAL_SEARCH_CHANGED], 0);
 }
 
-static bool
+GBK_UI static bool
 search_jump (GbkView *v)
 {
   size_t key_len;
@@ -994,7 +996,7 @@ search_jump (GbkView *v)
   return false;
 }
 
-bool
+GBK_UI bool
 gbk_view_type_ahead (GbkView *v, const char *utf8)
 {
   if (!g_utf8_validate (utf8, -1, nullptr) || utf8[0] == '\0')
@@ -1014,7 +1016,7 @@ gbk_view_type_ahead_text (GbkView *v)
 
 /* ---- model ---- */
 
-static void
+GBK_UI static void
 on_model_changed (GbkDirModel *m, GbkView *v)
 {
   if (m != v->model)
@@ -1026,7 +1028,7 @@ on_model_changed (GbkDirModel *m, GbkView *v)
     g_signal_emit (v, signals[SIGNAL_SELECTION_CHANGED], 0);
 }
 
-void
+GBK_UI void
 gbk_view_set_model (GbkView *v, GbkDirModel *model)
 {
   if (v->model != nullptr)
@@ -1063,7 +1065,7 @@ gbk_view_get_model (const GbkView *v)
 
 /* ---- views ---- */
 
-void
+GBK_UI void
 gbk_view_set_mode (GbkView *v, GbkViewMode mode, int icon_size)
 {
   bool grid = mode == GBK_VIEW_ICONS;
@@ -1096,7 +1098,7 @@ gbk_view_rows_per_column (const GbkView *v)
   return v->rows;
 }
 
-GbkHandle
+GBK_UI GbkHandle
 gbk_view_item_at (GbkView *v, double x, double y)
 {
   if (v->grid)
@@ -1124,7 +1126,7 @@ gbk_view_item_at (GbkView *v, double x, double y)
 /* ---- drawing ---- */
 
 /* Where a drop would land, outlined in the theme's selection colour. */
-static void
+GBK_UI static void
 drop_outline (GbkView *v, cairo_t *cr, int x, int y, int w, int h)
 {
   GtkStyleContext *sc = gtk_widget_get_style_context (GTK_WIDGET (v));
@@ -1140,7 +1142,7 @@ drop_outline (GbkView *v, cairo_t *cr, int x, int y, int w, int h)
 }
 
 /* A dark theme draws light text on a dark background. */
-static bool
+GBK_UI static bool
 dark_theme (GtkStyleContext *sc)
 {
   GdkRGBA fg;
@@ -1177,7 +1179,7 @@ git_colour (GbkGitState state, bool dark, GdkRGBA *c)
   return false;
 }
 
-static void
+GBK_UI static void
 rounded_box (cairo_t *cr, const GdkRGBA *c, int x, int y, int w, int h)
 {
   const double r = 3;
@@ -1206,7 +1208,7 @@ apps_reset (GbkView *v)
     g_hash_table_remove_all (v->app_info);
 }
 
-static bool
+GBK_UI static bool
 on_apps_wake (int fd G_GNUC_UNUSED, GIOCondition condition G_GNUC_UNUSED, void *data)
 {
   GbkView *v = data;
@@ -1231,7 +1233,7 @@ on_apps_wake (int fd G_GNUC_UNUSED, GIOCondition condition G_GNUC_UNUSED, void *
 
 /* What is known about `e` as an AppImage in this folder (asked for if it isn't yet), or
  * nullptr if it isn't one. */
-static const AppInfo *
+GBK_UI static const AppInfo *
 app_info (GbkView *v, const GbkEntry *e)
 {
   const char *name = gbk_entry_name (e);
@@ -1259,7 +1261,7 @@ app_info (GbkView *v, const GbkEntry *e)
   return a;
 }
 
-const char *
+GBK_UI const char *
 gbk_view_label_for_test (GbkView *v, GbkHandle h)
 {
   const GbkEntry *e = gbk_dir_model_get (v->model, h);
@@ -1267,7 +1269,7 @@ gbk_view_label_for_test (GbkView *v, GbkHandle h)
   return a != nullptr && a->label != nullptr ? a->label : e != nullptr ? gbk_entry_display (e) : "";
 }
 
-bool
+GBK_UI bool
 gbk_view_has_app_icon_for_test (GbkView *v, GbkHandle h)
 {
   const GbkEntry *e = gbk_dir_model_get (v->model, h);
@@ -1276,7 +1278,7 @@ gbk_view_has_app_icon_for_test (GbkView *v, GbkHandle h)
 }
 
 /* Icons view: one cell. */
-static void
+GBK_UI static void
 draw_cell (GbkView *v, cairo_t *cr, GtkStyleContext *sc, GbkHandle h, int x, int y, bool focused,
            GtkStateFlags base, bool dark)
 {
@@ -1346,7 +1348,7 @@ draw_cell (GbkView *v, cairo_t *cr, GtkStyleContext *sc, GbkHandle h, int x, int
 
 /* Icons view: the cells in `clip`. Labels take two lines at most, shortened in the middle
  * (a name's end, often its version, stays readable). */
-static void
+GBK_UI static void
 draw_grid (GbkView *v, cairo_t *cr, GtkStyleContext *sc, const GdkRectangle *clip, bool focused,
            GtkStateFlags base)
 {
@@ -1381,7 +1383,7 @@ draw_grid (GbkView *v, cairo_t *cr, GtkStyleContext *sc, const GdkRectangle *cli
   pango_layout_set_alignment (v->layout, PANGO_ALIGN_LEFT);
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_draw (GtkWidget *w, cairo_t *cr)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1484,7 +1486,7 @@ gbk_view_draw (GtkWidget *w, cairo_t *cr)
 
 /* ---- input ---- */
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_button_press (GtkWidget *w, GdkEventButton *ev)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1557,7 +1559,7 @@ gbk_view_button_press (GtkWidget *w, GdkEventButton *ev)
   return false;
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_button_release (GtkWidget *w, GdkEventButton *ev)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1613,7 +1615,7 @@ drag_out (GbkView *v)
   return gbk_drag_out_new (locs, fetchable);
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_motion (GtkWidget *w, GdkEventMotion *ev)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1634,7 +1636,7 @@ gbk_view_motion (GtkWidget *w, GdkEventMotion *ev)
   return true;
 }
 
-static void
+GBK_UI static void
 gbk_view_drag_begin (GtkWidget *w, GdkDragContext *ctx)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1646,7 +1648,7 @@ gbk_view_drag_begin (GtkWidget *w, GdkDragContext *ctx)
     gtk_drag_set_icon_default (ctx);
 }
 
-static void
+GBK_UI static void
 gbk_view_drag_data_get (GtkWidget *w, GdkDragContext *ctx G_GNUC_UNUSED, GtkSelectionData *sd,
                         guint info, guint time G_GNUC_UNUSED)
 {
@@ -1655,7 +1657,7 @@ gbk_view_drag_data_get (GtkWidget *w, GdkDragContext *ctx G_GNUC_UNUSED, GtkSele
     gbk_drag_out_get (v->drag, sd, info);
 }
 
-static void
+GBK_UI static void
 gbk_view_drag_end (GtkWidget *w, GdkDragContext *ctx)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1667,7 +1669,7 @@ gbk_view_drag_end (GtkWidget *w, GdkDragContext *ctx)
 /* Where a drop at (x, y) would go: a folder item under the pointer, else the view's own
  * folder. Dragging from this very view: not onto an item being dragged (into itself), and
  * not onto the folder they're already in. */
-static bool
+GBK_UI static bool
 drop_target (GbkView *v, double x, double y, bool from_self, GbkHandle *folder)
 {
   *folder = GBK_HANDLE_NONE;
@@ -1683,7 +1685,7 @@ drop_target (GbkView *v, double x, double y, bool from_self, GbkHandle *folder)
   return !from_self;
 }
 
-static void
+GBK_UI static void
 set_drop_hover (GbkView *v, bool hover, GbkHandle folder)
 {
   if (v->drop_hover == hover && v->drop_folder == folder)
@@ -1693,7 +1695,7 @@ set_drop_hover (GbkView *v, bool hover, GbkHandle folder)
   gtk_widget_queue_draw (GTK_WIDGET (v));
 }
 
-static bool
+GBK_UI static bool
 autoscroll_tick (void *data)
 {
   GbkView *v = data;
@@ -1717,7 +1719,7 @@ set_autoscroll (GbkView *v, int dir)
     v->autoscroll = gbk_timeout_add (G_OBJECT (v), DND_SCROLL_MS, autoscroll_tick, v);
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_drag_motion (GtkWidget *w, GdkDragContext *ctx, int x, int y, guint time)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1734,7 +1736,7 @@ gbk_view_drag_motion (GtkWidget *w, GdkDragContext *ctx, int x, int y, guint tim
   return true;
 }
 
-static void
+GBK_UI static void
 gbk_view_drag_leave (GtkWidget *w, GdkDragContext *ctx G_GNUC_UNUSED, guint time G_GNUC_UNUSED)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1742,7 +1744,7 @@ gbk_view_drag_leave (GtkWidget *w, GdkDragContext *ctx G_GNUC_UNUSED, guint time
   set_drop_hover (v, false, GBK_HANDLE_NONE);
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_drag_drop (GtkWidget *w, GdkDragContext *ctx, int x, int y, guint time)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1767,7 +1769,7 @@ deliver_drop (GbkView *v, GPtrArray *locs, GbkHandle folder, GdkEvent *trigger)
     g_signal_emit (v, signals[SIGNAL_DROP], 0, locs, (guint64) folder, trigger);
 }
 
-static void
+GBK_UI static void
 gbk_view_drag_data_received (GtkWidget *w, GdkDragContext *ctx, int x G_GNUC_UNUSED,
                              int y G_GNUC_UNUSED, GtkSelectionData *sd, guint info G_GNUC_UNUSED,
                              guint time)
@@ -1785,7 +1787,7 @@ gbk_view_drag_data_received (GtkWidget *w, GdkDragContext *ctx, int x G_GNUC_UNU
   deliver_drop (v, locs, folder, trigger);
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_key_press (GtkWidget *w, GdkEventKey *ev)
 {
   GbkView *v = GBK_VIEW (w);
@@ -1910,7 +1912,7 @@ gbk_view_key_press (GtkWidget *w, GdkEventKey *ev)
   return false;
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_scroll (GtkWidget *w, GdkEventScroll *ev)
 {
   const GbkView *v = GBK_VIEW (w);
@@ -1934,7 +1936,7 @@ gbk_view_scroll (GtkWidget *w, GdkEventScroll *ev)
   return true;
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_view_focus_change (GtkWidget *w, GdkEventFocus *ev G_GNUC_UNUSED)
 {
   gtk_widget_queue_draw (w);
@@ -1943,7 +1945,7 @@ gbk_view_focus_change (GtkWidget *w, GdkEventFocus *ev G_GNUC_UNUSED)
 
 /* ---- GtkWidget plumbing ---- */
 
-static void
+GBK_UI static void
 gbk_view_realize (GtkWidget *w)
 {
   GtkAllocation a;
@@ -1968,7 +1970,7 @@ gbk_view_realize (GtkWidget *w)
   gtk_widget_register_window (w, win);
 }
 
-static void
+GBK_UI static void
 gbk_view_size_allocate (GtkWidget *w, GtkAllocation *a)
 {
   gtk_widget_set_allocation (w, a);
@@ -1991,7 +1993,7 @@ gbk_view_get_preferred_height (GtkWidget *w G_GNUC_UNUSED, int *min, int *nat)
   *nat = 300;
 }
 
-static void
+GBK_UI static void
 gbk_view_style_updated (GtkWidget *w)
 {
   GTK_WIDGET_CLASS (gbk_view_parent_class)->style_updated (w);
@@ -2002,7 +2004,7 @@ gbk_view_style_updated (GtkWidget *w)
   gtk_widget_queue_draw (w);
 }
 
-static void
+GBK_UI static void
 on_hadj_changed (GtkAdjustment *adj G_GNUC_UNUSED, GbkView *v)
 {
   if (!v->adjusting)
@@ -2010,7 +2012,7 @@ on_hadj_changed (GtkAdjustment *adj G_GNUC_UNUSED, GbkView *v)
   gtk_widget_queue_draw (GTK_WIDGET (v));
 }
 
-static void
+GBK_UI static void
 set_hadjustment (GbkView *v, GtkAdjustment *adj)
 {
   if (v->hadj == adj)
@@ -2029,7 +2031,7 @@ set_hadjustment (GbkView *v, GtkAdjustment *adj)
   update_adjustment (v);
 }
 
-static void
+GBK_UI static void
 on_vadj_changed (GtkAdjustment *adj G_GNUC_UNUSED, GbkView *v)
 {
   if (!v->adjusting)
@@ -2038,7 +2040,7 @@ on_vadj_changed (GtkAdjustment *adj G_GNUC_UNUSED, GbkView *v)
 }
 
 /* Scrolls the Icons view; held at 0 in Compact. */
-static void
+GBK_UI static void
 set_vadjustment (GbkView *v, GtkAdjustment *adj)
 {
   if (v->vadj == adj)
@@ -2057,7 +2059,7 @@ set_vadjustment (GbkView *v, GtkAdjustment *adj)
   update_adjustment (v);
 }
 
-static void
+GBK_UI static void
 gbk_view_set_property (GObject *o, guint id, const GValue *value, GParamSpec *pspec)
 {
   GbkView *v = GBK_VIEW (o);
@@ -2132,7 +2134,7 @@ gbk_view_finalize (GObject *o)
   G_OBJECT_CLASS (gbk_view_parent_class)->finalize (o);
 }
 
-static void
+GBK_UI static void
 gbk_view_class_init (GbkViewClass *klass)
 {
   GObjectClass *oc = G_OBJECT_CLASS (klass);
@@ -2188,7 +2190,7 @@ gbk_view_class_init (GbkViewClass *klass)
   gtk_widget_class_set_css_name (wc, "iconview");
 }
 
-static void
+GBK_UI static void
 gbk_view_init (GbkView *v)
 {
   gtk_widget_set_has_window (GTK_WIDGET (v), true);
@@ -2210,7 +2212,7 @@ gbk_view_init (GbkView *v)
   gtk_drag_dest_set_target_list (GTK_WIDGET (v), targets);
 }
 
-GtkWidget *
+GBK_UI GtkWidget *
 gbk_view_new (GbkTypeTable *types)
 {
   GbkView *v = g_object_new (GBK_TYPE_VIEW, nullptr);
@@ -2227,13 +2229,13 @@ gbk_view_drag_out_for_test (GbkView *v)
   return drag_out (v);
 }
 
-bool
+GBK_UI bool
 gbk_view_drop_target_at (GbkView *v, double x, double y, bool from_self, GbkHandle *folder)
 {
   return drop_target (v, x, y, from_self, folder);
 }
 
-bool
+GBK_UI bool
 gbk_view_drop_for_test (GbkView *v, const char *uri_list, double x, double y, GdkEvent *trigger)
 {
   bool cut;
@@ -2242,7 +2244,7 @@ gbk_view_drop_for_test (GbkView *v, const char *uri_list, double x, double y, Gd
   return gbk_view_drop_locs_for_test (v, locs, x, y, trigger);
 }
 
-bool
+GBK_UI bool
 gbk_view_drop_locs_for_test (GbkView *v, GPtrArray *locs, double x, double y, GdkEvent *trigger)
 {
   GbkHandle folder;

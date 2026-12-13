@@ -44,13 +44,13 @@ verb (GbkJob *job)
     }
 }
 
-static void
+GBK_UI static void
 on_error_response (GtkDialog *d, int response G_GNUC_UNUSED, void *data G_GNUC_UNUSED)
 {
   gtk_widget_destroy (GTK_WIDGET (d));
 }
 
-void
+GBK_UI void
 gbk_jobui_keep_app (GtkWindow *w, GtkApplication *app)
 {
   if (app == nullptr && GTK_IS_APPLICATION (g_application_get_default ()))
@@ -59,7 +59,7 @@ gbk_jobui_keep_app (GtkWindow *w, GtkApplication *app)
     gtk_window_set_application (w, app);
 }
 
-void
+GBK_UI void
 gbk_jobui_error (GtkWindow *parent, const char *title, const char *message)
 {
   GtkWidget *d = gtk_message_dialog_new (parent, GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_ERROR,
@@ -72,7 +72,7 @@ gbk_jobui_error (GtkWindow *parent, const char *title, const char *message)
 
 /* ---- progress ---- */
 
-static bool
+GBK_UI static bool
 show_progress (void *data)
 {
   Ui *ui = data;
@@ -81,7 +81,7 @@ show_progress (void *data)
   return false;
 }
 
-static void
+GBK_UI static void
 on_progress (GbkJob *job, Ui *ui)
 {
   double f = gbk_job_fraction (job);
@@ -105,7 +105,7 @@ on_progress_delete (GtkWidget *w G_GNUC_UNUSED, GdkEvent *e G_GNUC_UNUSED, Ui *u
   return true;                   /* away when the job reports it has finished */
 }
 
-static void
+GBK_UI static void
 on_finished (GbkJob *job G_GNUC_UNUSED, GError *error, Ui *ui)
 {
   GtkWindow *transient = gtk_window_get_transient_for (GTK_WINDOW (ui->window));
@@ -124,7 +124,7 @@ on_finished (GbkJob *job G_GNUC_UNUSED, GError *error, Ui *ui)
 #define RESP_KEEP_BOTH GBK_JOBUI_KEEP_BOTH
 #define RESP_DELETE GBK_JOBUI_DELETE
 
-static void
+GBK_UI static void
 on_question_response (GtkDialog *d, int response, GbkJob *job)
 {
   GtkToggleButton *all = g_object_get_data (G_OBJECT (d), "gbk-all");
@@ -140,7 +140,7 @@ on_question_response (GtkDialog *d, int response, GbkJob *job)
   gtk_widget_destroy (GTK_WIDGET (d));
 }
 
-static void
+GBK_UI static void
 on_question (GbkJob *job, GbkQuestion *q, Ui *ui)
 {
   /* A question needs a visible parent now, whatever the delay. */
@@ -213,7 +213,7 @@ on_question (GbkJob *job, GbkQuestion *q, Ui *ui)
   gtk_widget_show_all (d);
 }
 
-void
+GBK_UI void
 gbk_jobui_start (GbkJob *job, GtkWindow *parent)
 {
   Ui *ui = g_new0 (Ui, 1);

@@ -668,3 +668,19 @@ Asked by another Claude session for the coding standard; report back without pro
   tail padding, still inside the allocation). cppcheck: unknown macros make it skip the
   header AND every file including it (old findings showed as FIXED): define every new
   attribute macro in tools/cppcheck-glib.cfg; the baseline gate caught it.
+- UI-thread check: prelude.h defines role gbk_ui, GBK_UI (requires_capability), _GDK_EXTERN
+  marking all GTK/GDK, gbk_ui_enter() (main.c), GBK_UI_TYPE_BEGIN/END around the 5
+  G_DEFINE_*_TYPE of GTK subclasses (generated get_type calls the parent's: unmarkable).
+  `#pragma clang attribute` does NOT support requires_capability: every function marked by
+  hand (out/mark-ui.py loop on the compiler's errors: 294 definitions + 74 header
+  prototypes in 13 files, plus the ACTION macro). ./build check step `uicheck`: CC=clang
+  out/uicheck -Dui_check=true (-Wthread-safety), compiles quoin, quoin-serve,
+  quoin-appimage only (tests not checked). meson probes: GTK in a worker, a GBK_UI helper in
+  a worker refused; GTK after gbk_ui_enter allowed. check-source rule `uithread`: a
+  g_thread_*/pthread_create function can't be GBK_UI; _GDK_EXTERN only in prelude.h.
+  Planted in appicons.c worker: direct GTK call refused; g_autoptr(GtkWidget) and a call
+  through a function pointer NOT caught (as the text says). No worker reached GTK: 0 real
+  defects. Only GDK's headers use _GDK_EXTERN: include order of GLib etc. doesn't matter.
+  Side effect: GTK as system headers let cppcheck parse tests/test-window.c for the first
+  time (syntaxError baseline entry gone): 10 findings fixed, one real (mkdirs ignored
+  failures). Also: GBK_STALL_MS 750 for sanitizer builds, 250 release (4th stall flake).

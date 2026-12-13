@@ -135,6 +135,11 @@ if cc.get_id() == 'gcc'
   endforeach
 endif
 
+if get_option('ui_check')
+  assert(cc.get_id() == 'clang', 'the UI-thread analysis needs clang')
+  add_project_arguments('-Wthread-safety', '-ferror-limit=0', language : 'c')
+endif
+
 if get_option('fuzzing')
   assert(cc.get_id() == 'clang', 'fuzzing builds need clang (libFuzzer)')
   add_project_arguments('-fsanitize=fuzzer-no-link', language : 'c')
@@ -179,7 +184,9 @@ config_inc = include_directories('.')
 
 glib_dep = dependency('glib-2.0', version : '>= 2.88')
 gobject_dep = dependency('gobject-2.0', version : '>= 2.88')
-gtk_dep = dependency('gtk+-3.0', version : '>= 3.24.52')
+# System headers: GTK's own inline functions call GTK without GBK_UI (prelude.h), and the
+# UI-thread analysis must not judge them.
+gtk_dep = dependency('gtk+-3.0', version : '>= 3.24.52', include_type : 'system')
 gio_dep = dependency('gio-2.0', version : '>= 2.88')
 
 # Prove the bans in prelude.h actually bite. A ban that silently stopped working (prelude
@@ -242,6 +249,30 @@ if cc.get_id() == 'clang'
   endif
   if not cc.compiles(fallthrough, args : fixture_base, name : 'clang fixture -Wimplicit-fallthrough needs it')
     error('-Wimplicit-fallthrough does nothing under clang: its fixture fails without it')
+  endif
+endif
+
+if get_option('ui_check')
+  # The UI-thread analysis bites: GTK from a function not marked GBK_UI (a worker thread's,
+  # say) doesn't compile, directly or through a GBK_UI helper; marked, it does.
+  ui_args = probe_args + ['-Wthread-safety']
+  ui_bad = {
+    'GTK in a worker' : 'static void *worker (void *p) { gtk_widget_show (p); return p; }',
+    'a GBK_UI helper in a worker' : 'GBK_UI static void show (void *p) { gtk_widget_show (p); }\n'
+                                    + 'static void *worker (void *p) { show (p); return p; }',
+  }
+  ui_tail = '\nvoid *start (void); void *start (void) { return (void *) worker; }'
+  foreach what, code : ui_bad
+    if cc.compiles(code + ui_tail, args : ui_args, dependencies : probe_deps,
+                   name : 'UI-thread analysis refuses ' + what)
+      error('the UI-thread analysis lets ' + what + ' compile: prelude.h GBK_UI is not working')
+    endif
+  endforeach
+  ui_good = 'GBK_UI static void show (void *p) { gtk_widget_show (p); }\n' \
+            + 'int main (void); int main (void) { gbk_ui_enter (); show (nullptr); return 0; }'
+  if not cc.compiles(ui_good, args : ui_args, dependencies : probe_deps,
+                     name : 'UI-thread analysis allows GTK on the UI thread')
+    error('the UI-thread probe fails even on the UI thread; fix the probe')
   endif
 endif
 

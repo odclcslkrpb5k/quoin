@@ -53,11 +53,13 @@ closed_tab_free (ClosedTab *t)
   g_free (t);
 }
 
+GBK_UI_TYPE_BEGIN
 G_DEFINE_FINAL_TYPE (GbkWindow, gbk_window, GTK_TYPE_APPLICATION_WINDOW)
+GBK_UI_TYPE_END
 
 /* ---- tabs ---- */
 
-static GbkBrowser *
+GBK_UI static GbkBrowser *
 active (GbkWindow *w)
 {
   int i = gtk_notebook_get_current_page (w->tabs);
@@ -66,7 +68,7 @@ active (GbkWindow *w)
   return GBK_BROWSER (gtk_notebook_get_nth_page (w->tabs, i));
 }
 
-static GbkBrowser *
+GBK_UI static GbkBrowser *
 browser_of (GbkView *v)
 {
   GtkWidget *b = gtk_widget_get_ancestor (GTK_WIDGET (v), GBK_TYPE_BROWSER);
@@ -75,7 +77,7 @@ browser_of (GbkView *v)
   return GBK_BROWSER (b);
 }
 
-static void
+GBK_UI static void
 update_status (GbkWindow *w)
 {
   const GbkBrowser *b = active (w);
@@ -94,7 +96,7 @@ update_status (GbkWindow *w)
 }
 
 /* The title is the full location of the open folder, and nothing else. */
-static void
+GBK_UI static void
 set_title_loc (GbkWindow *w, const GbkLoc *loc)
 {
   g_autofree char *shown = w->full_path_title ? gbk_loc_display (loc) : gbk_loc_display_name (loc);
@@ -125,7 +127,7 @@ sort_index (GbkSortMode mode)
   gbk_fatal ("sort mode %d missing from the cycle", (int) mode);
 }
 
-static void
+GBK_UI static void
 update_sort_button (GbkWindow *w)
 {
   size_t i = sort_index (w->sort);
@@ -135,7 +137,7 @@ update_sort_button (GbkWindow *w)
 
 static void sync_view (GbkWindow *w);
 
-static void
+GBK_UI static void
 update_chrome (GbkWindow *w)
 {
   const GbkBrowser *b = active (w);
@@ -144,7 +146,7 @@ update_chrome (GbkWindow *w)
   sync_view (w);
 }
 
-static void
+GBK_UI static void
 update_tab_label (GbkBrowser *b)
 {
   GtkLabel *label = g_object_get_data (G_OBJECT (b), "gbk-tab-label");
@@ -158,7 +160,7 @@ update_tab_label (GbkBrowser *b)
 
 /* Whether `b` is the tab on show. False while the window is being torn down (no tab is
  * current then, and a tab being disposed may still report a change). */
-static bool
+GBK_UI static bool
 is_current (GbkWindow *w, const GbkBrowser *b)
 {
   int i = gtk_notebook_get_current_page (w->tabs);
@@ -166,14 +168,14 @@ is_current (GbkWindow *w, const GbkBrowser *b)
 }
 
 /* Files of this tab's folder being edited elsewhere get an emblem and a bold name (edits.h). */
-static void
+GBK_UI static void
 mark_edits (const GbkBrowser *b)
 {
   g_autoptr (GHashTable) names = gbk_edits_names_in (gbk_browser_loc (b));
   gbk_view_set_marked (gbk_browser_view (b), names);
 }
 
-void
+GBK_UI void
 gbk_window_edits_changed (GbkWindow *w)
 {
   int n = gtk_notebook_get_n_pages (w->tabs);
@@ -181,7 +183,7 @@ gbk_window_edits_changed (GbkWindow *w)
     mark_edits (GBK_BROWSER (gtk_notebook_get_nth_page (w->tabs, i)));
 }
 
-static void
+GBK_UI static void
 on_browser_path (GbkBrowser *b, GbkWindow *w)
 {
   mark_edits (b);
@@ -190,7 +192,7 @@ on_browser_path (GbkBrowser *b, GbkWindow *w)
     update_chrome (w);
 }
 
-static void
+GBK_UI static void
 on_browser_status (GbkBrowser *b, GbkWindow *w)
 {
   if (is_current (w, b))
@@ -205,7 +207,7 @@ update_reopen (GbkWindow *w)
 }
 
 /* Closing the last tab closes the window, which isn't remembered. */
-static void
+GBK_UI static void
 close_tab (GbkWindow *w, GbkBrowser *b)
 {
   if (gtk_notebook_get_n_pages (w->tabs) <= 1)
@@ -224,14 +226,14 @@ close_tab (GbkWindow *w, GbkBrowser *b)
   gtk_widget_destroy (GTK_WIDGET (b));
 }
 
-static void
+GBK_UI static void
 on_tab_close_clicked (GtkButton *button G_GNUC_UNUSED, GbkBrowser *b)
 {
   GbkWindow *w = GBK_WINDOW (gtk_widget_get_toplevel (GTK_WIDGET (b)));
   close_tab (w, b);
 }
 
-static void
+GBK_UI static void
 update_tabs_visible (GbkWindow *w)
 {
   /* Like Thunar: no tab bar until there's a second tab. */
@@ -248,7 +250,7 @@ static void on_pathbar_drop (GbkPathbar *bar, GbkLoc *loc, GPtrArray *locs, GdkE
                              GbkWindow *w);
 
 /* A new tab at `position` (-1: after the current one). */
-static GbkBrowser *
+GBK_UI static GbkBrowser *
 add_tab_at (GbkWindow *w, GbkLoc *loc, bool switch_to, int position)
 {
   GbkBrowser *b = gbk_browser_new (w->ctx, w->show_hidden, w->sort);
@@ -300,13 +302,13 @@ add_tab_at (GbkWindow *w, GbkLoc *loc, bool switch_to, int position)
   return b;
 }
 
-static GbkBrowser *
+GBK_UI static GbkBrowser *
 add_tab (GbkWindow *w, GbkLoc *loc, bool switch_to)
 {
   return add_tab_at (w, loc, switch_to, -1);
 }
 
-static void
+GBK_UI static void
 on_switch_page (GtkNotebook *nb G_GNUC_UNUSED, GtkWidget *page, guint n G_GNUC_UNUSED, GbkWindow *w)
 {
   /* "switch-page" runs before the current page changes: use the page we're given. */
@@ -317,14 +319,14 @@ on_switch_page (GtkNotebook *nb G_GNUC_UNUSED, GtkWidget *page, guint n G_GNUC_U
   gtk_widget_grab_focus (GTK_WIDGET (gbk_browser_view (b)));
 }
 
-static void
+GBK_UI static void
 on_page_removed (GtkNotebook *nb G_GNUC_UNUSED, GtkWidget *child G_GNUC_UNUSED,
                  guint n G_GNUC_UNUSED, GbkWindow *w)
 {
   update_tabs_visible (w);
 }
 
-static void
+GBK_UI static void
 set_show_hidden (GbkWindow *w, bool show)
 {
   w->show_hidden = show;
@@ -335,7 +337,7 @@ set_show_hidden (GbkWindow *w, bool show)
   g_simple_action_set_state (G_SIMPLE_ACTION (a), g_variant_new_boolean (show));
 }
 
-static void
+GBK_UI static void
 set_full_path_title (GbkWindow *w, bool full)
 {
   w->full_path_title = full;
@@ -345,7 +347,7 @@ set_full_path_title (GbkWindow *w, bool full)
     set_title_loc (w, gbk_browser_loc (active (w)));
 }
 
-static void
+GBK_UI static void
 set_sort (GbkWindow *w, GbkSortMode sort)
 {
   w->sort = sort;
@@ -358,7 +360,7 @@ set_sort (GbkWindow *w, GbkSortMode sort)
 }
 
 /* win.view follows the folder on show: each folder has its own. */
-static void
+GBK_UI static void
 sync_view (GbkWindow *w)
 {
   GAction *a = g_action_map_lookup_action (G_ACTION_MAP (w), "view");
@@ -367,7 +369,7 @@ sync_view (GbkWindow *w)
                              g_variant_new_string (icons ? "icons" : "compact"));
 }
 
-static void
+GBK_UI static void
 on_sort_button_clicked (GtkButton *button G_GNUC_UNUSED, GbkWindow *w)
 {
   set_sort (w, sorts[(sort_index (w->sort) + 1) % G_N_ELEMENTS (sorts)].mode);
@@ -415,7 +417,7 @@ report (GbkBrowser *b, const char *what, const GError *error)
   gbk_browser_set_message (b, msg);
 }
 
-static GAppLaunchContext *
+GBK_UI static GAppLaunchContext *
 launch_context (GbkWindow *w)
 {
   GdkAppLaunchContext *lc
@@ -434,7 +436,7 @@ has_default (const GbkItem *it)
 }
 
 /* Open files (GbkItem*) with `app`: here directly, from another machine as copies. */
-static void
+GBK_UI static void
 open_with (GbkWindow *w, GPtrArray *items, GAppInfo *app)
 {
   if (items->len == 0)
@@ -469,7 +471,7 @@ choosing_free (Choosing *c)
   g_free (c);
 }
 
-static void
+GBK_UI static void
 on_app_chosen (GAppInfo *app, void *data)
 {
   const Choosing *c = data;
@@ -477,7 +479,7 @@ on_app_chosen (GAppInfo *app, void *data)
 }
 
 /* Ask which application opens `items` (GbkItem*, files), then open them with it. */
-static void
+GBK_UI static void
 choose_app (GbkWindow *w, GPtrArray *items)
 {
   if (items->len == 0)
@@ -492,7 +494,7 @@ choose_app (GbkWindow *w, GPtrArray *items)
                  (GDestroyNotify) choosing_free);
 }
 
-static void
+GBK_UI static void
 open_items (GbkWindow *w, GbkBrowser *b, GPtrArray *items)
 {
   if (items->len == 1 && ((GbkItem *) g_ptr_array_index (items, 0))->is_dir)
@@ -554,7 +556,7 @@ open_items (GbkWindow *w, GbkBrowser *b, GPtrArray *items)
 
 /* ---- view events ---- */
 
-static void
+GBK_UI static void
 on_activate (GbkView *v, GbkWindow *w)
 {
   GbkBrowser *b = browser_of (v);
@@ -573,7 +575,7 @@ locs_of (GPtrArray *items)
   return locs;
 }
 
-static void
+GBK_UI static void
 on_job_finished (GbkJob *job, GError *error, GbkWindow *w)
 {
   if (error == nullptr && g_object_get_data (G_OBJECT (job), "gbk-from-cut") != nullptr)
@@ -590,14 +592,14 @@ on_job_finished (GbkJob *job, GError *error, GbkWindow *w)
     }
 }
 
-static void
+GBK_UI static void
 start_job (GbkWindow *w, GbkJob *job)
 {
   gbk_connect (G_OBJECT (w), job, "finished", G_CALLBACK (on_job_finished), w);
   gbk_jobui_start (job, GTK_WINDOW (w));
 }
 
-static void
+GBK_UI static void
 copy_items (GbkWindow *w, GbkBrowser *b, GPtrArray *items, bool cut)
 {
   if (items->len == 0)
@@ -615,7 +617,7 @@ copy_items (GbkWindow *w, GbkBrowser *b, GPtrArray *items, bool cut)
 
 static void on_paste_content (const GbkClipContent *c, void *data);
 
-static void
+GBK_UI static void
 on_paste_files (GPtrArray *locs, bool cut, void *data)
 {
   GbkWindow *w = data;
@@ -639,7 +641,7 @@ on_paste_files (GPtrArray *locs, bool cut, void *data)
 
 /* An action on files on another machine: its RemoteCommand, run there as a job (progress,
  * Cancel, and what it printed if it fails). */
-static void
+GBK_UI static void
 run_action_there (GbkWindow *w, const GbkAction *a, GPtrArray *items, const GbkLoc *here)
 {
   g_autoptr (GPtrArray) runs = gbk_open_action_remote_runs (a, items, here);
@@ -648,7 +650,7 @@ run_action_there (GbkWindow *w, const GbkAction *a, GPtrArray *items, const GbkL
   start_job (w, job);
 }
 
-static void
+GBK_UI static void
 paste_into (GbkWindow *w, GbkLoc *dest)
 {
   g_clear_pointer (&w->paste_dest, gbk_loc_unref);
@@ -656,7 +658,7 @@ paste_into (GbkWindow *w, GbkLoc *dest)
   gbk_clipboard_get_files (G_OBJECT (w), GTK_WIDGET (w), on_paste_files, w);
 }
 
-static void
+GBK_UI static void
 trash_items (GbkWindow *w, GPtrArray *items)
 {
   if (items->len == 0)
@@ -666,7 +668,7 @@ trash_items (GbkWindow *w, GPtrArray *items)
   start_job (w, job);
 }
 
-static void
+GBK_UI static void
 on_delete_response (GtkDialog *d, int response, GbkWindow *w)
 {
   if (response == GTK_RESPONSE_ACCEPT)
@@ -678,7 +680,7 @@ on_delete_response (GtkDialog *d, int response, GbkWindow *w)
   gtk_widget_destroy (GTK_WIDGET (d));
 }
 
-static void
+GBK_UI static void
 delete_items (GbkWindow *w, GPtrArray *items)
 {
   if (items->len == 0)
@@ -714,7 +716,7 @@ typedef enum
   NAME_SAVE,            /* `loc` is the directory; the dialog holds what to save */
 } NameAction;
 
-static void
+GBK_UI static void
 on_name_response (GtkDialog *d, int response, GbkWindow *w)
 {
   if (response == GTK_RESPONSE_ACCEPT)
@@ -749,7 +751,7 @@ on_name_response (GtkDialog *d, int response, GbkWindow *w)
 
 /* Ask for a name, starting from `initial` (filename bytes). Selects all of it, or only the
  * part before the extension when `select_stem`, so typing replaces the right part. */
-static GtkWidget *
+GBK_UI static GtkWidget *
 name_dialog (GbkWindow *w, NameAction act, GbkLoc *loc, const char *initial, bool select_stem)
 {
   static const char *const titles[] = { "Rename", "Create File", "Create Folder", "Save Pasted" };
@@ -779,7 +781,7 @@ name_dialog (GbkWindow *w, NameAction act, GbkLoc *loc, const char *initial, boo
   return d;
 }
 
-static void
+GBK_UI static void
 rename_item (GbkWindow *w, const GbkItem *it)
 {
   if (it == nullptr)
@@ -790,7 +792,7 @@ rename_item (GbkWindow *w, const GbkItem *it)
 
 /* "New Folder", or "New Folder (n)" if the folder (as last listed) has that name. Only a
  * suggestion: creating never replaces, whatever appeared since. */
-static void
+GBK_UI static void
 create_item (GbkWindow *w, const GbkBrowser *b, GbkLoc *dir, bool folder)
 {
   const char *base = folder ? "New Folder" : "New File";
@@ -807,7 +809,7 @@ create_item (GbkWindow *w, const GbkBrowser *b, GbkLoc *dir, bool folder)
 
 /* `base`, or "base (n).ext" if the active tab shows `dir` and has that name already. Only
  * a suggestion: saving never replaces without asking. */
-static char *
+GBK_UI static char *
 free_name (GbkWindow *w, const GbkLoc *dir, const char *base)
 {
   const GbkBrowser *b = active (w);
@@ -823,7 +825,7 @@ free_name (GbkWindow *w, const GbkLoc *dir, const char *base)
 }
 
 /* Something that isn't files was pasted: ask its name, then save it (or download it). */
-static void
+GBK_UI static void
 on_paste_content (const GbkClipContent *c, void *data)
 {
   GbkWindow *w = data;
@@ -860,7 +862,7 @@ all_executable (const GPtrArray *items)
 }
 
 /* Executable on for all of them, unless all of them already are: then off. */
-static void
+GBK_UI static void
 toggle_executable (GbkWindow *w, GPtrArray *items)
 {
   g_autoptr (GPtrArray) locs = locs_of (items);
@@ -868,7 +870,7 @@ toggle_executable (GbkWindow *w, GPtrArray *items)
   start_job (w, job);
 }
 
-static void
+GBK_UI static void
 show_properties (GbkWindow *w, const GbkItem *it)
 {
   GbkProps *p = gbk_props_new (GTK_WINDOW (w), it->loc, it->mime);
@@ -887,7 +889,7 @@ show_properties (GbkWindow *w, const GbkItem *it)
 #define KEY_BROWSER "gbk-browser"
 
 /* The top-level context menu an item belongs to (Open With items sit in a submenu). */
-static GtkWidget *
+GBK_UI static GtkWidget *
 menu_of (GtkWidget *menu_item)
 {
   GtkWidget *menu = gtk_widget_get_parent (menu_item);
@@ -902,7 +904,7 @@ menu_of (GtkWidget *menu_item)
   return menu;
 }
 
-static GPtrArray *
+GBK_UI static GPtrArray *
 menu_items_of (GtkWidget *menu_item)
 {
   return g_object_get_data (G_OBJECT (menu_of (menu_item)), KEY_ITEMS);
@@ -911,7 +913,7 @@ menu_items_of (GtkWidget *menu_item)
 /* Paths are shown as display names: exact for UTF-8 names (the norm), with U+FFFD for bytes
  * that can't be text at all. A location on another machine is "host:/path", as scp and
  * rsync take it: never a bare path, which would name a file on this machine. */
-static void
+GBK_UI static void
 copy_paths (GbkWindow *w, GbkBrowser *b, GPtrArray *items)
 {
   g_autoptr (GPtrArray) locs = locs_of (items);
@@ -935,7 +937,7 @@ copy_paths (GbkWindow *w, GbkBrowser *b, GPtrArray *items)
   gbk_browser_set_message (b, msg);
 }
 
-static void
+GBK_UI static void
 on_menu_item (GtkMenuItem *mi, GbkWindow *w)
 {
   /* Our own reference: what an entry does must not free the snapshot it's working from. */
@@ -1014,7 +1016,7 @@ on_menu_item (GtkMenuItem *mi, GbkWindow *w)
     report (b, gtk_menu_item_get_label (mi), error);
 }
 
-static GtkWidget *
+GBK_UI static GtkWidget *
 menu_item (GbkWindow *w, GtkWidget *menu, const char *label, GbkMenuKind kind)
 {
   GtkWidget *mi = gtk_menu_item_new_with_label (label);
@@ -1024,7 +1026,7 @@ menu_item (GbkWindow *w, GtkWidget *menu, const char *label, GbkMenuKind kind)
   return mi;
 }
 
-static GtkWidget *
+GBK_UI static GtkWidget *
 check_item (GbkWindow *w, GtkWidget *menu, const char *label, GbkMenuKind kind, bool active,
             bool radio)
 {
@@ -1064,7 +1066,7 @@ open_label (const GPtrArray *items)
 }
 
 /* The type's recommended applications (files of one type), then "Other Application…". */
-static void
+GBK_UI static void
 add_open_with (GbkWindow *w, GtkWidget *menu, const char *mime)
 {
   GList *apps = mime != nullptr ? g_app_info_get_recommended_for_type (mime) : nullptr;
@@ -1085,7 +1087,7 @@ add_open_with (GbkWindow *w, GtkWidget *menu, const char *mime)
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), parent);
 }
 
-static bool
+GBK_UI static bool
 destroy_menu (void *data)
 {
   gtk_widget_destroy (GTK_WIDGET (data));
@@ -1099,7 +1101,7 @@ on_menu_deactivate (GtkMenuShell *menu, void *data G_GNUC_UNUSED)
   gbk_idle_add (G_OBJECT (menu), destroy_menu, menu);
 }
 
-static void
+GBK_UI static void
 on_attach_destroyed (GtkWidget *attach G_GNUC_UNUSED, GtkWidget *menu)
 {
   gtk_widget_destroy (menu);
@@ -1107,7 +1109,7 @@ on_attach_destroyed (GtkWidget *attach G_GNUC_UNUSED, GtkWidget *menu)
 
 /* Build and pop up the context menu for `items` in tab `b`. The menu is attached to
  * `attach` and destroyed with it (or after it closes). */
-static void
+GBK_UI static void
 popup_menu (GbkWindow *w, GbkBrowser *b, GPtrArray *items, GbkMenuTarget target, GtkWidget *attach,
             GdkEvent *event)
 {
@@ -1194,7 +1196,7 @@ popup_menu (GbkWindow *w, GbkBrowser *b, GPtrArray *items, GbkMenuTarget target,
 }
 
 /* The folder's own menu, as for a click on empty space. */
-static void
+GBK_UI static void
 popup_background_menu (GbkWindow *w, GbkBrowser *b, GtkWidget *attach, GdkEvent *event)
 {
   g_autoptr (GPtrArray) items = g_ptr_array_new_with_free_func ((GDestroyNotify) gbk_item_free);
@@ -1202,7 +1204,7 @@ popup_background_menu (GbkWindow *w, GbkBrowser *b, GtkWidget *attach, GdkEvent 
   popup_menu (w, b, items, GBK_MENU_ON_BACKGROUND, attach, event);
 }
 
-static void
+GBK_UI static void
 on_context_menu (GbkView *v, GdkEvent *event, GbkWindow *w)
 {
   GbkBrowser *b = browser_of (v);
@@ -1214,7 +1216,7 @@ on_context_menu (GbkView *v, GdkEvent *event, GbkWindow *w)
 }
 
 /* Right-click on the status bar: the active tab's folder menu. */
-static gboolean
+GBK_UI static gboolean
 on_status_bar_press (GtkWidget *bar, GdkEventButton *ev, GbkWindow *w)
 {
   if (!gdk_event_triggers_context_menu ((GdkEvent *) ev))
@@ -1232,7 +1234,7 @@ on_status_bar_press (GtkWidget *bar, GdkEventButton *ev, GbkWindow *w)
 #define KEY_DROP_DEST "gbk-drop-dest"
 #define KEY_DROP_MOVE "gbk-drop-move"
 
-static void
+GBK_UI static void
 on_drop_chosen (GtkMenuItem *mi, GbkWindow *w)
 {
   GtkWidget *menu = gtk_widget_get_parent (GTK_WIDGET (mi));
@@ -1252,7 +1254,7 @@ all_in (const GPtrArray *locs, const GbkLoc *dir)
   return true;
 }
 
-static void
+GBK_UI static void
 ask_drop (GbkWindow *w, GbkBrowser *b, GPtrArray *locs, GbkLoc *dest, GtkWidget *attach,
           GdkEvent *trigger)
 {
@@ -1293,7 +1295,7 @@ ask_drop (GbkWindow *w, GbkBrowser *b, GPtrArray *locs, GbkLoc *dest, GtkWidget 
   gtk_menu_popup_at_pointer (GTK_MENU (menu), trigger != nullptr ? trigger : current);
 }
 
-static void
+GBK_UI static void
 on_view_drop (GbkView *v, GPtrArray *locs, guint64 folder, GdkEvent *trigger, GbkWindow *w)
 {
   GbkBrowser *b = browser_of (v);
@@ -1311,7 +1313,7 @@ on_view_drop (GbkView *v, GPtrArray *locs, guint64 folder, GdkEvent *trigger, Gb
   ask_drop (w, b, locs, dest, GTK_WIDGET (v), trigger);
 }
 
-static void
+GBK_UI static void
 on_pathbar_drop (GbkPathbar *bar, GbkLoc *loc, GPtrArray *locs, GdkEvent *trigger, GbkWindow *w)
 {
   GtkWidget *b = gtk_widget_get_ancestor (GTK_WIDGET (bar), GBK_TYPE_BROWSER);
@@ -1322,7 +1324,7 @@ on_pathbar_drop (GbkPathbar *bar, GbkLoc *loc, GPtrArray *locs, GdkEvent *trigge
 
 /* Path bar buttons are folders: the current one and its ancestors (and, after going up,
  * the deeper ones still shown). */
-static void
+GBK_UI static void
 on_pathbar_menu (GbkPathbar *bar, GbkLoc *loc, GdkEvent *event, GbkWindow *w)
 {
   GtkWidget *b = gtk_widget_get_ancestor (GTK_WIDGET (bar), GBK_TYPE_BROWSER);
@@ -1336,7 +1338,7 @@ on_pathbar_menu (GbkPathbar *bar, GbkLoc *loc, GdkEvent *event, GbkWindow *w)
 /* ---- actions ---- */
 
 #define ACTION(name) \
-  static void name (GSimpleAction *a G_GNUC_UNUSED, GVariant *p G_GNUC_UNUSED, void *data)
+  GBK_UI static void name (GSimpleAction *a G_GNUC_UNUSED, GVariant *p G_GNUC_UNUSED, void *data)
 
 ACTION (action_back)
 {
@@ -1359,7 +1361,7 @@ ACTION (action_home)
 
 /* A device's folders are about to go away (our unmount, or another program's): tabs
  * showing one move to the folder that holds the mount point, letting go of the device. */
-static void
+GBK_UI static void
 on_pre_unmount (GbkDevices *d G_GNUC_UNUSED, const char *root, GbkWindow *w)
 {
   g_autoptr (GbkLoc) mount = gbk_loc_new_local (root);
@@ -1388,7 +1390,7 @@ error_shown (const GError *error)
          || g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
 }
 
-static void
+GBK_UI static void
 device_opened (GObject *owner, const char *path, const GError *error)
 {
   GbkWindow *w = GBK_WINDOW (owner);
@@ -1401,7 +1403,7 @@ device_opened (GObject *owner, const char *path, const GError *error)
     gbk_jobui_error (GTK_WINDOW (w), "Couldn't open the device", error->message);
 }
 
-static void
+GBK_UI static void
 device_removed (GObject *owner, const char *path G_GNUC_UNUSED, const GError *error)
 {
   if (error != nullptr && !error_shown (error))
@@ -1415,7 +1417,7 @@ typedef bool (*DeviceOp) (GbkDevices *d, const char *id, GMountOperation *op, GO
  * destroyed first its own "destroy" handler forgets the pointer without dropping the
  * reference: the window (and everything it holds) is never freed. Detaching the parent
  * ourselves releases it properly; connected before set_parent, this runs before GTK's. */
-static void
+GBK_UI static void
 on_mount_op_parent_destroyed (GtkWidget *parent G_GNUC_UNUSED, GtkMountOperation *op)
 {
   gtk_mount_operation_set_parent (op, nullptr);
@@ -1423,7 +1425,7 @@ on_mount_op_parent_destroyed (GtkWidget *parent G_GNUC_UNUSED, GtkMountOperation
 
 /* Ids that name no device (an item from a list that has since changed, or a stray D-Bus
  * activation) do nothing. */
-static void
+GBK_UI static void
 device_action (GbkWindow *w, GVariant *param, DeviceOp fn, GbkDeviceDone done)
 {
   g_autoptr (GMountOperation) op = gtk_mount_operation_new (nullptr);
@@ -1432,19 +1434,19 @@ device_action (GbkWindow *w, GVariant *param, DeviceOp fn, GbkDeviceDone done)
   (void) fn (w->devices, g_variant_get_string (param, nullptr), op, G_OBJECT (w), done);
 }
 
-static void
+GBK_UI static void
 action_device_open (GSimpleAction *a G_GNUC_UNUSED, GVariant *param, void *data)
 {
   device_action (data, param, gbk_devices_open, device_opened);
 }
 
-static void
+GBK_UI static void
 action_device_unmount (GSimpleAction *a G_GNUC_UNUSED, GVariant *param, void *data)
 {
   device_action (data, param, gbk_devices_unmount, device_removed);
 }
 
-static void
+GBK_UI static void
 action_device_eject (GSimpleAction *a G_GNUC_UNUSED, GVariant *param, void *data)
 {
   device_action (data, param, gbk_devices_eject, device_removed);
@@ -1568,7 +1570,7 @@ ACTION (action_prev_tab)
 {
   gtk_notebook_prev_page (((GbkWindow *) data)->tabs);
 }
-static void
+GBK_UI static void
 action_network (GSimpleAction *a G_GNUC_UNUSED, GVariant *param, void *data)
 {
   /* Reachable from outside the process (D-Bus): a name ssh would misread does nothing. */
@@ -1583,7 +1585,7 @@ action_network (GSimpleAction *a G_GNUC_UNUSED, GVariant *param, void *data)
 
 /* A file being edited (☰ menu): its folder, with it selected. Unknown ids (a stale menu,
  * or D-Bus) do nothing. */
-static void
+GBK_UI static void
 action_show_edit (GSimpleAction *a G_GNUC_UNUSED, GVariant *param, void *data)
 {
   g_autoptr (GbkLoc) folder = nullptr;
@@ -1601,19 +1603,19 @@ ACTION (action_location)
   gbk_pathbar_edit (gbk_browser_pathbar (active (data)));
 }
 
-static void
+GBK_UI static void
 change_show_hidden (GSimpleAction *a G_GNUC_UNUSED, GVariant *state, void *data)
 {
   set_show_hidden (data, g_variant_get_boolean (state));
 }
 
-static void
+GBK_UI static void
 change_full_path_title (GSimpleAction *a G_GNUC_UNUSED, GVariant *state, void *data)
 {
   set_full_path_title (data, g_variant_get_boolean (state));
 }
 
-static void
+GBK_UI static void
 change_sort (GSimpleAction *a G_GNUC_UNUSED, GVariant *state, void *data)
 {
   /* Actions are reachable from outside the process (D-Bus): ignore unknown values. */
@@ -1623,7 +1625,7 @@ change_sort (GSimpleAction *a G_GNUC_UNUSED, GVariant *state, void *data)
       set_sort (data, sorts[i].mode);
 }
 
-static void
+GBK_UI static void
 change_view (GSimpleAction *a G_GNUC_UNUSED, GVariant *state, void *data)
 {
   GbkWindow *w = data;
@@ -1702,7 +1704,7 @@ static const struct
   { "win.view::compact", { "<Control>3", nullptr } },
 };
 
-void
+GBK_UI void
 gbk_window_install_accels (GtkApplication *app)
 {
   for (size_t i = 0; i < G_N_ELEMENTS (shortcuts); i++)
@@ -1716,7 +1718,7 @@ gbk_window_install_accels (GtkApplication *app)
  * dialog for the selected file while you type a path). Escape leaves the entry. */
 /* Coming back to the window (after logging in in a terminal, after sleep): a folder whose
  * machine couldn't be reached tries again now. */
-static gboolean
+GBK_UI static gboolean
 gbk_window_focus_in (GtkWidget *widget, GdkEventFocus *ev)
 {
   GbkWindow *w = GBK_WINDOW (widget);
@@ -1731,7 +1733,7 @@ gbk_window_focus_in (GtkWidget *widget, GdkEventFocus *ev)
   return GTK_WIDGET_CLASS (gbk_window_parent_class)->focus_in_event (widget, ev);
 }
 
-static gboolean
+GBK_UI static gboolean
 gbk_window_key_press (GtkWidget *widget, GdkEventKey *ev)
 {
   GtkWidget *focus = gtk_window_get_focus (GTK_WINDOW (widget));
@@ -1745,7 +1747,7 @@ gbk_window_key_press (GtkWidget *widget, GdkEventKey *ev)
 
 /* ---- mouse back / forward buttons ---- */
 
-static void
+GBK_UI static void
 on_mouse_back (GtkGestureMultiPress *g, int n_press G_GNUC_UNUSED, double x G_GNUC_UNUSED,
                double y G_GNUC_UNUSED, GbkWindow *w)
 {
@@ -1753,7 +1755,7 @@ on_mouse_back (GtkGestureMultiPress *g, int n_press G_GNUC_UNUSED, double x G_GN
   gbk_browser_back (active (w));
 }
 
-static void
+GBK_UI static void
 on_mouse_forward (GtkGestureMultiPress *g, int n_press G_GNUC_UNUSED, double x G_GNUC_UNUSED,
                   double y G_GNUC_UNUSED, GbkWindow *w)
 {
@@ -1763,7 +1765,7 @@ on_mouse_forward (GtkGestureMultiPress *g, int n_press G_GNUC_UNUSED, double x G
 
 /* X11 reports a mouse's back and forward side buttons as buttons 8 and 9. The capture
  * phase sees them first, whatever is under the pointer (files, path bar, status bar). */
-static GtkGesture *
+GBK_UI static GtkGesture *
 side_button (GbkWindow *w, guint button, GCallback fn)
 {
   GtkGesture *g = gtk_gesture_multi_press_new (GTK_WIDGET (w));
@@ -1796,7 +1798,7 @@ gbk_window_finalize (GObject *o)
   G_OBJECT_CLASS (gbk_window_parent_class)->finalize (o);
 }
 
-static void
+GBK_UI static void
 gbk_window_class_init (GbkWindowClass *klass)
 {
   G_OBJECT_CLASS (klass)->dispose = gbk_window_dispose;
@@ -1850,7 +1852,7 @@ network_menu (GbkWindow *w)
   return G_MENU_MODEL (menu);
 }
 
-static GtkWidget *
+GBK_UI static GtkWidget *
 app_menu_button (GbkWindow *w)
 {
   g_autoptr (GMenu) menu = g_menu_new ();
@@ -1891,7 +1893,7 @@ app_menu_button (GbkWindow *w)
   return button;
 }
 
-GbkWindow *
+GBK_UI GbkWindow *
 gbk_window_new (const GtkApplication *app, GbkContext *ctx, GbkLoc *loc)
 {
   GbkWindow *w = g_object_new (GBK_TYPE_WINDOW, "application", app, nullptr);
@@ -1984,25 +1986,25 @@ gbk_window_new (const GtkApplication *app, GbkContext *ctx, GbkLoc *loc)
   return w;
 }
 
-void
+GBK_UI void
 gbk_window_open (GbkWindow *w, GbkLoc *loc)
 {
   gbk_browser_open (active (w), loc);
 }
 
-void
+GBK_UI void
 gbk_window_open_address (GbkWindow *w, const GbkAddress *a)
 {
   gbk_browser_open_address (active (w), a);
 }
 
-void
+GBK_UI void
 gbk_window_new_tab (GbkWindow *w, GbkLoc *loc)
 {
   add_tab (w, loc, true);
 }
 
-void
+GBK_UI void
 gbk_window_select_names (GbkWindow *w, GPtrArray *names)
 {
   for (guint i = 0; i < names->len; i++)
@@ -2012,13 +2014,13 @@ gbk_window_select_names (GbkWindow *w, GPtrArray *names)
   gbk_browser_select_names (active (w), names);
 }
 
-GbkLoc *
+GBK_UI GbkLoc *
 gbk_window_loc (GbkWindow *w)
 {
   return gbk_browser_loc (active (w));
 }
 
-GbkLoc *
+GBK_UI GbkLoc *
 gbk_window_tab_loc (GbkWindow *w, int i)
 {
   GtkWidget *b = gtk_notebook_get_nth_page (w->tabs, i);
@@ -2033,32 +2035,32 @@ gbk_window_devices (const GbkWindow *w)
   return w->devices;
 }
 
-GbkView *
+GBK_UI GbkView *
 gbk_window_view (GbkWindow *w)
 {
   return gbk_browser_view (active (w));
 }
 
-void
+GBK_UI void
 gbk_window_set_activity (GbkWindow *w, const char *text)
 {
   gtk_label_set_text (w->activity, text);
   gtk_widget_set_visible (GTK_WIDGET (w->activity), text[0] != '\0');
 }
 
-const char *
+GBK_UI const char *
 gbk_window_activity (const GbkWindow *w)
 {
   return gtk_label_get_text (w->activity);
 }
 
-const char *
+GBK_UI const char *
 gbk_window_status (GbkWindow *w)
 {
   return gtk_label_get_text (w->status);
 }
 
-const char *
+GBK_UI const char *
 gbk_window_git (const GbkWindow *w)
 {
   return gtk_widget_get_visible (GTK_WIDGET (w->git)) ? gtk_label_get_text (w->git) : "";
@@ -2082,13 +2084,13 @@ gbk_window_hidden_button (const GbkWindow *w)
   return w->hidden_button;
 }
 
-int
+GBK_UI int
 gbk_window_n_tabs (GbkWindow *w)
 {
   return gtk_notebook_get_n_pages (w->tabs);
 }
 
-GbkPathbar *
+GBK_UI GbkPathbar *
 gbk_window_pathbar (GbkWindow *w)
 {
   return gbk_browser_pathbar (active (w));

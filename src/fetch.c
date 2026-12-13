@@ -71,7 +71,7 @@ on_launched (GAppLaunchContext *lc G_GNUC_UNUSED, GAppInfo *info, GVariant *plat
 }
 
 /* Open copies here (GbkItem*), telling the watches which processes took them. */
-static void
+GBK_UI static void
 launch (GtkWindow *parent, GPtrArray *local, GAppInfo *app, GPtrArray *launches)
 {
   GdkAppLaunchContext *lc
@@ -162,7 +162,7 @@ describe (const GPtrArray *items)
   return g_strdup_printf ("%u files from %s", items->len, gbk_loc_host (first->loc));
 }
 
-static void
+GBK_UI static void
 on_fetched (GbkJob *job, GError *error G_GNUC_UNUSED, GtkWindow *parent)
 {
   Fetch *f = g_object_get_data (G_OBJECT (job), KEY_FETCH);
@@ -215,7 +215,7 @@ on_fetched (GbkJob *job, GError *error G_GNUC_UNUSED, GtkWindow *parent)
   gbk_edits_say (said);
 }
 
-void
+GBK_UI void
 gbk_fetch_open (GtkWindow *parent, GPtrArray *items, GAppInfo *app)
 {
   if (items->len == 0)

@@ -2,5 +2,7 @@ option('hardening', type : 'boolean', value : false,
   description : 'Production hardening flags (incompatible with sanitizers)')
 option('analyzer', type : 'boolean', value : false,
   description : 'Compile with GCC -fanalyzer')
+option('ui_check', type : 'boolean', value : false,
+  description : 'Clang thread-safety analysis: GTK only on the UI thread (compile only)')
 option('fuzzing', type : 'boolean', value : false,
   description : 'Build libFuzzer targets (clang only)')

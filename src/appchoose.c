@@ -25,7 +25,7 @@ ask_free (Ask *a)
 }
 
 /* Make `app` the default for the type, or only one of its recommended applications. */
-static void
+GBK_UI static void
 remember (GtkWindow *parent, GAppInfo *app, const char *mime, bool always)
 {
   g_autoptr (GError) error = nullptr;
@@ -39,7 +39,7 @@ remember (GtkWindow *parent, GAppInfo *app, const char *mime, bool always)
                error->message);
 }
 
-static void
+GBK_UI static void
 on_response (GtkDialog *d, int response, void *unused G_GNUC_UNUSED)
 {
   Ask *a = g_object_get_data (G_OBJECT (d), KEY_ASK);
@@ -60,7 +60,7 @@ on_response (GtkDialog *d, int response, void *unused G_GNUC_UNUSED)
   gtk_widget_destroy (GTK_WIDGET (d));
 }
 
-void
+GBK_UI void
 gbk_appchoose (GtkWindow *parent, const char *what, const char *mime, GbkAppChosen done, void *data,
                GDestroyNotify destroy)
 {

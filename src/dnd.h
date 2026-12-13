@@ -28,16 +28,16 @@ enum
 #define GBK_DND_FETCH_MAX (UINT64_C (64) << 20)
 
 /* What we accept: Quoin's locations first, then text/uri-list. */
-[[nodiscard]] GtkTargetList *gbk_dnd_dest_targets (void);
+[[nodiscard]] GBK_UI GtkTargetList *gbk_dnd_dest_targets (void);
 #define GBK_DND_ACTIONS (GDK_ACTION_COPY | GDK_ACTION_MOVE | GDK_ACTION_LINK | GDK_ACTION_ASK)
 
 /* The action to report while hovering a drop target: we'll ask, so ASK if the source
  * offers it, else COPY, else MOVE; 0 if none (no drop). */
-GdkDragAction gbk_dnd_action (GdkDragContext *ctx);
+GBK_UI GdkDragAction gbk_dnd_action (GdkDragContext *ctx);
 
 /* The locations in dropped data, as GbkLoc* (from Quoin: on any machine; from other apps:
  * local files only, others skipped). Never nullptr. */
-[[nodiscard]] GPtrArray *gbk_dnd_locs (GtkSelectionData *sd);
+[[nodiscard]] GBK_UI GPtrArray *gbk_dnd_locs (GtkSelectionData *sd);
 
 /* A drag out, from its start to its end. */
 typedef struct GbkDragOut GbkDragOut;
@@ -47,14 +47,14 @@ typedef struct GbkDragOut GbkDragOut;
  * download for other apps starts now. */
 [[nodiscard]] GbkDragOut *gbk_drag_out_new (const GPtrArray *locs, bool fetchable);
 /* What it offers. */
-[[nodiscard]] GtkTargetList *gbk_drag_out_targets (const GbkDragOut *d);
+[[nodiscard]] GBK_UI GtkTargetList *gbk_drag_out_targets (const GbkDragOut *d);
 /* The drag data in format `info`; nullptr if it can't be had (yet). */
-[[nodiscard]] char *gbk_drag_out_data (GbkDragOut *d, guint info);
+[[nodiscard]] GBK_UI char *gbk_drag_out_data (GbkDragOut *d, guint info);
 /* Fill drag data in format `info`; nothing set if it can't be had (yet). */
-void gbk_drag_out_get (GbkDragOut *d, GtkSelectionData *sd, guint info);
+GBK_UI void gbk_drag_out_get (GbkDragOut *d, GtkSelectionData *sd, guint info);
 /* The drop happened (the drag ended, and the target said it took it): copies another app
  * got are watched like opened files, so saves there go back (fetch.h, edits.h). */
-void gbk_drag_out_dropped (GbkDragOut *d);
+GBK_UI void gbk_drag_out_dropped (GbkDragOut *d);
 /* The drag ended: a download nobody took is stopped and removed. */
 void gbk_drag_out_free (GbkDragOut *d);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkDragOut, gbk_drag_out_free)

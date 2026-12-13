@@ -341,8 +341,28 @@ def nobans(path, text):
             for m in NO_BANS.finditer(text)]
 
 
+THREAD_START = re.compile(r"\b(?:g_thread_try_new|g_thread_new|pthread_create)\s*\([^;]*?,\s*(\w+)\s*,")
+
+
+def uithread(path, text):
+    """A thread's function is called through a pointer, which clang's UI-thread analysis
+    can't follow: marked GBK_UI, it could call GTK unseen. So it never is; nor is _GDK_EXTERN
+    defined anywhere but prelude.h, which gives GTK and GDK the GBK_UI requirement."""
+    found = []
+    if path != "src/prelude.h":
+        found += [f"{path}:{text.count(chr(10), 0, m.start()) + 1}: _GDK_EXTERN is prelude.h's "
+                  f"(the UI-thread analysis)" for m in re.finditer(r"\b_GDK_EXTERN\b", text)]
+    for m in THREAD_START.finditer(text):
+        name = m.group(1)
+        d = re.search(r"^(?:\[\[\w+\]\] )?GBK_UI\b[^\n]*\n" + name + r" \(", text, re.M)
+        if d is not None:
+            found.append(f"{path}:{text.count(chr(10), 0, d.start()) + 1}: {name} runs on its "
+                         f"own thread: it can't be GBK_UI")
+    return found
+
+
 RULES = [nodiscard, unsequenced, discarded, suppression, logpath, message, hidden, locpath,
-         widening, nobans]
+         widening, nobans, uithread]
 # Declarations of GLib's own functions, for the analyzer: not ours to mark.
 EXEMPT = {"src/analyzer-glib.h"}
 
@@ -447,6 +467,11 @@ EXAMPLES = [
     (nobans, "src/meson.build", "c_args : '-DGBK_PRELUDE_NO_BANS',", 1),
     (nobans, "meson.build", "args : probe_args + ['-DGBK_PRELUDE_NO_BANS'],", 0),
     (nobans, "src/prelude.h", "#ifndef GBK_PRELUDE_NO_BANS", 0),
+    (uithread, "src/x.c", "GBK_UI static void *\nworker (void *p)\n{}\nt = g_thread_try_new (\"w\", worker, a, &e);", 1),
+    (uithread, "src/x.c", "static void *\nworker (void *p)\n{}\nt = g_thread_try_new (\"w\", worker, a, &e);", 0),
+    (uithread, "src/x.c", "GBK_UI static void\nshow (void)\n{}\nt = g_thread_new (\"w\", worker, a);", 0),
+    (uithread, "src/x.c", "#define _GDK_EXTERN extern", 1),
+    (uithread, "src/prelude.h", "#define _GDK_EXTERN extern", 0),
 ]
 
 

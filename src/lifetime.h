@@ -52,9 +52,9 @@ guint gbk_fd_watch_named (GObject *owner, int fd, GIOCondition condition, GbkFdF
 typedef void (*GbkClipboardFunc) (GtkSelectionData *sd, void *data);
 #define gbk_clipboard_request(owner, clipboard, target, fn, data, destroy) \
   gbk_clipboard_request_named (owner, clipboard, target, fn, data, destroy, #fn)
-void gbk_clipboard_request_named (GObject *owner, GtkClipboard *clipboard, GdkAtom target,
-                                  GbkClipboardFunc fn, void *data, GDestroyNotify destroy,
-                                  const char *name);
+GBK_UI void gbk_clipboard_request_named (GObject *owner, GtkClipboard *clipboard, GdkAtom target,
+                                         GbkClipboardFunc fn, void *data, GDestroyNotify destroy,
+                                         const char *name);
 
 /* Follow a D-Bus signal: `fn` gets each emission's parameters while `owner` lives. Getting
  * the bus is asynchronous; with no bus (or none of that type) nothing ever arrives. The

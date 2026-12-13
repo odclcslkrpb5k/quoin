@@ -15,7 +15,7 @@ typedef struct
 /* Also the icon's name (data/icons), as Galley's is. */
 #define APP_ID "io.github.odclcslkrpb5k.Quoin"
 
-static void
+GBK_UI static void
 on_activate (GtkApplication *gtk_app, App *app)
 {
   gtk_window_set_default_icon_name (APP_ID);
@@ -45,6 +45,7 @@ on_activate (GtkApplication *gtk_app, App *app)
 int
 main (int argc, char **argv)
 {
+  gbk_ui_enter ();   /* this thread is the UI thread (prelude.h) */
   if (argc == 2 && g_str_equal (argv[1], "--version"))
     {
       printf ("quoin %s\n", GBK_VERSION);

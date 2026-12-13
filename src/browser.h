@@ -16,20 +16,20 @@ G_DECLARE_FINAL_TYPE (GbkBrowser, gbk_browser, GBK, BROWSER, GtkBox)
  *   "path-changed"    the directory changed (navigation, or walking up after it vanished)
  *   "status-changed"  the status text (gbk_browser_status) may have changed */
 
-GbkBrowser *gbk_browser_new (GbkContext *ctx, bool show_hidden, GbkSortMode sort);
+GBK_UI GbkBrowser *gbk_browser_new (GbkContext *ctx, bool show_hidden, GbkSortMode sort);
 
-void gbk_browser_open (GbkBrowser *b, GbkLoc *loc);    /* records history */
+GBK_UI void gbk_browser_open (GbkBrowser *b, GbkLoc *loc);    /* records history */
 /* What a person typed (GbkAddress): on the machine it names, or the one being looked at.
  * Another machine's home folder is known once it has answered: until then the status says
  * "Connecting…", and the tab goes there when it does (or says why it couldn't). */
-void gbk_browser_open_address (GbkBrowser *b, const GbkAddress *a);
+GBK_UI void gbk_browser_open_address (GbkBrowser *b, const GbkAddress *a);
 /* The home folder of the machine being looked at. */
-void gbk_browser_home (GbkBrowser *b);
+GBK_UI void gbk_browser_home (GbkBrowser *b);
 /* A folder on another machine that can't be reached: try again now. */
 void gbk_browser_reconnect (GbkBrowser *b);
-void gbk_browser_back (GbkBrowser *b);
-void gbk_browser_forward (GbkBrowser *b);
-void gbk_browser_up (GbkBrowser *b);
+GBK_UI void gbk_browser_back (GbkBrowser *b);
+GBK_UI void gbk_browser_forward (GbkBrowser *b);
+GBK_UI void gbk_browser_up (GbkBrowser *b);
 
 /* The tab's back and forward history (GbkLoc*, most recent last): new arrays, to give to
  * another tab with gbk_browser_set_history (reopening a closed one). */
@@ -48,13 +48,13 @@ void gbk_browser_set_sort (GbkBrowser *b, GbkSortMode sort);
 
 /* Select these names as they appear (e.g. just pasted). Gives up a short while after the
  * folder has loaded. */
-void gbk_browser_select_names (GbkBrowser *b, GPtrArray *names);
+GBK_UI void gbk_browser_select_names (GbkBrowser *b, GPtrArray *names);
 
 /* A transient message shown instead of the usual status, until the selection changes. */
 void gbk_browser_set_message (GbkBrowser *b, const char *message);
 /* The view of the folder open (view.h): Icons or Compact. Setting it remembers the choice
  * for that folder (viewstate.h); each folder opens in its own. */
-void gbk_browser_set_view (GbkBrowser *b, GbkViewMode mode);
+GBK_UI void gbk_browser_set_view (GbkBrowser *b, GbkViewMode mode);
 GbkViewMode gbk_browser_view_mode (const GbkBrowser *b);
 
 /* Status bar text. g_free. */

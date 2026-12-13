@@ -6,12 +6,11 @@
 #     (3), tests/test-lifetime.c (2): seven are GObject _init/_class_init functions, whose
 #     signatures G_DEFINE_TYPE declares; two are is_cancelled, whose g_atomic_int_get
 #     casts the const away (-Wcast-qual refuses it).
-#   syntaxError in gdkdevicetool.h: cppcheck 2.19 cannot parse tests/test-window.c (GTK and
-#     X11 headers together), so that file goes unchecked by cppcheck. Kept visible here.
+#   (The syntaxError in gdkdevicetool.h that kept cppcheck out of tests/test-window.c went
+#   2026-12-13, when GTK's headers became system headers; that file's findings were fixed.)
 #
 # tool check file count
 cppcheck constParameterPointer src/job.c 2
 cppcheck constParameterPointer src/scanner.c 1
 cppcheck constParameterPointer tests/test-devices.c 3
 cppcheck constParameterPointer tests/test-lifetime.c 2
-cppcheck syntaxError /usr/include/gtk-3.0/gdk/gdkdevicetool.h 1

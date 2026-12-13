@@ -17,19 +17,19 @@ G_DECLARE_FINAL_TYPE (GbkPathbar, gbk_pathbar, GBK, PATHBAR, GtkBox)
  *                  dropped on the button for `loc`; nothing has been done with them yet */
 
 GtkWidget *gbk_pathbar_new (void);
-void gbk_pathbar_set_loc (GbkPathbar *bar, GbkLoc *loc);
+GBK_UI void gbk_pathbar_set_loc (GbkPathbar *bar, GbkLoc *loc);
 /* Rebuild the buttons (another machine's home became known). */
-void gbk_pathbar_refresh (GbkPathbar *bar);
+GBK_UI void gbk_pathbar_refresh (GbkPathbar *bar);
 /* Switch to the text entry, focused, with the current path selected. */
-void gbk_pathbar_edit (GbkPathbar *bar);
-bool gbk_pathbar_editing (GbkPathbar *bar);
+GBK_UI void gbk_pathbar_edit (GbkPathbar *bar);
+GBK_UI bool gbk_pathbar_editing (GbkPathbar *bar);
 
 /* For tests: the button labels, "|"-separated, with the pressed one in [brackets]. */
-char *gbk_pathbar_describe (GbkPathbar *bar);
+GBK_UI char *gbk_pathbar_describe (GbkPathbar *bar);
 /* For tests: `path` names a folder on the bar's machine. Click its button. */
-void gbk_pathbar_click (GbkPathbar *bar, const char *path);
+GBK_UI void gbk_pathbar_click (GbkPathbar *bar, const char *path);
 /* For tests: the button for `path` (on the bar's machine). */
-GtkWidget *gbk_pathbar_button (GbkPathbar *bar, const char *path);
+GBK_UI GtkWidget *gbk_pathbar_button (GbkPathbar *bar, const char *path);
 GtkEntry *gbk_pathbar_entry (const GbkPathbar *bar);
 /* For tests: as if `uri_list` were dropped on the button for `path`. */
 void gbk_pathbar_drop_for_test (GbkPathbar *bar, const char *path, const char *uri_list,

@@ -11,7 +11,7 @@
 
 /* Fetch `items` (GbkItem*, files on another machine) and open them with `app`, or with each
  * one's default application when `app` is nullptr. */
-void gbk_fetch_open (GtkWindow *parent, GPtrArray *items, GAppInfo *app);
+GBK_UI void gbk_fetch_open (GtkWindow *parent, GPtrArray *items, GAppInfo *app);
 
 /* Record a downloaded copy of `orig` (`got`, in its own folder `dir` in the cache) and
  * watch it for saves (edits.h). `app` names the app for people ("" unknown), `executable`

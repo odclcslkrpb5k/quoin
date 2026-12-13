@@ -79,7 +79,7 @@ model_of (GbkWindow *w)
 static bool
 ready (void *data)
 {
-  GbkDirModel *m = model_of (data);
+  const GbkDirModel *m = model_of (data);
   return m != nullptr && gbk_dir_model_state (m) == GBK_DIR_READY;
 }
 
@@ -113,10 +113,10 @@ mkdirs (const char *root, const char *const *rel)
   for (size_t i = 0; rel[i] != nullptr; i++)
     {
       g_autofree char *p = g_build_filename (root, rel[i], nullptr);
-      if (g_str_has_suffix (rel[i], "/"))
-        g_mkdir_with_parents (p, 0755);
-      else
-        g_file_set_contents (p, "hello", 5, nullptr);
+      bool made = g_str_has_suffix (rel[i], "/") ? g_mkdir_with_parents (p, 0755) == 0
+                                                 : g_file_set_contents (p, "hello", 5, nullptr);
+      if (!made)
+        gbk_fatal ("can't make %s", p);
     }
 }
 
@@ -338,8 +338,8 @@ open_context_menu (GbkWindow *w)
   gtk_main_do_event (ev);
   gdk_event_free (ev);
   GList *menus = gtk_menu_get_for_attach_widget (GTK_WIDGET (v));
-  if (g_list_length (menus) != 1)
-    gbk_fatal ("expected one context menu, got %u", g_list_length (menus));
+  if (menus == nullptr || menus->next != nullptr)
+    gbk_fatal ("expected one context menu, not %s", menus == nullptr ? "none" : "several");
   return GTK_MENU (menus->data);
 }
 
@@ -392,9 +392,9 @@ right_click_bar (GbkWindow *w, const char *path)
       ev, gdk_seat_get_pointer (gdk_display_get_default_seat (gtk_widget_get_display (button))));
   gtk_main_do_event (ev);
   gdk_event_free (ev);
-  GList *menus = gtk_menu_get_for_attach_widget (GTK_WIDGET (gbk_window_pathbar (w)));
-  if (g_list_length (menus) != 1)
-    gbk_fatal ("expected one path bar menu, got %u", g_list_length (menus));
+  const GList *menus = gtk_menu_get_for_attach_widget (GTK_WIDGET (gbk_window_pathbar (w)));
+  if (menus == nullptr || menus->next != nullptr)
+    gbk_fatal ("expected one path bar menu, not %s", menus == nullptr ? "none" : "several");
   return menus->data;
 }
 
@@ -459,7 +459,7 @@ test_context_menu (void)
   /* "old" is older than "new": sorting by modified must flip them. */
   mkdirs (root, (const char *const[]) { "a-old", "b-new", nullptr });
   g_autofree char *old = g_build_filename (root, "a-old", nullptr);
-  struct timespec ts[2] = { { .tv_sec = 1000 }, { .tv_sec = 1000 } };
+  const struct timespec ts[2] = { { .tv_sec = 1000 }, { .tv_sec = 1000 } };
   utimensat (AT_FDCWD, old, ts, 0);
 
   GbkWindow *w = window_at (app, ctx, root);
@@ -659,7 +659,7 @@ test_scroll_extent (void)
 }
 
 static GtkMenu *
-right_click_status_bar (GbkWindow *w)
+right_click_status_bar (const GbkWindow *w)
 {
   GtkWidget *bar = gbk_window_status_bar (w);
   GdkEvent *ev = gdk_event_new (GDK_BUTTON_PRESS);
@@ -671,9 +671,9 @@ right_click_status_bar (GbkWindow *w)
       ev, gdk_seat_get_pointer (gdk_display_get_default_seat (gtk_widget_get_display (bar))));
   gtk_main_do_event (ev);
   gdk_event_free (ev);
-  GList *menus = gtk_menu_get_for_attach_widget (bar);
-  if (g_list_length (menus) != 1)
-    gbk_fatal ("expected one status bar menu, got %u", g_list_length (menus));
+  const GList *menus = gtk_menu_get_for_attach_widget (bar);
+  if (menus == nullptr || menus->next != nullptr)
+    gbk_fatal ("expected one status bar menu, not %s", menus == nullptr ? "none" : "several");
   return menus->data;
 }
 
@@ -966,9 +966,9 @@ fake_trigger (GtkWidget *widget, double x, double y)
 static GtkMenu *
 only_menu (GtkWidget *attach)
 {
-  GList *menus = gtk_menu_get_for_attach_widget (attach);
-  if (g_list_length (menus) != 1)
-    gbk_fatal ("expected one menu, got %u", g_list_length (menus));
+  const GList *menus = gtk_menu_get_for_attach_widget (attach);
+  if (menus == nullptr || menus->next != nullptr)
+    gbk_fatal ("expected one menu, not %s", menus == nullptr ? "none" : "several");
   return menus->data;
 }
 
@@ -1710,7 +1710,7 @@ git_state_is (void *data)
 static bool
 git_text_starts (void *data)
 {
-  NameCtx *c = data;
+  const NameCtx *c = data;
   return g_str_has_prefix (gbk_window_git (c->w), c->name);
 }
 
@@ -2140,31 +2140,35 @@ status_has (void *data)
   return strstr (gbk_window_status (c->w), c->text) != nullptr;
 }
 
-/* The CLIPBOARD as another application leaves it: `bytes` as `target`. */
+/* What offer() put on the CLIPBOARD, while it's there. */
+static GBytes *offered;
+
 static void
 offer_get (GtkClipboard *cb G_GNUC_UNUSED, GtkSelectionData *sd, guint info G_GNUC_UNUSED,
-           void *data)
+           void *data G_GNUC_UNUSED)
 {
-  GBytes *b = data;
   size_t len;
-  const uint8_t *p = g_bytes_get_data (b, &len);
+  const uint8_t *p = g_bytes_get_data (offered, &len);
   gtk_selection_data_set (sd, gtk_selection_data_get_target (sd), 8, p, (int) len);
 }
 
 static void
-offer_clear (GtkClipboard *cb G_GNUC_UNUSED, void *data)
+offer_clear (GtkClipboard *cb G_GNUC_UNUSED, void *data G_GNUC_UNUSED)
 {
-  g_bytes_unref (data);
+  g_clear_pointer (&offered, g_bytes_unref);
 }
 
+/* The CLIPBOARD as another application leaves it: `data` as `target`. */
 static void
 offer (GtkWidget *w, const char *target, const void *data, size_t len)
 {
   g_autofree char *name = g_strdup (target);   /* GtkTargetEntry's isn't const */
   GtkTargetEntry t = { name, 0, 0 };
+  /* Taking the clipboard clears an earlier offer first (offer_clear). */
   if (!gtk_clipboard_set_with_data (gtk_widget_get_clipboard (w, GDK_SELECTION_CLIPBOARD), &t, 1,
-                                    offer_get, offer_clear, g_bytes_new (data, len)))
+                                    offer_get, offer_clear, nullptr))
     gbk_fatal ("clipboard not taken");
+  offered = g_bytes_new (data, len);
 }
 
 static bool

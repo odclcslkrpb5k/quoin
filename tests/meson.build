@@ -5,9 +5,12 @@ test_env.set('G_ENABLE_DIAGNOSTIC', '1')
 # No OpenGL: Mesa's GLX setup, when GDK probes it, leaks allocations LSan would report
 # (fontconfig stays the only suppression).
 test_env.set('GDK_GL', 'disable')
-# A callback of ours holding the main loop longer than this aborts (src/lifetime.h). The
-# worst seen under ASan was 85 ms (2026-10-17).
-test_env.set('GBK_STALL_MS', '250')
+# A callback of ours holding the main loop longer than this aborts (src/lifetime.h). 250 ms
+# where it counts: the release build, whose GUI suites run three times. Sanitizers make the
+# same work several times slower (a busy machine slower still), so their builds get the same
+# budget in proportion: /window/open-folder-elsewhere took 258 ms of CPU under ASan at load
+# 16 on 8 cores (2026-12-13), its fourth such flake.
+test_env.set('GBK_STALL_MS', get_option('b_sanitize') == 'none' ? '250' : '750')
 test_env.set('ASAN_OPTIONS', 'detect_leaks=1:abort_on_error=1:strict_string_checks=1:detect_stack_use_after_return=1')
 test_env.set('UBSAN_OPTIONS', 'halt_on_error=1:print_stacktrace=1')
 test_env.set('LSAN_OPTIONS', 'suppressions=' + meson.current_source_dir() / 'lsan.supp' + ':print_suppressions=0')

@@ -280,7 +280,7 @@ clipboard_received (GtkClipboard *clipboard G_GNUC_UNUSED, GtkSelectionData *sd,
   g_atomic_int_dec_and_test (&live_count);
 }
 
-void
+GBK_UI void
 gbk_clipboard_request_named (GObject *owner, GtkClipboard *clipboard, GdkAtom target,
                              GbkClipboardFunc fn, void *data, GDestroyNotify destroy,
                              const char *name)

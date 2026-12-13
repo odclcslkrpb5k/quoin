@@ -49,6 +49,14 @@ analyze() {
   meson compile -C out/analyze
 }
 
+# GTK and GDK only on the UI thread: clang's thread-safety analysis (prelude.h GBK_UI).
+# Compile only, the programs alone (tests call GTK from functions run through pointers).
+uicheck() {
+  echo "== UI thread (clang -Wthread-safety) =="
+  CC=clang setup out/uicheck -Dbuildtype=debug -Dui_check=true
+  meson compile -C out/uicheck quoin quoin-serve quoin-appimage
+}
+
 # fuzz [seconds-per-target]: libFuzzer (clang, ASan+UBSan) on every target. The working
 # corpus persists in out/fuzz/corpus; crashing inputs land in out/fuzz/crashes.
 # A crash fails the run: minimise it into tests/fuzz/seeds/<target>/ so it becomes a
@@ -93,6 +101,7 @@ format() {
 check() {
   debug
   analyze
+  uicheck
   echo "== desktop entry =="
   sed "s|@BIN@|/usr/bin/quoin|g" data/quoin.desktop.in > out/quoin.desktop
   desktop-file-validate out/quoin.desktop

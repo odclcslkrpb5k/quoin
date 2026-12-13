@@ -43,7 +43,9 @@ struct _GbkBrowser
   char *message;
 };
 
+GBK_UI_TYPE_BEGIN
 G_DEFINE_FINAL_TYPE (GbkBrowser, gbk_browser, GTK_TYPE_BOX)
+GBK_UI_TYPE_END
 
 enum
 {
@@ -160,7 +162,7 @@ git_result (const GbkBrowser *b)
 }
 
 /* The view shows the model's git states. */
-static void
+GBK_UI static void
 show_git (GbkBrowser *b)
 {
   const GbkGitResult *r = git_result (b);
@@ -170,7 +172,7 @@ show_git (GbkBrowser *b)
     gbk_view_set_git (b->view, nullptr, GBK_GIT_NONE);
 }
 
-static void
+GBK_UI static void
 on_model_git (GbkDirModel *m, GbkBrowser *b)
 {
   if (m != b->model)
@@ -214,7 +216,7 @@ gbk_browser_git_failed (const GbkBrowser *b)
 /* Select whichever pending names exist (they arrive via live updates, possibly in several
  * batches). Stops once all are there, on navigation, or a short while after the folder
  * has finished loading (a big one can take longer than that to arrive). */
-static void
+GBK_UI static void
 apply_pending_select (GbkBrowser *b)
 {
   if (b->pending_select == nullptr || b->model == nullptr)
@@ -247,7 +249,7 @@ pending_expired (void *data)
   return false;
 }
 
-void
+GBK_UI void
 gbk_browser_select_names (GbkBrowser *b, GPtrArray *names)
 {
   g_clear_pointer (&b->pending_select, g_ptr_array_unref);
@@ -265,7 +267,7 @@ gbk_browser_select_names (GbkBrowser *b, GPtrArray *names)
 
 static void open_loc (GbkBrowser *b, GbkLoc *loc, const char *focus_name);
 
-static void
+GBK_UI static void
 on_model_changed (GbkDirModel *m, GbkBrowser *b)
 {
   if (m != b->model)
@@ -284,7 +286,7 @@ on_model_changed (GbkDirModel *m, GbkBrowser *b)
 }
 
 /* The info bar: shown while the folder's machine can't be reached. */
-static void
+GBK_UI static void
 update_bar (GbkBrowser *b)
 {
   bool down = b->model != nullptr && gbk_dir_model_state (b->model) == GBK_DIR_DISCONNECTED;
@@ -327,7 +329,7 @@ gbk_browser_reconnect (GbkBrowser *b)
     gbk_dir_model_reconnect (b->model);
 }
 
-static void
+GBK_UI static void
 on_model_state (GbkDirModel *m, GbkBrowser *b)
 {
   if (m != b->model)
@@ -354,7 +356,7 @@ on_model_state (GbkDirModel *m, GbkBrowser *b)
   status_changed (b);
 }
 
-static void
+GBK_UI static void
 set_model (GbkBrowser *b, GbkDirModel *m)
 {
   if (b->model != nullptr)
@@ -406,7 +408,7 @@ mode_for (const GbkBrowser *b)
   return GBK_VIEW_COMPACT;
 }
 
-static void
+GBK_UI static void
 apply_mode (GbkBrowser *b, GbkViewMode mode)
 {
   gbk_view_set_mode (b->view, mode, b->ctx->config->icon_size);
@@ -417,7 +419,7 @@ apply_mode (GbkBrowser *b, GbkViewMode mode)
     gtk_scrolled_window_set_policy (b->scroller, GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
 }
 
-void
+GBK_UI void
 gbk_browser_set_view (GbkBrowser *b, GbkViewMode mode)
 {
   if (b->loc == nullptr || mode == gbk_view_mode (b->view))
@@ -435,7 +437,7 @@ gbk_browser_view_mode (const GbkBrowser *b)
 }
 
 /* Replace the current directory without touching history. */
-static void
+GBK_UI static void
 open_loc (GbkBrowser *b, GbkLoc *loc, const char *focus_name)
 {
   gbk_loc_ref (loc);              /* first: `loc` may be the one being replaced */
@@ -460,7 +462,7 @@ push_history (GPtrArray *stack, GbkLoc *loc)
   g_ptr_array_add (stack, gbk_loc_ref (loc));
 }
 
-void
+GBK_UI void
 gbk_browser_open (GbkBrowser *b, GbkLoc *loc)
 {
   if (b->loc != nullptr)
@@ -473,7 +475,7 @@ gbk_browser_open (GbkBrowser *b, GbkLoc *loc)
   open_loc (b, loc, nullptr);
 }
 
-void
+GBK_UI void
 gbk_browser_back (GbkBrowser *b)
 {
   if (b->back->len == 0)
@@ -485,7 +487,7 @@ gbk_browser_back (GbkBrowser *b)
   open_loc (b, target, gbk_loc_is_child_of (b->loc, target) ? came_from : nullptr);
 }
 
-void
+GBK_UI void
 gbk_browser_forward (GbkBrowser *b)
 {
   if (b->forward->len == 0)
@@ -522,7 +524,7 @@ gbk_browser_set_history (GbkBrowser *b, const GPtrArray *back, const GPtrArray *
     push_history (b->forward, g_ptr_array_index (forward, i));
 }
 
-void
+GBK_UI void
 gbk_browser_up (GbkBrowser *b)
 {
   if (gbk_loc_is_root (b->loc))
@@ -546,7 +548,7 @@ clear_pending (GbkBrowser *b)
 }
 
 /* `a`, now that `home` (its machine's home folder, or nullptr) is known. */
-static void
+GBK_UI static void
 open_resolved (GbkBrowser *b, const GbkAddress *a, const char *host, const char *home)
 {
   g_autoptr (GbkLoc) loc = nullptr;
@@ -574,7 +576,7 @@ open_resolved (GbkBrowser *b, const GbkAddress *a, const char *host, const char 
   gbk_browser_open (b, loc);
 }
 
-static void
+GBK_UI static void
 on_pending_conn (GbkConn *c, GbkBrowser *b)
 {
   if (c != b->pending_conn)
@@ -602,7 +604,7 @@ on_pending_conn (GbkConn *c, GbkBrowser *b)
     }
 }
 
-void
+GBK_UI void
 gbk_browser_open_address (GbkBrowser *b, const GbkAddress *a)
 {
   clear_pending (b);
@@ -636,7 +638,7 @@ gbk_browser_open_address (GbkBrowser *b, const GbkAddress *a)
   status_changed (b);
 }
 
-void
+GBK_UI void
 gbk_browser_home (GbkBrowser *b)
 {
   char here[] = "";
@@ -699,21 +701,21 @@ on_view_status (GbkView *v G_GNUC_UNUSED, GbkBrowser *b)
   status_changed (b);
 }
 
-static void
+GBK_UI static void
 on_pathbar_navigate (GbkPathbar *bar G_GNUC_UNUSED, GbkLoc *loc, GbkBrowser *b)
 {
   gbk_browser_open (b, loc);
   gtk_widget_grab_focus (GTK_WIDGET (b->view));
 }
 
-static void
+GBK_UI static void
 on_pathbar_address (GbkPathbar *bar G_GNUC_UNUSED, const GbkAddress *a, GbkBrowser *b)
 {
   gbk_browser_open_address (b, a);
   gtk_widget_grab_focus (GTK_WIDGET (b->view));
 }
 
-static void
+GBK_UI static void
 gbk_browser_dispose (GObject *o)
 {
   GbkBrowser *b = GBK_BROWSER (o);
@@ -758,7 +760,7 @@ gbk_browser_init (GbkBrowser *b)
   b->forward = gbk_loc_array_new ();
 }
 
-GbkBrowser *
+GBK_UI GbkBrowser *
 gbk_browser_new (GbkContext *ctx, bool show_hidden, GbkSortMode sort)
 {
   GbkBrowser *b = g_object_new (GBK_TYPE_BROWSER, "orientation", GTK_ORIENTATION_VERTICAL, nullptr);
