@@ -250,11 +250,19 @@ gbk_fd_watch_named (GObject *owner, int fd, GIOCondition condition, GbkFdFunc fn
 
 /* ---- Clipboard requests ----
  * GTK always calls the callback eventually (with empty data on failure), but possibly after
- * the requester is gone. A weak ref decides whether `fn` may run. */
+ * the requester is gone. A weak ref decides whether `fn` may run.
+ *
+ * Every request is made from the main loop, never straight from the caller: a paste asks
+ * for one thing after another, each from the last one's callback, and a request made inside
+ * GTK's handling of an answer puts it out of step with the owner after a large (INCR)
+ * transfer (GTK 3.24.52, X11): the next large transfer comes back empty, cut short, or as
+ * the rest of the last one. */
 
 typedef struct
 {
   GWeakRef owner;
+  GtkClipboard *clipboard;     /* the display's, for the life of the display */
+  GdkAtom target;
   GbkClipboardFunc fn;
   void *data;
   GDestroyNotify destroy;
@@ -280,6 +288,20 @@ clipboard_received (GtkClipboard *clipboard G_GNUC_UNUSED, GtkSelectionData *sd,
   g_atomic_int_dec_and_test (&live_count);
 }
 
+/* Requests waiting for the main loop (ClipReq*, in order), and its source that asks them. */
+static GQueue clip_waiting = G_QUEUE_INIT;
+static bool clip_asking;
+
+GBK_UI static gboolean
+clipboard_ask (void *data G_GNUC_UNUSED)
+{
+  clip_asking = false;
+  ClipReq *r;
+  while ((r = g_queue_pop_head (&clip_waiting)) != nullptr)
+    gtk_clipboard_request_contents (r->clipboard, r->target, clipboard_received, r);
+  return G_SOURCE_REMOVE;
+}
+
 GBK_UI void
 gbk_clipboard_request_named (GObject *owner, GtkClipboard *clipboard, GdkAtom target,
                              GbkClipboardFunc fn, void *data, GDestroyNotify destroy,
@@ -292,8 +314,18 @@ gbk_clipboard_request_named (GObject *owner, GtkClipboard *clipboard, GdkAtom ta
   r->data = data;
   r->destroy = destroy;
   r->name = name;
+  r->clipboard = clipboard;
+  r->target = target;
   g_atomic_int_inc (&live_count);
-  gtk_clipboard_request_contents (clipboard, target, clipboard_received, r);
+  g_queue_push_tail (&clip_waiting, r);
+  if (!clip_asking)
+    {
+      clip_asking = true;
+      GSource *idle = g_idle_source_new ();
+      g_source_set_callback (idle, clipboard_ask, nullptr, nullptr);
+      g_source_attach (idle, nullptr);
+      g_source_unref (idle);
+    }
 }
 
 /* ---- D-Bus signals ----

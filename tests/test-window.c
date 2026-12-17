@@ -2239,6 +2239,72 @@ test_paste_content (void)
   rm_rf (root);
 }
 
+typedef struct
+{
+  const char *path;
+  int64_t size;
+} SizeCtx;
+
+static bool
+file_has_size (void *data)
+{
+  const SizeCtx *c = data;
+  struct stat st;
+  return stat (c->path, &st) == 0 && st.st_size == c->size;
+}
+
+/* A big picture from another application, pasted again and again: each comes whole. With
+ * each clipboard request made from the last one's callback, GTK fell out of step with the
+ * owner after the first big (INCR) transfer, so the second paste found "nothing to paste",
+ * or a part of the last one (lifetime.c). Run in a child without leak checking: GTK itself
+ * leaks a byte per INCR transfer, in functions without symbols to name in a suppression. */
+static void
+test_paste_large_again (void)
+{
+  if (!g_test_subprocess ())
+    {
+      g_auto (GStrv) env = g_get_environ ();
+      env = g_environ_setenv (g_steal_pointer (&env), "ASAN_OPTIONS",
+                              "detect_leaks=0:abort_on_error=1", true);
+      g_test_trap_subprocess_with_envp (nullptr, (const char *const *) env, 0,
+                                        G_TEST_SUBPROCESS_INHERIT_STDERR);
+      g_test_trap_assert_passed ();
+      return;
+    }
+  g_autofree char *root = g_dir_make_tmp ("gbk-win-big-XXXXXX", nullptr);
+  g_autoptr (GbkLoc) loc = gbk_loc_new_local (root);
+  GbkWindow *w = gbk_window_new (app, ctx, loc);
+  gtk_widget_show_all (GTK_WIDGET (w));
+  wait_at (w, root);
+  const char *bytes = "3145728";   /* twelve INCR chunks */
+  g_autoptr (GError) error = nullptr;
+  g_autoptr (GSubprocess) owner = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error,
+                                                    g_getenv ("GBK_CLIP_OWNER"), bytes, nullptr);
+  g_assert_no_error (error);
+  g_autoptr (GDataInputStream) in = g_data_input_stream_new (g_subprocess_get_stdout_pipe (owner));
+  g_autofree char *ready = g_data_input_stream_read_line (in, nullptr, nullptr, &error);
+  g_assert_cmpstr (ready, ==, "ready");
+  const char *title = "Save Pasted";
+  for (int i = 0; i < 4; i++)
+    {
+      send_key_to_window (w, GDK_KEY_v, GDK_CONTROL_MASK);
+      if (!wait_until (dialog_open, &title))
+        gbk_fatal ("paste %d: no dialog (%s)", i + 1, gbk_window_status (w));
+      GtkEntry *entry = name_entry (title);
+      g_autofree char *name = g_strdup_printf ("big%d.png", i);
+      gtk_entry_set_text (entry, name);
+      gtk_dialog_response (GTK_DIALOG (find_toplevel (GTK_TYPE_DIALOG, title)),
+                           GTK_RESPONSE_ACCEPT);
+      g_autofree char *path = g_build_filename (root, name, nullptr);
+      SizeCtx sc = { path, 3145728 };
+      if (!wait_until (file_has_size, &sc))
+        gbk_fatal ("paste %d: not saved whole", i + 1);
+    }
+  g_subprocess_force_exit (owner);
+  gtk_widget_destroy (GTK_WIDGET (w));
+  rm_rf (root);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2277,6 +2343,7 @@ main (int argc, char **argv)
   g_test_add_func ("/window/appimages", test_appimages);
   g_test_add_func ("/window/select", test_select);
   g_test_add_func ("/window/paste-content", test_paste_content);
+  g_test_add_func ("/window/paste-large-again", test_paste_large_again);
   int status = g_test_run ();
 
   while (gtk_events_pending ())

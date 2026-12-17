@@ -701,3 +701,20 @@ Asked by another Claude session for the coding standard; report back without pro
   refused, valid call allowed (the valid probe caught missing dependencies).
   Planted: literal null and _Nullable arg refused by clang; a laundered null caught only by
   the analyzer (NullablePassedToNonnull).
+
+## Paste of big images broke after the first (2026-12-16, user bug report)
+Symptom: first image paste fine; then "Nothing to paste", or a dialog only after spamming
+Ctrl+V. Cause (reproduced with a bare GTK requester against a GTK owner, Xvfb): a clipboard
+request made INSIDE the previous request's callback (our paste chain: locs, gnome, uris,
+TARGETS, image) puts GTK 3.24.52/X11 out of step with the owner after a large (INCR)
+transfer: the next large transfer returns -1, a 256 KiB chunk, or the rest of the last one
+(even answers to other targets). Not time-based; a fresh requester process doesn't see it;
+small images never. FIX: gbk_clipboard_request_named (lifetime.c) queues every request
+(clip_waiting) for one idle source that asks them (a queue, not data handed to the source:
+cppcheck takes that for a leak, and its GTK library overrides a <use> entry). (First tried a GtkInvisible per paste via gtk_selection_convert: worked only
+because it too deferred to idle; a mutation sharing one invisible still passed -> wrong
+theory, backed out.) Test /window/paste-large-again: tests/clip-owner.c (separate process,
+3 MiB image/png), 4 pastes each saved whole; runs in a g_test subprocess with
+detect_leaks=0 because GTK leaks 1 byte per INCR transfer (its own GtkClipboard path too)
+in unsymbolized static functions (a module suppression would hide our leaks). Mutation
+(ask straight away) fails it: "paste 2: not saved whole".

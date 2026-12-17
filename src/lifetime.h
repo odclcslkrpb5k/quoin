@@ -48,9 +48,10 @@ guint gbk_timeout_add_named (GObject *owner, guint interval_ms, GbkSourceFunc fn
 guint gbk_fd_watch_named (GObject *owner, int fd, GIOCondition condition, GbkFdFunc fn, void *data,
                           const char *name);
 
-/* Request clipboard contents for `target`. `fn` runs only if `owner` is still alive when
- * the (asynchronous) answer arrives. `destroy` (may be nullptr) is always called on `data`
- * afterwards, whether or not `fn` ran. `sd` may hold no data (empty / unsupported). */
+/* Request clipboard contents for `target` (asked from the main loop: see lifetime.c). `fn`
+ * runs only if `owner` is still alive when the (asynchronous) answer arrives. `destroy` (may be
+ * nullptr) is always called on `data` afterwards, whether or not `fn` ran. `sd` may hold no data
+ * (empty / unsupported). */
 typedef void (*GbkClipboardFunc) (GtkSelectionData *sd, void *data);
 #define gbk_clipboard_request(owner, clipboard, target, fn, data, destroy) \
   gbk_clipboard_request_named (owner, clipboard, target, fn, data, destroy, #fn)

@@ -41,6 +41,10 @@ if not get_option('fuzzing')
     )
     test(name, exe, env : test_env, protocol : 'tap', args : ['--tap'], timeout : 120)
   endforeach
+  # Another application owning the clipboard (a picture), for /window/paste-large-again.
+  clip_owner = executable('clip-owner', 'clip-owner.c', include_directories : test_inc,
+    dependencies : deps)
+  test_env.set('GBK_CLIP_OWNER', clip_owner.full_path())
   foreach name : gui_tests
     exe = executable('test-' + name, 'test-' + name + '.c',
       include_directories : test_inc,
@@ -49,7 +53,7 @@ if not get_option('fuzzing')
     )
     # One at a time: they share the Xvfb display.
     test(name, exe, env : test_env, protocol : 'tap', args : ['--tap'], timeout : 120,
-         is_parallel : false)
+         is_parallel : false, depends : clip_owner)
   endforeach
 endif
 
