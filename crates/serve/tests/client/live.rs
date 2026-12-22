@@ -81,10 +81,18 @@ fn a_lost_folder_comes_back() {
     folder.retry();
     assert_eq!(listing(&news), ["a", "b"]);
     assert!(started.elapsed() < Duration::from_millis(1500), "it didn't wait");
-    // By itself, too.
+    // By itself, too: after two seconds, as the first try is in vain.
+    desk.machine.put("mode", "deny");
+    desk.machine.signal("-KILL");
+    hear(&news, needs_login);
+    std::fs::remove_file(desk.machine.at("mode")).expect("it was there");
+    assert_eq!(listing(&news), ["a", "b"]);
+    // It was there again, so the next wait is a short one, not four seconds.
+    let started = Instant::now();
     desk.machine.signal("-KILL");
     hear(&news, is_lost);
     assert_eq!(listing(&news), ["a", "b"]);
+    assert!(started.elapsed() < Duration::from_millis(2500), "it waited longer and longer");
 }
 
 #[test]
