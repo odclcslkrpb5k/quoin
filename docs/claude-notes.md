@@ -846,5 +846,13 @@ compares with the C; ONLY_RUST=1 adds memory limits); fuzz target git. Not in pe
 answerer, "via" a third machine, own sessions, run_job.
 Stricter than C, wanted: malformed answers and protocol errors stop jobs cleanly first; lists wait when > 4 MiB is unsent.
 Rust/C on 100k files (medians of 7): start 0.8/2.8 ms, watched 404/432 ms, memory 3.2/6.3 MiB, read 1190/1080 MB/s,
-copy 960/930 MB/s. NEXT: R2 published (the user's word), then R3.
+copy 960/930 MB/s. bc0b7147c8b8 PUBLISHED 2026-12-22. NEXT: R3.
+PARANOID UI 2026-12-22, commit "Tabs, progress, an information bar, touchpads, and the desktop's font": all that R4's first
+usable version needs is there by its account (not read by us yet). TabBar (TabId never reused), Progress, Panel::notice,
+fractional Wheel, desktop font followed (Options::font Option<FontChoice>, None = desktop; font_pixels gone),
+ui.select(entry, byte range), text.generation() for kept widths. on_closed tested for nested modals.
+TRIED on the user's desktop at aebeaa1b054ef461330f03c16e44ce578649de58 (2026-12-22; out/trial/ui3, recordings in
+out/trial/live): touchpad smoother than GTK, no step counted twice, font right and followed. USER DECISION: scrolling by
+another amount than GTK 3 Quoin is fine. Reported to them: sideways finger drift is added to Wheel and makes content step back;
+lines 17 px where Pango has 18. Untested: a real mouse wheel, other dpi. Next from them: drag-and-drop design for review.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.
