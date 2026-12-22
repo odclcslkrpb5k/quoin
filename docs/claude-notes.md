@@ -5,7 +5,7 @@ fixes; Rust grows in crates/. Findings go to docs/rust-migration.md. "No thumbna
 is DROPPED by the user: its reasons were security and speed, and paranoid-codecs fixes both; they
 are now the conditions for thumbnails. Toolkit: Paranoid UI (its own session, "Paranoid UI
 toolkit", cloud; reach it with SendMessage by name, read answers with list_events). User: "You will
-help shape this new toolkit": send evidence and requirements, never edit its repo.
+help shape this new toolkit" (its working list: docs/toolkit-needs.md; keep it true): send evidence and requirements, never edit its repo.
 
 NAME: **Quoin** (user, 2026-10-14; was gbk-file). Sister project gbk-markdown -> "Galley".
 Binary `quoin`, quoin.desktop, app id io.github.odclcslkrpb5k.Quoin (= icon name, like
@@ -754,3 +754,5 @@ background task reported 0 although the gate had FAILED, and pushed in the same 
 check. Run it bare (`./build release > log 2>&1`, exit status its own) and push with
 `[[ $(<out/release/released) == $(git rev-parse --short=12 HEAD) ]] && git push`.
 The gate now runs its seconds-long checks (format, source rules) before anything slow.
+Published with the data-loss fix: a01dd514d95b (2026-12-22). User decisions same day: no GTK
+fallback, no new features in C, RTL much later (rust-plan.md).

@@ -115,10 +115,13 @@ dialogs, several windows and drag and drop in M3.
 - **Themable since `9219dca`** (2026-12-22): a theme is a value that can change while the program runs,
   with Classic the default. Quoin never hard-codes a colour or a measure: it reads `ui.theme()`, and
   asks for a field where one is missing.
-- **View built to that review** (its `475326f`, 2026-12-22), with font fallback. Still to ask for
-  **[RT]**: smooth touchpad scrolling (wheel deltas come only from whole wheel clicks on X11),
-  tooltips, selectable text, tab reordering, the desktop's font and its changes, startup notification,
-  and fallback fonts not held whole in memory (17 MB for one Chinese name).
+- **View built to that review** (its `475326f`, 2026-12-22), with font fallback. **[RT]** What the red
+  team found missing is agreed as the toolkit's work, not Quoin's: touchpad scrolling, tooltips,
+  selectable text, tab reordering, the desktop's font and its changes, startup notification, the menu
+  in text fields. It will try to hold less of a fallback font in memory (17 MB for one Chinese name).
+- **What each step needs from it, every dialog, drag and drop, and how memory is counted:**
+  [toolkit-needs.md](toolkit-needs.md). No window code is ported before its interface for several
+  windows is settled.
 - **Pinned to a full commit,** each update reviewed and recorded before adoption.
 - **Gaps go to the toolkit, not around it.** I won't draw private widgets in Quoin to get by. If
   something essential is stuck, I bring you the choice.
@@ -138,7 +141,7 @@ GTK and GIO also did work no widget toolkit will replace. Each gets a small modu
 | Notifications | The `notify-send` program, keeping today's escaping and replacing |
 | Reconnecting after sleep or network change | **[RT]** The same two D-Bus signals as today; the clock alone would reconnect up to 30 s later |
 | Trash | **[RT]** `gio trash` in R2 (where a server has no `gio`: refused with a reason, never an offer to delete). Our own only once it passes tests on separate mounts, read back by `gio trash --list` and `--restore`: a wrong error code there makes Quoin offer permanent deletion |
-| Fonts | `fc-match`, as Paranoid UI does |
+| Fonts | Paranoid UI follows the desktop's font; Quoin reads no settings for it |
 
 **Risk:** the password prompt for encrypted drives came from GTK; it needs its own dialog. Phones are
 the least certain. Both are tried in R3, and I'll tell you if either can't match today.
