@@ -919,9 +919,11 @@ shortcuts (one table, asked by view and window), status, history, look (git colo
 real Program without a display, real folders and threads; `QUOIN_PICTURES=dir` keeps what is drawn as PPM.
 Menu entries not done yet are shown disabled (`Act::Later`): paste, trash, delete, rename, create, executable, properties, tabs,
 other application, custom actions on remote folders. Also not yet: tabs, path bar, asking for remote connections, drives, drag and drop.
-Icon theme: GTK's settings.ini (IconTheme::chosen) until the toolkit's Desktop has Net/IconThemeName (asked 2026-12-22).
+Icon theme: the desktop's setting (Program::desktop), followed live; without a settings daemon GTK's settings.ini (IconTheme::chosen).
 MEASURING: tools/window-bench/run.sh in `./build shell` (own Xvfb, no window manager, so "max" = normal there).
 2026-12-22, private display, medians C/Rust: names visible, 1000 files 191/56 ms; own memory 11.9/6.4 MB (1000), 30/25 MB (100k);
 a wheel step answered in 12/1.3 ms; CPU a step 5.5/1.0 ms. Not yet measured on the user's own desktop.
 The toolkit's session can't be read from this one (trusted devices only): ask, then watch its commits (out/ref/paranoid-ui, git fetch).
-TO SETTLE before R5: a panic on the window's thread ends the program, copies included.
+Toolkit at 6ccb182 (2026-12-22, diff read): on_menu, set_icon, icon_theme, selectable labels, letters. Path bar: fold into "…" (its advice).
+A PANIC in update goes through `run`. PLAN for jobs: their threads' handles belong to main, not to Quoin (the App); run inside catch_unwind,
+then join them, run a second time to say what happened, end with a failure. No Drop of Quoin may stop a copy.

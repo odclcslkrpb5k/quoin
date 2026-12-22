@@ -73,6 +73,16 @@ impl Quoin {
         Self { setup, views, windows: BTreeMap::new() }
     }
 
+    /// Takes what the toolkit doesn't follow by itself from the desktop's settings, now and whenever
+    /// they change.
+    pub fn follow_desktop(&self, program: &mut Program<Message>) {
+        // A desktop that doesn't say: what GTK was told holds.
+        if let Some(name) = &program.desktop().icon_theme {
+            self.setup.icons.use_theme(name);
+        }
+        program.on_desktop(Message::DesktopChanged);
+    }
+
     #[must_use]
     pub fn seen(&self, id: WindowId) -> Option<Seen> {
         let window = self.windows.get(&id)?;
@@ -634,6 +644,10 @@ impl App for Quoin {
         match (message, from) {
             (Message::News { window, visit, news }, _) => self.hear(program, window, visit, news),
             (Message::IconsReady, _) => self.redraw_all(program),
+            (Message::DesktopChanged, _) => {
+                self.follow_desktop(program);
+                self.redraw_all(program)
+            }
             (Message::Start { window, token, app, items }, _) => {
                 self.start(program, window, &token, &app, &items)
             }

@@ -81,7 +81,6 @@ fn main() -> ExitCode {
     }
     let types = Arc::new(load_types(&folders, &config));
     let name = IconTheme::chosen(&folders);
-    let theme = IconTheme::load(name.as_deref().unwrap_or(THEME), &folders);
     // The icons' thread is there before the program that it tells.
     let proxy: Arc<Mutex<Option<Proxy<Message>>>> = Arc::default();
     let to_tell = Arc::clone(&proxy);
@@ -91,13 +90,14 @@ fn main() -> ExitCode {
             drop(proxy.send(Message::IconsReady));
         }
     };
-    let icons = match Icons::new(theme, Arc::clone(&types), tell) {
-        Ok(icons) => Arc::new(icons),
-        Err(error) => {
-            say(&format!("quoin: {}", error.text));
-            return ExitCode::FAILURE;
-        }
-    };
+    let icons =
+        match Icons::new(name.as_deref().unwrap_or(THEME), &folders, Arc::clone(&types), tell) {
+            Ok(icons) => Arc::new(icons),
+            Err(error) => {
+                say(&format!("quoin: {}", error.text));
+                return ExitCode::FAILURE;
+            }
+        };
     let machines = Machines::new(Ssh::from_env(BUILD), Times::default(), |_, _| {});
     let clock = Clock::new(move || started.elapsed());
     let machines = Arc::new(machines);
@@ -105,6 +105,7 @@ fn main() -> ExitCode {
     let ended = run(Options::new(APP_ID), move |program| {
         *lock(&proxy) = Some(program.proxy());
         let mut quoin = Quoin::new(setup);
+        quoin.follow_desktop(program);
         for start in starts {
             quoin.open(program, &start.folder, start.names)?;
         }

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use base::{Error, lock};
-use desktop::IconTheme;
+use desktop::{Folders, IconTheme};
 use logic::{Pixels, TypeId, TypeTable};
 use paranoid_ui::{Image, Size, from_png};
 
@@ -30,10 +30,18 @@ enum Kept {
     Found(Option<Arc<Image>>),
 }
 
+/// The theme, and what was found in it.
+struct Store {
+    name: String,
+    /// None until its first use, as it is read from the disk.
+    theme: Option<Arc<IconTheme>>,
+    kept: HashMap<Wanted, Kept>,
+}
+
 struct Finder {
-    theme: IconTheme,
+    folders: Folders,
     types: Arc<TypeTable>,
-    kept: Mutex<HashMap<Wanted, Kept>>,
+    store: Mutex<Store>,
 }
 
 /// The icons that were needed so far.
@@ -100,20 +108,42 @@ fn load(path: &Path, side: u16) -> Option<Image> {
 }
 
 impl Finder {
-    fn find(&self, (id, side): Wanted) -> Option<Image> {
+    /// The theme that holds now. Two threads may both read it at first.
+    fn theme(&self) -> Arc<IconTheme> {
+        let (name, theme) = {
+            let store = lock(&self.store);
+            (store.name.clone(), store.theme.clone())
+        };
+        theme.unwrap_or_else(|| {
+            let theme = Arc::new(IconTheme::load(&name, &self.folders));
+            let mut store = lock(&self.store);
+            if store.name == name {
+                store.theme = Some(Arc::clone(&theme));
+            }
+            theme
+        })
+    }
+
+    fn find(&self, theme: &IconTheme, (id, side): Wanted) -> Option<Image> {
         let names = [self.types.icon(id), self.types.generic_icon(id), LAST_RESORT];
-        load(&self.theme.find(&names, side.into())?, side)
+        load(&theme.find(&names, side.into())?, side)
     }
 
     /// Finds those that aren't known yet. True if there was one.
     fn find_all(&self, wanted: &[Wanted]) -> bool {
         let mut is_new = false;
         for &want in wanted {
-            if !matches!(lock(&self.kept).get(&want), Some(Kept::Found(_))) {
-                let found = self.find(want).map(Arc::new);
-                lock(&self.kept).insert(want, Kept::Found(found));
-                is_new = true;
+            if matches!(lock(&self.store).kept.get(&want), Some(Kept::Found(_))) {
+                continue;
             }
+            let theme = self.theme();
+            let found = self.find(&theme, want).map(Arc::new);
+            let mut store = lock(&self.store);
+            // If the theme changed meanwhile, whoever draws asks again.
+            if store.theme.as_ref().is_some_and(|now| Arc::ptr_eq(now, &theme)) {
+                store.kept.insert(want, Kept::Found(found));
+            }
+            is_new = true;
         }
         is_new
     }
@@ -128,16 +158,22 @@ impl Finder {
 }
 
 impl Icons {
-    /// `tell` hears on another thread that some that were wanted are there.
+    /// From the theme of this name. `tell` hears on another thread that some that were wanted are
+    /// there.
     ///
     /// # Errors
     /// When there are too many threads.
     pub fn new(
-        theme: IconTheme,
+        name: &str,
+        folders: &Folders,
         types: Arc<TypeTable>,
         tell: impl Fn() + Send + 'static,
     ) -> Result<Self, Error> {
-        let finder = Arc::new(Finder { theme, types, kept: Mutex::default() });
+        let finder = Arc::new(Finder {
+            folders: folders.clone(),
+            types,
+            store: Mutex::new(Store { name: name.to_owned(), theme: None, kept: HashMap::new() }),
+        });
         let (wants, inbox) = channel();
         let on_thread = Arc::clone(&finder);
         let started = thread::Builder::new()
@@ -145,6 +181,14 @@ impl Icons {
             .spawn(move || on_thread.run(&inbox, &tell));
         started.map_err(|why| Error::from_errno(why.raw_os_error().unwrap_or_default()))?;
         Ok(Self { finder, wants })
+    }
+
+    /// Has all icons come from the theme of this name from now on.
+    pub(crate) fn use_theme(&self, name: &str) {
+        let mut store = lock(&self.finder.store);
+        if store.name != name {
+            *store = Store { name: name.to_owned(), theme: None, kept: HashMap::new() };
+        }
     }
 
     /// Finds the icons of these types now. Not for the window's thread.
@@ -155,10 +199,10 @@ impl Icons {
 
     /// Has those of these types found that nobody asked for yet.
     pub(crate) fn want(&self, types: impl IntoIterator<Item = TypeId>, side: u16) {
-        let mut kept = lock(&self.finder.kept);
+        let mut store = lock(&self.finder.store);
         let mut new = Vec::new();
         for id in types {
-            kept.entry((id, side)).or_insert_with(|| {
+            store.kept.entry((id, side)).or_insert_with(|| {
                 new.push((id, side));
                 Kept::Wanted
             });
@@ -172,7 +216,7 @@ impl Icons {
     /// The icon of a type, if it is there by now.
     #[must_use]
     pub fn get(&self, id: TypeId, side: u16) -> Option<Arc<Image>> {
-        match lock(&self.finder.kept).get(&(id, side)) {
+        match lock(&self.finder.store).kept.get(&(id, side)) {
             Some(Kept::Found(image)) => image.clone(),
             Some(Kept::Wanted) | None => None,
         }

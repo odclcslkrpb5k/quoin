@@ -21,6 +21,8 @@ pub enum Message {
     },
     /// Icons that weren't there when something was drawn are now.
     IconsReady,
+    /// The user changed a setting of the desktop.
+    DesktopChanged,
     /// From the file view.
     Files(Happened),
     Do(Command),

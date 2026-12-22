@@ -13,12 +13,12 @@ use std::time::{Duration, Instant};
 use app::{Clock, Icons, Message, News, Quoin, Seen, Setup};
 use base::lock;
 use client::{Machines, Ssh, Times};
-use desktop::{Folders, IconTheme, load_config, load_types};
+use desktop::{Folders, load_config, load_types};
 use logic::Place;
 use paranoid_ui::theme::CLASSIC;
 use paranoid_ui::{
-    Canvas, ClipboardAsk, Event, FontFiles, Fonts, Key, Modifiers, MouseButton, Offer, Order,
-    Point, Program, Proxy, Size, TextSize, WindowId,
+    Canvas, ClipboardAsk, Desktop, Event, FontFiles, Fonts, Key, Modifiers, MouseButton, Offer,
+    Order, Point, Program, Proxy, Size, TextSize, WindowId,
 };
 use view::{Item, Update};
 
@@ -125,8 +125,8 @@ impl Desk {
             let proxy: &Proxy<Message> = &lock(&proxy);
             drop(proxy.send(Message::IconsReady));
         };
-        let theme = IconTheme::load("hicolor", &folders);
-        let icons = Arc::new(Icons::new(theme, Arc::clone(&types), tell).expect("a thread"));
+        let icons = Icons::new("hicolor", &folders, Arc::clone(&types), tell).expect("a thread");
+        let icons = Arc::new(icons);
         let ssh = Ssh { command: vec!["false".into()], serve: None, build: "b".to_owned() };
         let machines = Arc::new(Machines::new(ssh, Times::default(), |_, _| {}));
         let started = Instant::now();
@@ -497,21 +497,47 @@ fn names_that_were_asked_for_are_selected() {
     assert_eq!(desk.selected(id), [".c", "b.txt"], "a hidden one is shown for it");
 }
 
+#[test]
+fn icons_follow_the_desktops_theme() {
+    let mut desk = Desk::new(&["sub/"]);
+    let other = desk.root.join("home/.local/share/icons/Other");
+    fs::create_dir_all(other.join("48")).expect("a folder");
+    let theme = "[Icon Theme]\nName=Other\nDirectories=48\n[48]\nSize=48\nType=Fixed\n";
+    fs::write(other.join("index.theme"), theme).expect("written");
+    // There, a folder looks like a page.
+    let page = include_bytes!("icons/page.png");
+    fs::write(other.join("48/inode-directory.png"), page).expect("written");
+    desk.quoin.follow_desktop(&mut desk.program);
+    let id = desk.open(".");
+    desk.key(id, Key::Char('1'), CTRL);
+    desk.wait("a folder", |desk| folder_pixels(desk) >= 1400);
+    let settings = Desktop { icon_theme: Some("Other".to_owned()), ..Desktop::default() };
+    desk.program.set_desktop(&settings);
+    desk.wait("another theme's", |desk| folder_pixels(desk) == 0);
+    // Not only gone: the page's white is there.
+    desk.wait("a page", |desk| {
+        let (pixels, _) = desk.canvas.rows(paranoid_ui::Rect::of(SIZE)).as_chunks::<4>();
+        pixels.iter().filter(|pixel| matches!(pixel, [250, 250, 250, _])).count() >= 1100
+    });
+}
+
+/// How much is drawn in the colour of the test's folder icon.
+fn folder_pixels(desk: &Desk) -> usize {
+    let (pixels, _) = desk.canvas.rows(paranoid_ui::Rect::of(SIZE)).as_chunks::<4>();
+    let is_it = |pixel: &&[u8; 4]| matches!(pixel, [40, 170, 230, _] | [230, 170, 40, _]);
+    pixels.iter().filter(is_it).count()
+}
+
 /// With `QUOIN_PICTURES` set to a folder, the pictures are kept there to be looked at.
 #[test]
 fn icons_and_names_are_drawn() {
     let names = ["sub/", "a.txt", "b.txt", "A name that is much too long for its two lines.txt"];
     let mut desk = Desk::new(&names);
     let id = desk.open(".");
-    // The colour of the test's folder icon.
-    let is_folder = |desk: &Desk| {
-        let (pixels, _) = desk.canvas.rows(paranoid_ui::Rect::of(SIZE)).as_chunks::<4>();
-        pixels.iter().filter(|pixel| matches!(pixel, [40, 170, 230, _] | [230, 170, 40, _])).count()
-    };
     for (key, name, least) in [('3', "compact", 80), ('1', "icons", 1400)] {
         desk.key(id, Key::Char(key), CTRL);
         desk.key(id, Key::Down, PLAIN);
-        desk.wait("the icons", |desk| is_folder(desk) >= least);
+        desk.wait("the icons", |desk| folder_pixels(desk) >= least);
         if let Some(folder) = std::env::var_os("QUOIN_PICTURES") {
             let file = Path::new(&folder).join(format!("{name}.ppm"));
             fs::write(file, desk.canvas.to_ppm()).expect("written");
