@@ -785,4 +785,11 @@ tools/rust-gate. `./build rust` (gate, ~12 s warm), `./build prove [plant]` (25 
   to the tree, so run them on a copy or write the file by hand from the gate's message.
 - prove-checks isn't in the gate, only --applies-only: run `./build prove` whenever the gate changes.
 - `bash -n` misses a comment after a line-ending backslash; ShellCheck (in the Rust gate) doesn't.
-NEXT in R0: golden dumper, measurement harness into tools/, parity checklist. Then R1 (squashfs crate).
+Golden results are made module by module as each is ported (both versions exist until R5); for the
+AppImage reader the comparison is both programs on the same files, fuzz corpus included.
+R1 progress: crates/squashfs done (port of squashfs.c, same limits; docs/dependencies.md for its three
+decompressors). NEXT in R1: .desktop + AppStream reading in crates/formats, icon decoding (paranoid-png,
+resvg), the helper binary with its confinement, in panic-crates.txt as `helper bin=...` (squashfs is
+generic: its panics show only there), tests/programs/appimage.py against it, C vs Rust on the fuzz
+corpus, a cargo-fuzz target (needs the pinned nightly in Dockerfile.rust).
+R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

@@ -1,2 +1,4 @@
 formats 0
 formats::appimage 4
+squashfs 0
+squashfs::images 7

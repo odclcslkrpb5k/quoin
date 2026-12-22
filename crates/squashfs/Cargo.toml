@@ -1,0 +1,17 @@
+[package]
+name = "squashfs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+miniz_oxide.workspace = true
+ruzstd.workspace = true
+xz4rust.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

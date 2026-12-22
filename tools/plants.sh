@@ -4,6 +4,8 @@
 
 lib=crates/formats/src/lib.rs
 appimage=crates/formats/src/appimage.rs
+tree=crates/squashfs/src/tree.rs
+inflate=crates/squashfs/src/inflate.rs
 tests=crates/formats/tests/appimage.rs
 
 plant_unreviewed_tool() { sed -i -E 's/^(ARG PARANOID_TOOLS_REV=).*/\10000000000000000000000000000000000000000/' Dockerfile.rust; }
@@ -33,4 +35,8 @@ plant_new_panic() { sed -i 's/^    bytes.get(at..)?.first_chunk().copied()/    b
 plant_image_past_the_end() { sed -i 's/(end < size)/(end <= size)/' "$appimage"; }
 plant_mark_unchecked() { sed -i "s/_, _, b'A', b'I', 2, \.\./_, _, _, b'I', 2, ../" "$appimage"; }
 plant_endless_loop() { sed -i 's/^    \/\/ Where the section headers are.*/    while std::hint::black_box(size > 0) {\n        std::hint::spin_loop();\n    }\n&/' "$appimage"; }
+plant_climbing_out() { sed -i 's/here = above.pop().ok_or(.*/here = above.pop().unwrap_or(self.root);/' "$tree"; }
+plant_budget_unchecked() { sed -i 's/total > DECOMPRESS_MAX/total == 0/' "$inflate"; }
+plant_link_limit_off_by_one() { sed -i 's/if links > LINKS_MAX/if links >= LINKS_MAX/' "$tree"; }
+plant_tail_from_the_wrong_place() { sed -i 's/usize::try_from(file.fragment_offset)/usize::try_from(file.fragment_offset \& 0xff)/' "$tree"; }
 plant_lost_test() { sed -i '/^fn a_file_that_ends/,/^}/d' "$tests"; sed -i 'N;/^#\[test\]\n$/d;P;D' "$tests"; }

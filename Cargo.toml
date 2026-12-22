@@ -11,6 +11,11 @@ publish = false
 
 # Every version is an exact `=` pin (TC-3), and a member only inherits them: tools/rust-structure.
 [workspace.dependencies]
+squashfs = { path = "crates/squashfs" }
+# Decompression for squashfs images, all pure Rust; reviewed in docs/dependencies.md.
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
+xz4rust = { version = "=0.2.3", default-features = false, features = ["std", "no_unsafe"] }
 # Tests only: properties of every parser (TS-16).
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
@@ -55,6 +60,10 @@ print_stdout = "deny"
 print_stderr = "deny"
 
 # Read only here: cargo ignores a member's profile.
+[profile.dev]
+# The tests decompress thousands of images. Checks for overflow stay on, as in any dev build.
+opt-level = 1
+
 [profile.release]
 # A wrong number becomes a panic that a boundary can contain (ER-7).
 overflow-checks = true

@@ -27,4 +27,8 @@ new_panic|panic sites|new: +formats: formats::appimage
 image_past_the_end|tests|a_file_that_ends_with_its_program_has_no_image
 mark_unchecked|tests|only_a_marked_little_endian_program_is_one
 endless_loop|tests|TIMEOUT .*the_image_follows_the_section_headers
+climbing_out|tests|links_are_followed_inside_the_image_only
+budget_unchecked|tests|what_is_decompressed_is_capped_in_all
+link_limit_off_by_one|tests|as_many_links_as_allowed_and_no_more
+tail_from_the_wrong_place|tests|files_come_back_whatever_the_compression_and_layout
 lost_test|test floor|formats::appimage has 3 tests and a floor of 4

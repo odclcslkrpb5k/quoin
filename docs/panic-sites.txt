@@ -1,0 +1,13 @@
+# Every way a release build of the crates in tools/panic-crates.txt can end the program, reviewed
+# (AD-2). Why each kind is acceptable:
+#
+# raw_vec::handle_error: memory ran out. What is allocated is limited first (blocks of 1 MiB at
+#   most, paths of 4 KiB), and it happens in a process of its own.
+# unwrap_failed and llvm.trap through drop_glue: std taking apart the BTreeMap of dictionaries in
+#   ruzstd's decoder, always empty here.
+#
+# squashfs::Image is generic, so most of its code shows only in the build of a program that uses it:
+# that program has to be in tools/panic-crates.txt.
+squashfs: <squashfs::inflate::Compression>::unpack -> core::option::unwrap_failed (through core::ptr::drop_glue)
+squashfs: <squashfs::inflate::Compression>::unpack -> llvm.trap (through core::ptr::drop_glue)
+squashfs: squashfs::tree::push_parts -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
