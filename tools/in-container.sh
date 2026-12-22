@@ -122,9 +122,8 @@ format() {
 }
 
 check() {
-  debug
-  analyze
-  uicheck
+  # The checks that take seconds come first, so what they refuse is known in seconds.
+  mkdir -p out
   echo "== desktop entry =="
   sed "s|@BIN@|/usr/bin/quoin|g" data/quoin.desktop.in > out/quoin.desktop
   desktop-file-validate out/quoin.desktop
@@ -133,6 +132,9 @@ check() {
   echo "== source rules =="
   python3 tools/check-source.py self-test
   python3 tools/check-source.py
+  debug
+  analyze
+  uicheck
   echo "== static analysis (clang-tidy, cppcheck) =="
   python3 tools/analysis.py run
   python3 tools/analysis.py compare

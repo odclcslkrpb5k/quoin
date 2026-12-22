@@ -989,7 +989,7 @@ remove_at (Removal *r, int parent, const char *name, const char *path, int depth
   return false;
 }
 
-static bool
+[[nodiscard]] static bool
 remove_all (Removal *r, int dirfd, const char *name, const char *path, GError **error)
 {
   if (!remove_at (r, dirfd, name, path, 0))

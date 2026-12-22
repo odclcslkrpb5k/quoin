@@ -749,3 +749,8 @@ Lesson: a bool meaning "carry on" read as "it worked". In Rust: an enum (Done/Sk
 Known, not fixed: bytes written between the last check and unlink, or later through an open
 descriptor, are lost (no API closes that); copies onto NFS probably fail (RENAME_NOREPLACE).
 Gate: fuzz targets run five at a time (was one by one), same time each; a planted crash failed it.
+Mistake (2026-12-22): ran the gate as `./build release > log; echo "exit $?"; grep ...`, so the
+background task reported 0 although the gate had FAILED, and pushed in the same command as the
+check. Run it bare (`./build release > log 2>&1`, exit status its own) and push with
+`[[ $(<out/release/released) == $(git rev-parse --short=12 HEAD) ]] && git push`.
+The gate now runs its seconds-long checks (format, source rules) before anything slow.
