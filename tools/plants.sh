@@ -6,6 +6,8 @@ lib=crates/formats/src/lib.rs
 appimage=crates/formats/src/appimage.rs
 tree=crates/squashfs/src/tree.rs
 inflate=crates/squashfs/src/inflate.rs
+picture=crates/formats/src/picture.rs
+confine=crates/helper/src/confine.rs
 tests=crates/formats/tests/appimage.rs
 
 plant_unreviewed_tool() { sed -i -E 's/^(ARG PARANOID_TOOLS_REV=).*/\10000000000000000000000000000000000000000/' Dockerfile.rust; }
@@ -39,4 +41,13 @@ plant_climbing_out() { sed -i 's/here = above.pop().ok_or(.*/here = above.pop().
 plant_budget_unchecked() { sed -i 's/total > DECOMPRESS_MAX/total == 0/' "$inflate"; }
 plant_link_limit_off_by_one() { sed -i 's/if links > LINKS_MAX/if links >= LINKS_MAX/' "$tree"; }
 plant_tail_from_the_wrong_place() { sed -i 's/usize::try_from(file.fragment_offset)/usize::try_from(file.fragment_offset \& 0xff)/' "$tree"; }
+plant_fonts_of_strangers() { sed -i 's/resolve_data: Box::new(.*/resolve_data: usvg::ImageHrefResolver::default_data_resolver(),/' "$picture"; }
+plant_colours_at_clear_edges() { sed -i 's/checked_mul(u16::from(alpha))?;/checked_mul(u16::from(alpha.max(1)).max(255))?;/' "$picture"; }
+plant_releases_anywhere() { sed -i 's/open.len() == 2 \&\& in_releases/open.len() >= 2 \&\& in_releases/' crates/formats/src/appstream.rs; }
+plant_malformed_line_passed_over() { sed -i "s/let equals = line.iter().position(|b| \*b == b'=')?;/let Some(equals) = line.iter().position(|b| *b == b'=') else { continue };/" crates/formats/src/desktop.rs; }
+plant_filter_that_lets_all() { sed -i 's/SeccompAction::KillProcess/SeccompAction::Allow/' "$confine"; }
+plant_any_file_above() { sed -i 's/SeccompCmpOp::Eq/SeccompCmpOp::Ge/' "$confine"; }
+plant_unlocked() { sed -i 's/^    confine::lock(.*/    if std::hint::black_box(false) {\n    &\n    }/' crates/helper/src/main.rs; }
+plant_no_memory_limit() { sed -i 's/= 512 << 20;/= 5120 << 20;/' "$confine"; }
+plant_forbidden_call() { sed -i 's/^    let answer = answer(/    drop(File::open("\/dev\/null"));\n&/' crates/helper/src/main.rs; }
 plant_lost_test() { sed -i '/^fn a_file_that_ends/,/^}/d' "$tests"; sed -i 'N;/^#\[test\]\n$/d;P;D' "$tests"; }

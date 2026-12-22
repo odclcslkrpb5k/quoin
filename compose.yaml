@@ -56,4 +56,4 @@ services:
       HOME: /tmp
       CARGO_HOME: /src/.cache/advisories
       CARGO_NET_OFFLINE: "false"
-    command: ["cargo", "deny", "--locked", "check", "advisories"]
+    command: ["bash", "-c", "tools/package-ages && cargo deny --locked check advisories"]

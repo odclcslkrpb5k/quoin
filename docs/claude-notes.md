@@ -787,9 +787,18 @@ tools/rust-gate. `./build rust` (gate, ~12 s warm), `./build prove [plant]` (25 
 - `bash -n` misses a comment after a line-ending backslash; ShellCheck (in the Rust gate) doesn't.
 Golden results are made module by module as each is ported (both versions exist until R5); for the
 AppImage reader the comparison is both programs on the same files, fuzz corpus included.
-R1 progress: crates/squashfs done (port of squashfs.c, same limits; docs/dependencies.md for its three
-decompressors). NEXT in R1: .desktop + AppStream reading in crates/formats, icon decoding (paranoid-png,
-resvg), the helper binary with its confinement, in panic-crates.txt as `helper bin=...` (squashfs is
-generic: its panics show only there), tests/programs/appimage.py against it, C vs Rust on the fuzz
-corpus, a cargo-fuzz target (needs the pinned nightly in Dockerfile.rust).
+R1 progress (2026-12-22): crates/squashfs, crates/formats (desktop, appstream, picture, appimage::read) and
+crates/helper (bin quoin-appimage) done. Passes all of tests/programs/appimage.py, plus confined.py
+(reads /proc while it is blocked on a full pipe). Order in main.rs: limits, open, seccomp lock, then
+read. out/compare.py C RUST real|text|corpus compares the two programs: 8 real AppImages equal but
+for resampling (mean 1-2 of 255) and FreeCAD's icon, which C can't show (glycin wants threads, RLIMIT_NPROC
+0); 2,972 fuzz-corpus files equal; of 3,000 mangled .desktop/AppStream files 95 differ, all malformed.
+11-26 ms against 60-176 ms a file.
+- A panic needs SYS_gettid (its message names the thread): without it catch_unwind never got a chance.
+- In Docker every process already has Seccomp: 2, so count Seccomp_filters (confined.py did the former
+  first, and passed with the lock removed: found by planting that by hand).
+- usvg's DEFAULT resolver opens files an SVG names; both resolvers are replaced (picture.rs).
+- `./build advisories` also refuses packages under a week old (tools/package-ages, standard TC-4). When it
+  does: `cargo update -p X --precise OLDER` in the out/lock copy.
+NEXT in R1: ship it (release staging, check-binary `rust`, licence notices), then the cargo-fuzz target.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

@@ -66,3 +66,25 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   boolean meaning "carry on" will be read as success by some caller.
 - **Evidence:** ready: the second loss above. The copy returned true after an error the user chose to
   skip; its caller then deleted the original.
+
+## 9. Prove that the safety net works inside the sandbox
+- **Rule:** new, near ER-7. SHOULD. Engineer.
+- **Claim:** a system-call filter also applies to the program's own failure paths. Test a caught panic,
+  running out of memory and the error message under the filter, not only the normal path.
+- **Evidence:** ready: `catch_unwind` around an SVG renderer was dead code. Rust's panic message names
+  the thread by its system id, `gettid` wasn't on the allow list, and the kernel killed the process
+  before the unwind. Every test of the normal path passed. And the
+  test that read `Seccomp: 2` from `/proc` passed with the filter removed: the container's own filter
+  sets it. Count `Seccomp_filters` against the test's own.
+
+## 10. A dependency's defaults are part of its interface
+- **Rule:** TC-7 (related). SHOULD. Administer.
+- **Claim:** before giving a parser a stranger's file, read what its default options may open.
+- **Evidence:** ready: `usvg::Resolvers::default()` reads any local file an SVG names as a picture.
+
+## 11. The age of what a new package brings, not only its own
+- **Rule:** TC-4, for Rust. SHOULD. Engineer.
+- **Claim:** cargo resolves the packages under a pinned one to the newest there is. Check the publish
+  date (`pubtime` in the registry's index) of every version in `Cargo.lock`.
+- **Evidence:** ready: one exact pin, 15 days old, brought in packages published 1, 3, 5 and 7 days
+  before. `tools/package-ages` refuses them.

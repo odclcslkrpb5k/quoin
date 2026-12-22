@@ -3,3 +3,6 @@
 //! opens the file, and is confined first.
 
 pub mod appimage;
+pub mod appstream;
+pub mod desktop;
+pub mod picture;

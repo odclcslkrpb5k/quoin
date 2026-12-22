@@ -1,3 +1,4 @@
 # The crates that read outside data, and the programs they are in: panic-sites (AD-2).
 formats
 squashfs
+helper bin=quoin-appimage

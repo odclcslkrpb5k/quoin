@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The programs just built, judged from outside by the tests that also judge the C ones, and by those
+# for what only the Rust ones promise.
+{
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(dirname "$0")/.."
+export QUOIN_APPIMAGE="$CARGO_TARGET_DIR/release/quoin-appimage"
+export PYTHONDONTWRITEBYTECODE=1
+python3 tests/programs/appimage.py
+python3 tests/programs/confined.py
+exit
+}

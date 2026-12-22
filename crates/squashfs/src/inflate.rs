@@ -1,7 +1,5 @@
 //! Decompression, into a buffer whose size is known before, within one budget for each image.
 
-use std::iter;
-
 use crate::{Error, Image, ReadAt, Result};
 
 /// The most an image may decompress to, in all, in bytes: far more than a name, a version and an
@@ -39,13 +37,15 @@ impl Compression {
     fn unpack(self, input: &[u8], out: &mut [u8]) -> Result<usize> {
         match self {
             // squashfs says gzip, and means zlib's framing.
-            Self::Gzip => miniz_oxide::inflate::decompress_slice_iter_to_slice(
-                out,
-                iter::once(input),
-                true,
-                false,
-            )
-            .map_err(|_status| Error::Bad("bad gzip data")),
+            Self::Gzip => {
+                let whole = paranoid_inflate::zlib(input, out.len());
+                let room = out.get_mut(..whole.data.len());
+                let (None, Some(room)) = (whole.problem, room) else {
+                    return Err(Error::Bad("bad gzip data"));
+                };
+                room.copy_from_slice(&whole.data);
+                Ok(whole.data.len())
+            }
             Self::Xz => unpack_xz(input, out),
             Self::Zstd => {
                 let mut decoder = ruzstd::decoding::FrameDecoder::new();

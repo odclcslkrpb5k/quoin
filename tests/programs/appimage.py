@@ -352,8 +352,9 @@ def test_damaged():
     check(0 in ends and 1 in ends, "every damaged image ended the same way:", set(ends))
 
 
-def main():
-    tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
+def main(tests):
+    """Runs `tests`, a dict that may hold more than those, and says how it went; 1 if any failed."""
+    tests = [(n, f) for n, f in tests.items() if n.startswith("test_")]
     only = sys.argv[1:]
     failed = 0
     print(f"1..{len(tests)}")
@@ -370,10 +371,9 @@ def main():
             print(f"not ok {number} {label}", flush=True)
             for line in f"{type(why).__name__}: {why}".splitlines():
                 print("# " + line, flush=True)
+    shutil.rmtree(TOP)
     return 1 if failed else 0
 
 
-try:
-    sys.exit(main())
-finally:
-    shutil.rmtree(TOP)
+if __name__ == "__main__":
+    sys.exit(main(globals()))

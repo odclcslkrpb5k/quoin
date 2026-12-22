@@ -5,6 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[dependencies]
+paranoid-png.workspace = true
+resvg.workspace = true
+squashfs.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
 

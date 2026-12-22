@@ -31,4 +31,13 @@ climbing_out|tests|links_are_followed_inside_the_image_only
 budget_unchecked|tests|what_is_decompressed_is_capped_in_all
 link_limit_off_by_one|tests|as_many_links_as_allowed_and_no_more
 tail_from_the_wrong_place|tests|files_come_back_whatever_the_compression_and_layout
+fonts_of_strangers|tests|an_svg_loads_nothing
+colours_at_clear_edges|tests|clear_pixels_leave_no_colour_behind
+releases_anywhere|tests|only_a_release_among_the_releases_counts
+malformed_line_passed_over|tests|a_malformed_line_makes_all_of_it_unreadable
+filter_that_lets_all|tests|anything_else_ends_it
+any_file_above|tests|anything_else_ends_it
+unlocked|panic sites|quoin_appimage::describe
+no_memory_limit|programs|not ok [0-9]+ confined
+forbidden_call|programs|not ok [0-9]+ icons
 lost_test|test floor|formats::appimage has 3 tests and a floor of 4

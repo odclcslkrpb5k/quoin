@@ -38,6 +38,7 @@ step "dependencies" tools/rust-deny
 step "release build" cargo build --workspace --release --locked
 step "panic sites" panic-sites --check
 step "tests" cargo nextest run --workspace --locked --no-fail-fast
+step "programs" tools/program-tests
 step "test floor" rust-checks test-floor --workspace
 printf '\n== every Rust check passed\n'
 exit

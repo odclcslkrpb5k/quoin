@@ -11,9 +11,18 @@ publish = false
 
 # Every version is an exact `=` pin (TC-3), and a member only inherits them: tools/rust-structure.
 [workspace.dependencies]
+formats = { path = "crates/formats" }
 squashfs = { path = "crates/squashfs" }
+# The same owner's decoders, no unsafe: one commit for all, the one Cartouche uses.
+paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
+paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
+# SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
+resvg = { version = "=0.51.0", default-features = false }
+# Confinement of the helper: limits, the system-call filter, and the numbers of system calls.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "process", "thread"] }
+seccompiler = { version = "=0.5.0", default-features = false }
+libc = "=0.2.191"
 # Decompression for squashfs images, all pure Rust; reviewed in docs/dependencies.md.
-miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 xz4rust = { version = "=0.2.3", default-features = false, features = ["std", "no_unsafe"] }
 # Tests only: properties of every parser (TS-16).
@@ -63,6 +72,10 @@ print_stderr = "deny"
 [profile.dev]
 # The tests decompress thousands of images. Checks for overflow stay on, as in any dev build.
 opt-level = 1
+
+[profile.dev.package."*"]
+# Other people's: decoders, for the most part.
+opt-level = 3
 
 [profile.release]
 # A wrong number becomes a panic that a boundary can contain (ER-7).

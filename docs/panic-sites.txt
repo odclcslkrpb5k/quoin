@@ -1,13 +1,83 @@
 # Every way a release build of the crates in tools/panic-crates.txt can end the program, reviewed
 # (AD-2). Why each kind is acceptable:
 #
-# raw_vec::handle_error: memory ran out. What is allocated is limited first (blocks of 1 MiB at
-#   most, paths of 4 KiB), and it happens in a process of its own.
-# unwrap_failed and llvm.trap through drop_glue: std taking apart the BTreeMap of dictionaries in
-#   ruzstd's decoder, always empty here.
+# All of it runs in quoin-appimage, a process of its own, confined, and Quoin then shows the file
+# without a name or an icon. A panic while decoding an icon costs the icon alone (main.rs).
 #
-# squashfs::Image is generic, so most of its code shows only in the build of a program that uses it:
-# that program has to be in tools/panic-crates.txt.
+# raw_vec::handle_error, handle_alloc_error: memory ran out, or a size over isize::MAX. What is
+#   allocated is limited first (blocks of 1 MiB, files of 4 MiB, icons of 4096 pixels a side).
+# concat's expect_failed and add_overflow: the parts' lengths past usize::MAX; they are a few names.
+# split_once's bounds and slice errors: std's own search, at places it found itself.
+# step_by and chunks_mut: a step of 0. The steps are 4, 4 times a width of at least 1, and a block
+#   size checked when the image is opened.
+# read_exact_at's slice_index_fail: the kernel saying it read more than it was asked for.
+# spec_to_string's unwrap_failed: a Display that fails; ours only write strings.
+# drop_glue, BTreeMap::insert and collect (unwrap_failed, llvm.trap, panic, slice_index_fail): std's
+#   own checks of its B-tree. In confine::filter it holds our short, constant list, before the file
+#   is read; in picture::drawn, taking apart an SVG, it costs the icon; in ruzstd's decoder it is always empty.
+formats: formats::appimage::for_showing -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+formats: formats::appimage::for_showing -> alloc::raw_vec::handle_error (through <core::iter::adapters::take::Take as core::iter::traits::iterator::Iterator>::collect)
+formats: formats::appstream::first_release -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+formats: formats::appstream::first_release -> core::panicking::panic_bounds_check (through <str>::split_once)
+formats: formats::appstream::first_release -> core::str::slice_error_fail (through <str>::split_once)
+formats: formats::appstream::plain -> alloc::raw_vec::handle_error (through <alloc::string::String>::push)
+formats: formats::appstream::plain -> alloc::raw_vec::handle_error (through <alloc::string::String>::push_str)
+formats: formats::appstream::plain -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
+formats: formats::desktop::unescape -> alloc::raw_vec::handle_error (through <alloc::string::String>::push)
+formats: formats::desktop::unescape -> alloc::raw_vec::handle_error (through <alloc::string::String>::with_capacity)
+formats: formats::picture::drawn -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+formats: formats::picture::drawn -> core::panicking::panic_fmt (through core::ptr::drop_glue)
+formats: formats::picture::mixed -> core::panicking::panic (through <core::slice::iter::Iter as core::iter::traits::iterator::Iterator>::step_by)
+formats: formats::picture::mixes -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+formats: formats::picture::mixes::{closure#0} -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+formats: formats::picture::premultiplied -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
+formats: formats::picture::premultiplied -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+formats: formats::picture::scaled -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+formats: formats::picture::scaled -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+helper bin=quoin-appimage: <formats::appimage::Error as alloc::string::SpecToString>::spec_to_string -> core::result::unwrap_failed (through <core::result::Result>::expect)
+helper bin=quoin-appimage: <quoin_appimage::Source as squashfs::ReadAt>::read_at -> core::slice::index::slice_index_fail (through <std::fs::File as std::os::unix::fs::FileExt>::read_exact_at)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::contents -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::contents -> core::panicking::panic_fmt (through <[u8]>::chunks_mut)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::fragment -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::inode -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::next_block -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::resolve -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::root_names::{closure#0} -> alloc::raw_vec::handle_error (through <[u8]>::to_vec)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::root_names::{closure#0} -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::stored -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+helper bin=quoin-appimage: formats::appimage::icon_named::<quoin_appimage::Source>::{closure#0} -> alloc::raw_vec::handle_error (through <[&str]>::concat)
+helper bin=quoin-appimage: formats::appimage::icon_named::<quoin_appimage::Source>::{closure#0} -> core::option::expect_failed (through <[&str]>::concat)
+helper bin=quoin-appimage: formats::appimage::read::<quoin_appimage::Source> -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
+helper bin=quoin-appimage: formats::appimage::read::<quoin_appimage::Source> -> core::panicking::panic_const::panic_const_add_overflow (through <[&[u8]]>::concat)
+helper bin=quoin-appimage: formats::appimage::released_version::<quoin_appimage::Source> -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
+helper bin=quoin-appimage: formats::appimage::released_version::<quoin_appimage::Source> -> core::panicking::panic_const::panic_const_add_overflow (through <[&[u8]]>::concat)
+helper bin=quoin-appimage: quoin_appimage::answer -> alloc::raw_vec::handle_error (through <[u8]>::to_vec)
+helper bin=quoin-appimage: quoin_appimage::answer -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> alloc::alloc::handle_alloc_error
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> alloc::alloc::handle_alloc_error (through <alloc::collections::btree::map::BTreeMap>::insert)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> alloc::alloc::handle_alloc_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> core::option::unwrap_failed (through <alloc::collections::btree::map::BTreeMap>::insert)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> core::option::unwrap_failed (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> core::option::unwrap_failed (through core::ptr::drop_glue)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> core::panicking::panic (through <alloc::collections::btree::map::BTreeMap>::insert)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> core::panicking::panic (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> core::slice::index::slice_index_fail (through <alloc::collections::btree::map::BTreeMap>::insert)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> llvm.trap (through <alloc::collections::btree::map::BTreeMap>::insert)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> llvm.trap (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+helper bin=quoin-appimage: quoin_appimage::confine::filter -> llvm.trap (through core::ptr::drop_glue)
+helper bin=quoin-appimage: quoin_appimage::confine::filter::{closure#0}::{closure#0} -> alloc::alloc::handle_alloc_error (through <alloc::boxed::Box>::new_uninit)
+helper bin=quoin-appimage: quoin_appimage::confine::lock -> alloc::alloc::handle_alloc_error (through <core::result::Result>::map_err)
+helper bin=quoin-appimage: quoin_appimage::confine::lock::{closure#0} -> alloc::alloc::handle_alloc_error (through <core::result::Result>::map_err)
+helper bin=quoin-appimage: quoin_appimage::describe -> alloc::raw_vec::handle_error
+helper bin=quoin-appimage: quoin_appimage::describe -> alloc::raw_vec::handle_error (through <core::result::Result as core::ops::try_trait::FromResidual>::from_residual)
+helper bin=quoin-appimage: quoin_appimage::describe::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+helper bin=quoin-appimage: quoin_appimage::describe::{closure#1} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+helper bin=quoin-appimage: quoin_appimage::describe::{closure#2} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+helper bin=quoin-appimage: quoin_appimage::describe::{closure#3} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+helper bin=quoin-appimage: quoin_appimage::describe::{closure#5} -> core::panicking::panic_cannot_unwind (through std::panic::catch_unwind)
+helper bin=quoin-appimage: quoin_appimage::describe::{closure#7} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+helper bin=quoin-appimage: quoin_appimage::main -> alloc::raw_vec::handle_error (through <core::iter::adapters::skip::Skip as core::iter::traits::iterator::Iterator>::collect)
+helper bin=quoin-appimage: quoin_appimage::main -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 squashfs: <squashfs::inflate::Compression>::unpack -> core::option::unwrap_failed (through core::ptr::drop_glue)
 squashfs: <squashfs::inflate::Compression>::unpack -> llvm.trap (through core::ptr::drop_glue)
 squashfs: squashfs::tree::push_parts -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)

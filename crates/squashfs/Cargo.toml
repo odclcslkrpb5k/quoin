@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-miniz_oxide.workspace = true
+paranoid-inflate.workspace = true
 ruzstd.workspace = true
 xz4rust.workspace = true
 

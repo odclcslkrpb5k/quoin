@@ -1,4 +1,7 @@
 formats 0
 formats::appimage 4
+formats::picture 7
+formats::texts 7
+helper::bin/quoin-appimage 2
 squashfs 0
 squashfs::images 7
