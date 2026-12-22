@@ -60,6 +60,10 @@
 #   The sorts: std's checks of an order, and those are of numbers and text. join's expect_failed and
 #   panic_fmt: lengths past usize::MAX. OnceLock: std's own; loading an application never asks for
 #   itself. AppAbout::label: std's own search in a text.
+# WHAT THIS LIST CANNOT SEE is a panic inside a dependency's ordinary function. Where one reads outside
+#   data: resvg, ruzstd, xz4rust and paranoid-png in quoin-appimage, a process of its own; paranoid-png
+#   for icons in the window, contained (load, in icons.rs); fonts, contained by the toolkit;
+#   unicode-normalization for names, fuzzed; tz-rs, which reads only the system's own time zones.
 # In app, which is the window. A panic on the thread that finds icons leaves types without their icon.
 #   One on a folder's thread ends that watch (client). ONE ON THE WINDOW'S OWN THREAD ENDS THE PROGRAM:
 #   to be settled before the switch (R5) is what then becomes of copies that are under way. Those listed

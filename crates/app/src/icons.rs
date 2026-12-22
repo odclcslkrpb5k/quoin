@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
+use std::panic::catch_unwind;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -99,7 +100,10 @@ fn load(path: &Path, side: u16) -> Option<Image> {
     if fs::metadata(path).ok()?.len() > FILE_MAX {
         return None;
     }
-    let image = from_png(&fs::read(path).ok()?).ok()?;
+    let file = fs::read(path).ok()?;
+    // The decoder isn't ours, and a folder's thread may be the one that is here: if it panics, that
+    // costs this icon and not the folder. It has only the bytes, and they are not used again.
+    let image = catch_unwind(|| from_png(&file).ok()).ok()??;
     let length = i32::from(side);
     if image.size() == Size::new(length, length) {
         return Some(image);
