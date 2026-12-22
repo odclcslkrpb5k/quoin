@@ -136,6 +136,17 @@ case "$cmd" in
   *) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
+# One run at a time: they share out/, so two at once would judge each other's half-built files. The
+# lock goes with this process and what it becomes. Shells are free: they are for looking.
+if [[ $cmd != *shell ]]; then
+  mkdir -p "$root/out"
+  exec 9> "$root/out/.lock"
+  if ! flock -n 9; then
+    echo "build: another ./build is running here; wait for it to end." >&2
+    exit 1
+  fi
+fi
+
 version=$(git -C "$root" rev-parse --short=12 HEAD)
 if [[ -n $(git -C "$root" status --porcelain) ]]; then
   if [[ $cmd == release ]]; then
