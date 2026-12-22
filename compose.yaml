@@ -12,8 +12,17 @@ services:
     environment:
       HOME: /tmp
       GBK_VERSION: "${GBK_VERSION:?run through ./build}"
+    # What runs in here can't change the source, the scripts the host runs, or .git: building
+    # runs other people's code (build scripts, macros). Only out/ is writable.
     volumes:
-      - .:/src
+      - .:/src:ro
+      - ./out:/src/out
   check:
     <<: *build
     command: ["check"]
+  # `./build format` alone rewrites sources. It runs clang-format and nothing else.
+  format:
+    <<: *build
+    volumes:
+      - .:/src
+    command: ["format"]

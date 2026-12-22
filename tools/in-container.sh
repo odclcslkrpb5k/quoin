@@ -3,6 +3,17 @@
 set -euo pipefail
 cd /src
 
+# compose.yaml mounts everything but out/ read-only, except to format. Checked here, so that
+# a changed mount can't quietly give a build the scripts and .git to write to.
+if [[ ${1:-} != format ]]; then
+  for place in . .git tools src; do
+    if [[ -w $place ]]; then
+      echo "in-container: /src/$place is writable; only out/ may be (compose.yaml)" >&2
+      exit 1
+    fi
+  done
+fi
+
 setup() {  # setup <dir> <meson options...>
   local dir=$1; shift
   mkdir -p out

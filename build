@@ -151,7 +151,7 @@ tty=()
 # compose.yaml: no network (nothing can be fetched at build time), and the invoking user,
 # so build output in the repo is theirs, not root's.
 service=build
-[[ $cmd == check ]] && service=check
+[[ $cmd == check || $cmd == format ]] && service=$cmd
 args=("$@")
-[[ $cmd == check ]] && args=()
+[[ $service == "$cmd" ]] && args=()
 exec "${compose[@]}" run --build --quiet-build --rm "${tty[@]}" "$service" "${args[@]}"

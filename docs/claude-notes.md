@@ -760,3 +760,7 @@ Trial of PUI's view measured on the desktop (docs/view-trial.md). Harness: out/t
 bulk.sh, sum.py; the view is paranoid-ui/crates/trial): tidy it into tools/ in R0. Build crates only
 with that folder mounted. Screenshots: only the test's own window, never the root window.
 Fixed after a01dd514d95b, NOT yet published: crash when git ends silently (capture.c).
+R0 progress: container mounts /src read-only, only out/ writable (2026-12-22; in-container.sh refuses
+to run otherwise; `./build format` alone gets a writable tree). So `./build shell` can't edit sources.
+NEXT in R0: Rust toolchain + vendored/offline crates in the image, workspace + lints + canary, tests
+that run the programs (appimage, fileops driver), gate scripts not tied to /src, harness into tools/.
