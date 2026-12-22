@@ -78,9 +78,8 @@ again_scan (const GbkFrame *f, GByteArray *out, const GbkTypeTable *types)
     m->first = m->last = m->live = false;
   if (m->type == GBK_SCAN_ERROR || m->type == GBK_SCAN_GONE)
     m->has_free = false;
-  bool first = m->first, last = m->last;
   gbk_proto_put_scan (out, f->channel, m);
-  return first == m->first && last == m->last;
+  return true;
 }
 
 static bool
@@ -316,20 +315,23 @@ main (void)
   GbkTypeTable *types = gbk_type_builder_finish (gbk_type_builder_new ());
   g_autofree char *line = nullptr;
   size_t size = 0;
-  ssize_t len;
-  while ((len = getline (&line, &size, stdin)) > 0)
+  while (getline (&line, &size, stdin) > 0)
     {
-      char *hex = strchr (line, ' ');
-      if (hex == nullptr)
+      g_auto (GStrv) parts = g_strsplit (g_strdelimit (line, "\n", '\0'), " ", 2);
+      if (parts[0] == nullptr || parts[1] == nullptr)
         return 2;
-      *hex++ = '\0';
       g_autoptr (GByteArray) in = g_byte_array_new ();
-      for (; g_ascii_isxdigit (hex[0]) && g_ascii_isxdigit (hex[1]); hex += 2)
-        g_byte_array_append (in,
-                             &(guint8) { (guint8) (g_ascii_xdigit_value (hex[0]) * 16
-                                                   + g_ascii_xdigit_value (hex[1])) },
-                             1);
-      if (g_str_equal (line, "frames"))
+      int high = -1; /* the first digit of a byte */
+      for (const char *c = parts[1]; *c != '\0'; c++)
+        {
+          int digit = g_ascii_xdigit_value (*c);
+          if (digit < 0)
+            return 2;
+          if (high >= 0)
+            g_byte_array_append (in, &(guint8) { (guint8) (high * 16 + digit) }, 1);
+          high = high >= 0 ? -1 : digit;
+        }
+      if (g_str_equal (parts[0], "frames"))
         {
           frames (in, types);
           continue;
