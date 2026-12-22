@@ -61,8 +61,7 @@ already exist: separate programs, and files on disk.
 
 **C is frozen to bug fixes** until the switch. A fix lands in both, with its test. You keep using it
 as today, with Rust helpers underneath, so nothing forces the toolkit to be rushed.
-**[RT] Proposed, your call:** freeze each part only when its replacement starts (AppImages at R1, file
-operations at R2, the window at R4), so small features aren't blocked for the whole port.
+**New features go only into the Rust version (user, 2026-12-22),** however small, for the whole port.
 
 ### Layout
 
@@ -123,9 +122,9 @@ dialogs, several windows and drag and drop in M3.
 - **Pinned to a full commit,** each update reviewed and recorded before adoption.
 - **Gaps go to the toolkit, not around it.** I won't draw private widgets in Quoin to get by. If
   something essential is stuck, I bring you the choice.
-- **[RT] Proposed fallback, your call:** a GTK 3 window on the same Rust core, as Jackstay has; only
-  `app` names the toolkit. It comes up if the R0 trial misses its limits, or if what R4 needs isn't
-  there when R3 is done.
+- **No fallback to GTK (user, 2026-12-22): the move to Paranoid UI is all or nothing,** and the two
+  are never mixed. So if the R0 trial misses its limits, or what R4 needs isn't there after R3, the
+  answer is to improve Paranoid UI and wait; the C version stays in use meanwhile.
 
 ### Desktop services
 GTK and GIO also did work no widget toolkit will replace. Each gets a small module in `desktop/`:
@@ -224,7 +223,7 @@ Each ends with `./build check` passing, a push, an updated findings log, and new
 - Workspace, gate, golden-file dumper, tool reviews. **[RT]** The gate finds its root from its own
   location (the scripts say `/src`, so `prove-checks` would test the wrong tree), and has a quick
   form per crate.
-- **[RT] The trial that could stop the port, first:** 100,000 names in a Compact view on Paranoid UI,
+- **[RT] The trial that could hold up the port, first:** 100,000 names in a Compact view on Paranoid UI,
   on your desktop, in your font: frame time, memory, scrolling. A throwaway.
 - **[RT]** The two sets of tests that run the programs, passing on C.
 - Quoin's requirements to Paranoid UI (below), including its window tests as a checklist.
@@ -299,6 +298,9 @@ off-screen canvas with 100k files, so its speed is known before the window exist
   Changes deeper down show when you reopen the window: watching every sub-folder could use up a
   system-wide limit your whole desktop shares.
 - Checked against `du`, with files appearing and vanishing mid-count.
+
+**Stretch goal, much later (user, 2026-12-22): right-to-left text.** Until then such names show, but
+not in the right order. Typing other alphabets, dead keys included, isn't needed.
 
 **R7. Hand over the lessons** and retire the C notes.
 
