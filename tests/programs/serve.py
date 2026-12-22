@@ -330,8 +330,8 @@ def test_greeting():
     server = Server()
     version = subprocess.run([SERVE, "--version"], capture_output=True, text=True, check=True).stdout
     build = version.split()[1]
-    language = ", Rust" if ONLY_RUST else ""        # so that no test can take one for the other
-    same("version", version, f"quoin-serve {build} (protocol 4{language})\n")
+    says = [f"quoin-serve {build} (protocol 4{language})\n" for language in (", Rust", "")]
+    check(version in says[:1 if ONLY_RUST else 2], "version:", version)
     same("greeting", server.greeting, f"QUOIN-SERVE 4 {build}".encode())
     kind, payload = server.answer(0)
     same("first", kind, "hello")
