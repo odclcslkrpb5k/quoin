@@ -4,22 +4,11 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use base::{Details, Error, Kind, Listed};
+use base::{Choice, Details, Error, Kind, Listed};
 use rustix::fs::CWD;
 
 use crate::trash::Home;
 use crate::{DEPTH_MAX, Source, sys};
-
-/// What to do when the name is taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Choice {
-    /// A file: overwrite it. A folder: merge into it.
-    Replace,
-    Skip,
-    /// The new one gets a free name, "name (1).ext".
-    KeepBoth,
-    Cancel,
-}
 
 /// What to do after something failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -14,6 +14,7 @@ cargo-fuzz = true
 [dependencies]
 formats = { path = "../crates/formats" }
 libfuzzer-sys = "=0.4.13"
+proto = { path = "../crates/proto" }
 squashfs = { path = "../crates/squashfs" }
 
 [[bin]]
@@ -26,6 +27,13 @@ bench = false
 [[bin]]
 name = "picture"
 path = "fuzz_targets/picture.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proto"
+path = "fuzz_targets/proto.rs"
 test = false
 doc = false
 bench = false

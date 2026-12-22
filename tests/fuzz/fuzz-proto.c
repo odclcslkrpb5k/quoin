@@ -178,8 +178,10 @@ LLVMFuzzerTestOneInput (const uint8_t *data, size_t size)
             GbkJobRequest job;
             if (gbk_proto_get_job (&f, &job))
               {
+                bool creates = job.kind == GBK_OP_CREATE_FILE || job.kind == GBK_OP_CREATE_FOLDER;
                 g_assert ((job.dest != nullptr)
-                          == (job.kind == GBK_OP_COPY || job.kind == GBK_OP_MOVE));
+                          == (creates || job.kind == GBK_OP_COPY || job.kind == GBK_OP_MOVE
+                              || job.kind == GBK_OP_UPLOAD || job.kind == GBK_OP_RUN));
                 g_assert (job.dest == nullptr || job.dest[0] == '/');
                 gbk_job_request_clear (&job);
               }

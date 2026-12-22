@@ -54,17 +54,26 @@ if not get_option('fuzzing')
   test_env.set('FILEOPS_DRIVER', fileops_driver.full_path())
   test('program-fileops', find_program('python3'), env : test_env, protocol : 'tap',
     args : ['-B', files('programs/fileops.py')], depends : fileops_driver, timeout : 300)
+  proto_driver = executable('proto-driver', 'proto-driver.c', include_directories : test_inc,
+    link_with : test_libs, dependencies : deps + compress_deps)
+  test_env.set('PROTO_DRIVER', proto_driver.full_path())
+  test('program-proto', find_program('python3'), env : test_env, protocol : 'tap',
+    args : ['-B', files('programs/proto.py')], depends : proto_driver, timeout : 300)
   # Every system call failing in turn, under strace. The sanitizers can't run under it.
   if get_option('b_sanitize') == 'none' and not get_option('analyzer')
     test('program-faults', find_program('python3'), env : test_env, protocol : 'tap',
       args : ['-B', files('programs/faults.py')], depends : fileops_driver, timeout : 300)
   endif
   if get_option('ported_programs') != ''
-    same_env = test_env
+    same_env = test_env   # a copy, as assignments are in Meson
     same_env.set('FILEOPS_REFEREE', fileops_driver.full_path())
     same_env.set('FILEOPS_DRIVER', get_option('ported_programs') / 'fileops-driver')
     test('program-same', find_program('python3'), env : same_env, protocol : 'tap',
       args : ['-B', files('programs/same.py')], depends : fileops_driver, timeout : 300)
+    same_env.set('PROTO_REFEREE', proto_driver.full_path())
+    same_env.set('PROTO_DRIVER', get_option('ported_programs') / 'proto-driver')
+    test('program-same-proto', find_program('python3'), env : same_env, protocol : 'tap',
+      args : ['-B', files('programs/proto.py')], depends : proto_driver, timeout : 300)
   endif
   # Another application owning the clipboard (a picture), for /window/paste-large-again.
   clip_owner = executable('clip-owner', 'clip-owner.c', include_directories : test_inc,

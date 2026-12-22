@@ -5,13 +5,14 @@ use std::ffi::{OsStr, OsString};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use base::Choice;
 use rustix::fs::CWD;
 use rustix::io::Errno;
 
 use crate::DEPTH_MAX;
 use crate::copy::rename_free;
 use crate::remove::{Removal, Removed};
-use crate::run::{Choice, Flow, Run, Stop, chosen_name};
+use crate::run::{Flow, Run, Stop, chosen_name};
 use crate::sys::{self, Walk};
 
 /// What is said when the copy was made but the original stays.

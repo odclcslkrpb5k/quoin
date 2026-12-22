@@ -21,23 +21,22 @@
 #   the kernel saying that it wrote more of a listing than there was room for. write_all's
 #   slice_index_fail: the kernel saying that it wrote more than it was given. to_string's
 #   unwrap_failed: std's own messages and names, which can't fail to be written.
+# In proto: sort_unstable's panic_on_ord_violation and trap: an order that contradicts itself, and std's
+#   for bytes doesn't. A list of names that arrives is at most a frame long, so memory is bounded.
 base: <base::error::Error>::during -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 base: <base::error::Error>::from_errno -> core::panicking::panic_bounds_check (through <str>::split_once)
-
 base: <base::error::Error>::from_errno -> core::result::unwrap_failed (through <core::io::error::Error as alloc::string::ToString>::to_string)
-
 base: <base::error::Error>::from_errno -> core::str::slice_error_fail (through <str>::split_once)
-
 base: <base::error::Error>::new::<&str> -> alloc::raw_vec::handle_error (through <&str as core::convert::Into>::into)
-
 base: base::names::check_name -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 base: base::names::numbered_name -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
-
 base: base::names::numbered_name -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 base: base::names::numbered_name -> core::panicking::panic_const::panic_const_add_overflow (through <[&[u8]]>::concat)
+base: base::text::to_shown -> alloc::raw_vec::handle_error (through <alloc::string::String as core::iter::traits::collect::Extend>::extend)
+
+base: base::text::to_shown -> alloc::raw_vec::handle_error (through <alloc::string::String>::push_str)
+
+base: base::text::to_shown -> alloc::raw_vec::handle_error (through <alloc::string::String>::with_capacity)
 
 formats: formats::appimage::for_showing -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
 formats: formats::appimage::for_showing -> alloc::raw_vec::handle_error (through <core::iter::adapters::take::Take as core::iter::traits::iterator::Iterator>::collect)
@@ -59,127 +58,66 @@ formats: formats::picture::premultiplied -> alloc::raw_vec::handle_error (throug
 formats: formats::picture::scaled -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
 formats: formats::picture::scaled -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
 fs: <base::error::Error>::new::<&str> -> alloc::raw_vec::handle_error (through <&str as core::convert::Into>::into)
-
 fs: <fs::place::Temp>::file::{closure#0} -> core::option::expect_failed (through rustix::fs::abs::open)
-
 fs: <fs::remove::Removal>::all -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: <fs::run::Run>::all -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
-
 fs: <fs::run::Run>::copy_into -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
-
 fs: <fs::run::Run>::failed -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: <fs::run::Run>::move_into -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
-
 fs: <fs::run::Run>::pour -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::resize)
-
 fs: <fs::run::Run>::pour_through -> core::slice::index::slice_index_fail (through <&std::fs::File as core::io::write::Write>::write_all)
-
 fs: <fs::run::Run>::upload -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
-
 fs: <fs::run::Run>::upload -> core::option::expect_failed
-
 fs: <fs::source::Local as fs::source::Source>::list::{closure#0} -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
-
 fs: <fs::source::Local as fs::source::Source>::list::{closure#0} -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
-
 fs: <fs::source::Local as fs::source::Source>::open -> alloc::alloc::handle_alloc_error (through <alloc::boxed::Box>::new)
-
 fs: <fs::source::Local as fs::source::Source>::open -> core::option::expect_failed (through rustix::fs::abs::open)
-
 fs: fs::copy::sized::<fs::copy::keep_attributes::{closure#0}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
-
 fs: fs::copy::sized::<fs::copy::keep_attributes::{closure#1}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
-
 fs: fs::copy::sized::<fs::copy::keep_attributes_at::{closure#0}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
-
 fs: fs::copy::sized::<fs::copy::keep_attributes_at::{closure#1}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
-
 fs: fs::mounts::fields -> alloc::raw_vec::handle_error (through <core::iter::adapters::filter::Filter as core::iter::traits::iterator::Iterator>::collect)
-
 fs: fs::mounts::unescape -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
-
 fs: fs::mounts::unescape -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
-
 fs: fs::place::rename_new::<&std::os::fd::owned::OwnedFd> -> core::option::expect_failed (through rustix::fs::at::openat)
-
 fs: fs::place::rename_new::<std::os::fd::owned::BorrowedFd> -> core::option::expect_failed (through rustix::fs::at::openat)
-
 fs: fs::place::temp_name -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::run::refusal -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::single::about -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::single::already_exists -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::single::create -> core::option::expect_failed (through rustix::fs::at::openat)
-
 fs: fs::single::set_executable::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::sys::each_name::<base::error::Error, <fs::source::Local as fs::source::Source>::list::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
-
 fs: fs::sys::each_name::<base::error::Error, <fs::source::Local as fs::source::Source>::list::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
-
 fs: fs::sys::each_name::<base::error::Error, fs::trash::check_removable::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
-
 fs: fs::sys::each_name::<base::error::Error, fs::trash::check_removable::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
-
 fs: fs::sys::each_name::<fs::remove::End, <fs::remove::Removal>::at::{closure#1}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
-
 fs: fs::sys::each_name::<fs::remove::End, <fs::remove::Removal>::at::{closure#1}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
-
 fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::delete_at::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
-
 fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::delete_at::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
-
 fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::merge::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
-
 fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::merge::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
-
 fs: fs::sys::io_error -> core::result::unwrap_failed (through <core::io::error::Error as alloc::string::ToString>::to_string)
-
 fs: fs::sys::open_folder_at::<&std::os::fd::owned::OwnedFd, &core::ffi::c_str::CStr> -> core::option::expect_failed (through rustix::fs::at::openat)
-
 fs: fs::sys::open_folder_at::<std::os::fd::owned::BorrowedFd, &std::path::Path> -> core::option::expect_failed (through rustix::fs::at::openat)
-
 fs: fs::sys::open_parent -> core::option::expect_failed (through rustix::fs::abs::open)
-
 fs: fs::trash::check_removable::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::trash::check_removable::{closure#0}::{closure#0} -> core::result::unwrap_failed (through <std::ffi::os_str::Display as alloc::string::ToString>::to_string)
-
 fs: fs::trash::escaped -> alloc::raw_vec::handle_error (through <alloc::string::String as core::iter::traits::collect::Extend>::extend)
-
 fs: fs::trash::escaped -> alloc::raw_vec::handle_error (through <alloc::string::String>::push)
-
 fs: fs::trash::escaped -> alloc::raw_vec::handle_error (through <alloc::string::String>::with_capacity)
-
 fs: fs::trash::name_in_trash -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
-
 fs: fs::trash::name_in_trash -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::trash::to_trash -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsString as core::clone::Clone>::clone)
-
 fs: fs::trash::to_trash -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsString>::push)
-
 fs: fs::trash::to_trash -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::trash::to_trash -> core::slice::index::slice_index_fail (through <std::fs::File as core::io::write::Write>::write_all)
-
 fs: fs::trash::to_trash::{closure#2} -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
-
 fs: fs::trash::trash_for::{closure#2} -> alloc::raw_vec::handle_error (through <u32 as alloc::string::ToString>::to_string)
-
 fs: fs::trash::trash_for::{closure#3} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::trash::wall_clock -> alloc::raw_vec::handle_error (through alloc::fmt::format)
-
 fs: fs::trash::wall_clock::{closure#0} -> alloc::alloc::handle_alloc_error (through <tz::timezone::TimeZone>::utc)
-
 fs: fs::upload::take_over -> core::option::expect_failed (through rustix::fs::at::openat)
-
 helper bin=quoin-appimage: <formats::appimage::Error as alloc::string::SpecToString>::spec_to_string -> core::result::unwrap_failed (through <core::result::Result>::expect)
 helper bin=quoin-appimage: <quoin_appimage::Source as squashfs::ReadAt>::read_at -> core::slice::index::slice_index_fail (through <std::fs::File as std::os::unix::fs::FileExt>::read_exact_at)
 helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::contents -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
@@ -224,6 +162,60 @@ helper bin=quoin-appimage: quoin_appimage::describe::{closure#5} -> core::panick
 helper bin=quoin-appimage: quoin_appimage::describe::{closure#7} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 helper bin=quoin-appimage: quoin_appimage::main -> alloc::raw_vec::handle_error (through <core::iter::adapters::skip::Skip as core::iter::traits::iterator::Iterator>::collect)
 helper bin=quoin-appimage: quoin_appimage::main -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+proto: <proto::decode::Reader>::data -> alloc::raw_vec::handle_error (through <[u8]>::to_vec)
+
+proto: <proto::decode::Reader>::git_folder -> core::slice::sort::shared::smallsort::panic_on_ord_violation (through <[(std::ffi::os_str::OsString, base::git::GitState)]>::sort_unstable)
+
+proto: <proto::decode::Reader>::git_folder -> llvm.trap (through <[(std::ffi::os_str::OsString, base::git::GitState)]>::sort_unstable)
+
+proto: <proto::decode::Reader>::job::{closure#2} -> alloc::raw_vec::handle_error (through <std::path::PathBuf as core::convert::From>::from)
+
+proto: <proto::decode::Reader>::job::{closure#3} -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsString as core::clone::Clone>::clone)
+
+proto: <proto::decode::Reader>::listing -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::listing -> core::slice::sort::shared::smallsort::panic_on_ord_violation (through <[&std::ffi::os_str::OsStr]>::sort_unstable)
+
+proto: <proto::decode::Reader>::listing -> llvm.trap (through <[&std::ffi::os_str::OsStr]>::sort_unstable)
+
+proto: <proto::decode::Reader>::path -> alloc::raw_vec::handle_error (through <&std::ffi::os_str::OsStr as core::convert::Into>::into)
+
+proto: <proto::decode::Reader>::repeated::<(std::ffi::os_str::OsString, base::details::Details), <proto::decode::Reader>::listing::{closure#0}> -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::repeated::<(std::ffi::os_str::OsString, base::git::GitState), <proto::decode::Reader>::git_folder::{closure#3}> -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::repeated::<base::folder::Entry, <proto::decode::Reader>::entry> -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::repeated::<std::ffi::os_str::OsString, <proto::decode::Reader>::job::{closure#0}> -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::repeated::<std::ffi::os_str::OsString, <proto::decode::Reader>::name> -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::repeated::<std::path::PathBuf, <proto::decode::Reader>::path> -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
+
+proto: <proto::decode::Reader>::string::{closure#0} -> alloc::raw_vec::handle_error (through <[u8]>::to_vec)
+
+proto: <proto::encode::Unsendable as alloc::string::SpecToString>::spec_to_string -> core::result::unwrap_failed (through <core::result::Result>::expect)
+
+proto: <proto::encode::Writer>::put -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::extend_from_slice)
+
+proto: proto::encode::parts::<(std::ffi::os_str::OsString, base::details::Details), <proto::encode::Writer>::listing::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+proto: proto::encode::parts::<(std::ffi::os_str::OsString, base::git::GitState), <proto::encode::Writer>::git_folder::{closure#1}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+proto: proto::encode::parts::<base::folder::Entry, proto::encode::size_of_entry> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+proto: proto::encode::parts::<std::ffi::os_str::OsString, <proto::encode::Writer>::list<std::ffi::os_str::OsString>::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+proto: proto::encode::parts::<std::path::PathBuf, <proto::encode::Writer>::list<std::path::PathBuf>::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+proto: proto::frame::greeting -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
+
+proto: proto::frame::greeting -> alloc::raw_vec::handle_error (through <u32 as alloc::string::ToString>::to_string)
+
+proto: proto::frame::greeting -> core::panicking::panic_const::panic_const_add_overflow (through <[&[u8]]>::concat)
+
+proto: proto::frame::parse_greeting -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
+
 squashfs: <squashfs::inflate::Compression>::unpack -> core::option::unwrap_failed (through core::ptr::drop_glue)
 squashfs: <squashfs::inflate::Compression>::unpack -> llvm.trap (through core::ptr::drop_glue)
 squashfs: squashfs::tree::push_parts -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)

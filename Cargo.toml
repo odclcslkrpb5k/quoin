@@ -14,6 +14,7 @@ publish = false
 base = { path = "crates/base" }
 formats = { path = "crates/formats" }
 fs = { path = "crates/fs" }
+proto = { path = "crates/proto" }
 squashfs = { path = "crates/squashfs" }
 # The same owner's decoders, no unsafe: one commit for all, the one Cartouche uses.
 paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }

@@ -5,8 +5,8 @@
 use std::fs as disk;
 use std::path::{Path, PathBuf};
 
-use base::Error;
-use fs::{Answer, Choice, Home, Hooks, Job, Local, Settings, Trial};
+use base::{Choice, Error};
+use fs::{Answer, Home, Hooks, Job, Local, Settings, Trial};
 
 /// Nothing should be asked.
 struct Silent;

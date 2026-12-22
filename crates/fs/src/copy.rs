@@ -6,12 +6,12 @@ use std::io::Write;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::Path;
 
-use base::{Details, Error, Kind, Type};
+use base::{Choice, Details, Error, Kind, Type};
 use rustix::fs::{AtFlags, CWD, FileType, Gid, Mode, Uid, XattrFlags};
 use rustix::io::Errno;
 
 use crate::place::{Temp, is_free, rename_new};
-use crate::run::{Choice, Flow, Run, Stop, chosen_name};
+use crate::run::{Flow, Run, Stop, chosen_name};
 use crate::source::SourceFile;
 use crate::{DEPTH_MAX, sys};
 

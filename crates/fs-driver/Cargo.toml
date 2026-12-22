@@ -9,9 +9,14 @@ publish.workspace = true
 name = "fileops-driver"
 path = "src/main.rs"
 
+[[bin]]
+name = "proto-driver"
+path = "src/bin/proto-driver.rs"
+
 [dependencies]
 base.workspace = true
 fs.workspace = true
+proto.workspace = true
 
 [lints]
 workspace = true

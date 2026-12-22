@@ -29,10 +29,9 @@ mod trash;
 mod upload;
 
 pub use remove::remove_unchanged;
-pub use run::{Answer, Choice, Hooks, Job, Outcome, Settings, Trial, run};
+pub use run::{Answer, Hooks, Job, Outcome, Settings, Trial, run};
 pub use single::{
-    Info, NewItem, create, free_name, info, rename, set_executable, set_executable_each,
-    set_permissions,
+    NewItem, create, free_name, info, rename, set_executable, set_executable_each, set_permissions,
 };
 pub use source::{Item, Local, Source, SourceFile};
 pub use sys::details;

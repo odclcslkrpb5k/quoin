@@ -831,5 +831,12 @@ Known differences, wanted: trash notes 0600 (GLib 0644); a file without a note i
 (GLib does); NFS works (C: RENAME_NOREPLACE refused, copies probably fail; unfixed in C); C also names a failed
 replacement in `created`.
 Dockerfile's apt-get install lacked --snapshot, so the C image was never pinned: fixed.
-NEXT in R2: proto (golden files from C), then peer, serve; QUOIN_SERVE for the C suites; static binary.
+PROTO DONE (2026-12-22): crates/proto, one enum Message with encode/decode, one frame format with C (version 4). Info,
+Choice, Scan, Entry, Git* are in base. Judges: tests/programs/proto.py (golden file tests/golden/proto.txt from
+the C, `--write`; random inputs against $PROTO_REFEREE; `--seeds DIR` for the fuzzers), proto-driver in C and Rust.
+385,000 random inputs the same. A path or name too long to send is an Err in Rust, gbk_fatal in C.
+The C fuzz target's JOB check was out of date (aborted at a valid upload), so fuzzing had never got there: fixed + seeds.
+Meson: options may not start with rust_; a changed meson.options needs a fresh build dir (in-container.sh does it).
+prove-checks looks for the FIRST failing step: a plant must be formatted and pass clippy to reach the tests.
+NEXT in R2: scanner + inotify + git in fs, then peer, serve; QUOIN_SERVE for the C suites; static binary.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

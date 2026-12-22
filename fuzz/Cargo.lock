@@ -33,6 +33,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "base"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -314,11 +321,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "proto"
+version = "0.0.0"
+dependencies = [
+ "base",
+]
+
+[[package]]
 name = "quoin-fuzz"
 version = "0.0.0"
 dependencies = [
  "formats",
  "libfuzzer-sys",
+ "proto",
  "squashfs",
 ]
 

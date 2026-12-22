@@ -98,7 +98,9 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   of them. The chance ends when the old one is deleted.
 - **Evidence:** ready: about 1,500 random file operations took 75 seconds on four cores and found a
   silent corruption in the released C (8) that sanitizers, fuzzing, 17 unit tests and a review had
-  not. `tests/programs/same.py`.
+  not. `tests/programs/same.py`. For the wire format
+  the same, 385,000 random messages: `tests/programs/proto.py`, whose generator writes the format a
+  third time, from its description.
 
 ## 13. Fail every system call once, and die at every one once
 - **Rule:** new. MUST for code that writes what users can't get back. Engineer.
@@ -116,3 +118,15 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   failed. The C checked it, so the port would have lost a check without a trace. Sync the file first
   where the filesystem is of such a kind.
 - **Evidence:** ready: `settle` in `crates/fs/src/copy.rs`.
+
+## 15. A fuzz target's own checks rot, and then hide what is behind them
+- **Rule:** TS-16, addition. SHOULD. Engineer.
+- **Claim:** seed every fuzz target with at least one accepted input of every kind it handles, made by a
+  generator. A target that nothing valid ever reaches passes for ever.
+- **Evidence:** ready: a check in the C protocol target had not followed a new kind of request. It would
+  have aborted on any valid one; in months of runs the fuzzer never made one. Generated seeds hit it
+  at once.
+- **Also seen:** the same in the port's own golden file. 1,062 random inputs held no frame whose only
+  fault was a file name of `..`, so a decoder that let it pass went unnoticed until that bug was
+  planted. Put each bad value in each place on purpose, and check that the frame is accepted with a
+  good value there: otherwise it may be refused for another reason.

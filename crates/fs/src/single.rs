@@ -4,7 +4,7 @@ use std::ffi::{CString, OsStr, OsString};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
-use base::{Details, Error, Kind, check_name};
+use base::{Details, Error, Info, Kind, check_name};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, StatxFlags, StatxTimestamp};
 use rustix::io::Errno;
 
@@ -146,25 +146,8 @@ pub fn set_permissions(path: &Path, rwx: u32) -> Result<(), Error> {
     change_mode(path, |of| Ok((of.permissions() & !RWX) | (rwx & RWX)))
 }
 
-/// What Properties shows. For a link, everything but `link` is of what it leads to, unless it leads
-/// nowhere: a link's own permissions mean nothing.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Info {
-    /// What a link says; `None` if it isn't one.
-    pub link: Option<OsString>,
-    /// It is a link to something that can't be read.
-    pub dangling: bool,
-    pub mode: u32,
-    pub size: u64,
-    pub uid: u32,
-    pub gid: u32,
-    pub atime_ns: i64,
-    pub mtime_ns: i64,
-    pub ctime_ns: i64,
-    /// When it was made, where the filesystem knows.
-    pub btime_ns: Option<i64>,
-}
-
+/// What Properties shows, but for the names of the owner and the group, and git's part.
+///
 /// # Errors
 /// What the system says.
 pub fn info(path: &Path) -> Result<Info, Error> {
@@ -194,5 +177,6 @@ pub fn info(path: &Path) -> Result<Info, Error> {
         mtime_ns: ns(st.stx_mtime),
         ctime_ns: ns(st.stx_ctime),
         btime_ns: has_btime.then(|| ns(st.stx_btime)),
+        ..Info::default()
     })
 }

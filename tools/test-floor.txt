@@ -6,7 +6,10 @@ formats::picture 7
 formats::texts 7
 fs 6
 fs-driver::bin/fileops-driver 0
+fs-driver::bin/proto-driver 0
 fs::trash 2
 helper::bin/quoin-appimage 2
+proto 0
+proto::proto 10
 squashfs 0
 squashfs::images 7

@@ -48,6 +48,21 @@ impl Details {
         }
     }
 
+    /// Is it of a kind that Linux has?
+    #[must_use]
+    pub const fn has_known_type(&self) -> bool {
+        matches!(
+            self.mode & TYPE_BITS,
+            libc::S_IFREG
+                | libc::S_IFDIR
+                | libc::S_IFLNK
+                | libc::S_IFCHR
+                | libc::S_IFBLK
+                | libc::S_IFIFO
+                | libc::S_IFSOCK
+        )
+    }
+
     #[must_use]
     pub fn is_folder(&self) -> bool {
         self.kind() == Type::Folder

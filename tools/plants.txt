@@ -52,3 +52,6 @@ half_a_listing|programs|failing getdents64 number [0-9]+: it failed without a wo
 delete_through_a_link|programs|a folder opened through a link
 replaced_too_early|programs|replaced before the new contents were on the disk
 deleted_too_early|programs|deleted before the copy was on the disk
+way_out_of_a_folder|programs|not ok [0-9]+ golden
+leftovers_accepted|programs|not ok [0-9]+ golden
+rename_in_two_steps|tests|what_is_gone_is_told_before_what_is_new

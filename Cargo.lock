@@ -207,6 +207,7 @@ version = "0.0.0"
 dependencies = [
  "base",
  "fs",
+ "proto",
 ]
 
 [[package]]
@@ -364,6 +365,14 @@ dependencies = [
  "rand_xorshift",
  "regex-syntax",
  "unarray",
+]
+
+[[package]]
+name = "proto"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "proptest",
 ]
 
 [[package]]

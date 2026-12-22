@@ -9,8 +9,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use base::{Error, Kind, Token};
-use fs::{Answer, Choice, Home, Hooks, Job, Local, NewItem, Settings, Trial, Upload};
+use base::{Choice, Error, Kind, Token};
+use fs::{Answer, Home, Hooks, Job, Local, NewItem, Settings, Trial, Upload};
 
 /// The last errno there is, `EHWPOISON`.
 const ERRNO_MAX: i32 = 133;

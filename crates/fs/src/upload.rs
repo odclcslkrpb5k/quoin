@@ -5,13 +5,13 @@ use std::fs::File;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 
-use base::{Details, Error, Kind, Token, Type};
+use base::{Choice, Details, Error, Kind, Token, Type};
 use rustix::fs::{Mode, OFlags};
 use rustix::io::Errno;
 
 use crate::copy::{Broken, first_free, keep_attributes, keep_owner};
 use crate::place::{Temp, rename_new};
-use crate::run::{Choice, Hooks, Run, Settings};
+use crate::run::{Hooks, Run, Settings};
 use crate::source::Source;
 use crate::sys;
 
@@ -176,7 +176,8 @@ impl Run<'_> {
 /// chose not to.
 ///
 /// # Errors
-/// `Cancelled`, and whatever went wrong. The target is as it was then.
+/// `Cancelled`, and whatever went wrong. The target is then as it was, or, if only making it durable
+/// failed, already the new one: never half of either.
 pub fn upload(
     source: &mut dyn Source,
     upload: &Upload<'_>,

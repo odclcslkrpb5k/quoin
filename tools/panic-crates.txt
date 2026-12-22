@@ -4,4 +4,5 @@ squashfs
 helper bin=quoin-appimage
 base
 fs
+proto
 # not listed: fs-driver, a program for the tests alone
