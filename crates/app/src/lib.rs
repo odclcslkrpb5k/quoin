@@ -5,16 +5,26 @@
 mod files;
 mod history;
 mod icons;
+mod jobs;
 mod look;
 mod menu;
 mod message;
+mod naming;
+mod pasting;
+mod path_bar;
 mod quoin;
 mod shortcuts;
+mod sorry;
 mod status;
+mod underway;
 mod window;
+mod words;
 
 pub use files::{Clock, Files};
 pub use icons::Icons;
-pub use message::{Act, Chosen, Happened, Message, News};
+pub use message::{Act, Asked, Chosen, Happened, Message, News, PathDid, TabDid};
+pub use path_bar::{Crumb, PathBar};
 pub use quoin::{Quoin, Seen, Setup};
 pub use shortcuts::{Command, shortcut};
+pub use sorry::Sorry;
+pub use underway::{JobId, Underway};

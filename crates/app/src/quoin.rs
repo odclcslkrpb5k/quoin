@@ -2,33 +2,32 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use base::Error;
-use client::{FolderNews, LiveFolder, Machines, Starter};
+use client::{FolderNews, LiveFolder, Machines, Met, Starter, State, Task, Tools};
 use desktop::{App as Application, Applications, Folders, load_views, save_view};
 use logic::{
-    Clip, Config, Item, Opening, Place, TypeTable, ViewKind, Views, format_gnome, format_places,
-    format_text, format_uri_list,
+    Action, Address, Config, Host, Item, Opening, Place, Start, TypeTable, ViewKind, Views,
+    ssh_hosts,
 };
 use paranoid_ui::{
-    App, Id, Launch, LaunchToken, Menu, Offer, Program, Rect, Ui, UiError, WindowId,
+    App, Id, Launch, LaunchToken, Menu, MenuItem, Program, Rect, TabId, UiError, WindowId,
 };
 use view::{Folder, Update};
 
 use crate::files::{Clock, Files};
 use crate::icons::Icons;
-use crate::menu::Making;
-use crate::message::{Act, Chosen, Happened, Message, News};
+use crate::jobs::Shown;
+use crate::menu::{About, Main, Making};
+use crate::message::{Act, Chosen, Happened, Message, News, PathDid, TabDid};
+use crate::naming::Naming;
+use crate::path_bar::PathBar;
 use crate::shortcuts::Command;
-use crate::window::{FileWindow, Showing, build, mode, new_window, next_sort, title};
-
-/// Files as file managers copy them, with whether they are cut.
-const GNOME: &str = "x-special/gnome-copied-files";
-/// Files as everybody else does.
-const URIS: &str = "text/uri-list";
-/// From Quoin to Quoin: files of other machines too.
-const PLACES: &str = "x-special/quoin-locations";
+use crate::underway::{JobId, Underway};
+use crate::window::{FileWindow, Showing, mode, next_sort};
 
 /// What the program is made of.
 #[derive(Debug)]
@@ -39,25 +38,39 @@ pub struct Setup {
     pub icons: Arc<Icons>,
     pub machines: Arc<Machines>,
     pub clock: Clock,
+    /// Not the program's own: it goes on when that ends, however it does.
+    pub underway: Underway,
 }
 
 #[derive(Debug)]
 pub struct Quoin {
-    setup: Setup,
+    pub(crate) setup: Setup,
+    pub(crate) tools: Tools,
     views: Views,
-    windows: BTreeMap<WindowId, FileWindow>,
+    pub(crate) windows: BTreeMap<WindowId, FileWindow>,
+    /// The home folders of other machines, by their names, once they have said.
+    homes: BTreeMap<String, Place>,
+    /// The windows that ask for a name.
+    pub(crate) namings: BTreeMap<WindowId, Naming>,
+    pub(crate) jobs: BTreeMap<JobId, Shown>,
 }
 
 /// What a window shows, for whoever has no eyes: the tests.
 #[derive(Clone, Debug)]
 pub struct Seen {
+    /// The folder of the tab that is shown.
     pub place: Place,
     /// The status line's text.
     pub status: String,
     pub files: Id<Files>,
+    pub path: Id<PathBar>,
+    /// The folders of all tabs, from left to right.
+    pub tabs: Vec<Place>,
+    /// Which of them is shown.
+    pub active: usize,
 }
 
-/// Which way a window goes to its next folder.
+/// Which way a tab goes to its next folder.
 enum Going {
     /// Somewhere new: back leads here again.
     On,
@@ -70,7 +83,22 @@ impl Quoin {
     pub fn new(setup: Setup) -> Self {
         // Without them every folder shows as it does by itself: nothing to stop for.
         let views = load_views(&setup.folders).unwrap_or_default();
-        Self { setup, views, windows: BTreeMap::new() }
+        let home =
+            fs::Home { folder: setup.folders.home.clone(), data: setup.folders.data.clone() };
+        let tools = Tools {
+            machines: Arc::clone(&setup.machines),
+            settings: fs::Settings { home, trial: fs::Trial::default() },
+            cache: setup.folders.cache.clone(),
+        };
+        Self {
+            setup,
+            tools,
+            views,
+            windows: BTreeMap::new(),
+            homes: BTreeMap::new(),
+            namings: BTreeMap::new(),
+            jobs: BTreeMap::new(),
+        }
     }
 
     /// Takes what the toolkit doesn't follow by itself from the desktop's settings, now and whenever
@@ -86,8 +114,15 @@ impl Quoin {
     #[must_use]
     pub fn seen(&self, id: WindowId) -> Option<Seen> {
         let window = self.windows.get(&id)?;
-        let (place, status) = (window.place.clone(), window.said.clone());
-        Some(Seen { place, status, files: window.parts.files })
+        let tab = window.active()?;
+        Some(Seen {
+            place: tab.place.clone(),
+            status: window.said.clone(),
+            files: tab.files,
+            path: window.parts.path,
+            tabs: window.tabs.iter().map(|tab| tab.place.clone()).collect(),
+            active: window.active_at(),
+        })
     }
 
     /// Opens a window on a folder, with these names selected as soon as they are there.
@@ -100,28 +135,41 @@ impl Quoin {
         place: &Place,
         names: Vec<OsString>,
     ) -> Result<(), UiError> {
-        let Setup { config, icons, clock, .. } = &self.setup;
+        let config = &self.setup.config;
         // A name that is asked for is shown, hidden or not.
         let has_hidden = names.iter().any(|name| name.as_encoded_bytes().starts_with(b"."));
-        let shows_hidden = config.shows_hidden || has_hidden;
-        let showing = Showing { sort_by: config.sort_by, shows_hidden };
-        let window = new_window(place, config);
-        let Some((id, parts)) = program.open(window, |ui| build(ui, showing, icons, clock))? else {
-            return Ok(());
+        let showing = Showing {
+            sort_by: config.sort_by,
+            shows_hidden: config.shows_hidden || has_hidden,
+            has_full_path_in_title: config.has_full_path_in_title,
         };
-        let window = FileWindow {
-            parts,
-            place: place.clone(),
-            history: crate::history::History::default(),
-            showing,
-            live: None,
-            visit: 0,
-            message: None,
-            awaited: Vec::new(),
-            said: String::new(),
-        };
+        let opened = program.open(showing.window(place), |ui| FileWindow::new(ui, showing))?;
+        let Some((id, window)) = opened else { return Ok(()) };
         self.windows.insert(id, window);
-        self.visit(program, id, place, names)
+        self.open_tab(program, id, place, names, true, None).map(drop)
+    }
+
+    /// Opens a tab: at place `at` among the others, or behind the one that is shown.
+    fn open_tab(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        place: &Place,
+        names: Vec<OsString>,
+        is_shown: bool,
+        at: Option<usize>,
+    ) -> Result<Option<TabId>, UiError> {
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
+            return Ok(None);
+        };
+        let at = at.unwrap_or_else(|| window.active_at().saturating_add(1));
+        let Setup { icons, clock, .. } = &self.setup;
+        let tab = window.add_tab(ui, at, place, icons, clock)?;
+        if is_shown {
+            window.select_tab(ui, tab)?;
+        }
+        self.visit(program, id, tab, place, names)?;
+        Ok(Some(tab))
     }
 
     /// How a folder is shown: as was chosen for it, else as the settings say, else in Compact.
@@ -132,23 +180,43 @@ impl Quoin {
         })
     }
 
+    /// The home folder of the machine that `place` is on, if it is known.
+    fn home_of(&self, place: &Place) -> Option<Place> {
+        match place.host() {
+            Some(host) => self.homes.get(host.as_str()).cloned(),
+            None => Place::here(&self.setup.folders.home),
+        }
+    }
+
+    /// Has a window say where it is, and what is there.
+    fn show_window(&mut self, program: &mut Program<Message>, id: WindowId) -> Result<(), UiError> {
+        let place = self.windows.get(&id).and_then(FileWindow::active).map(|tab| &tab.place);
+        let home = place.and_then(|place| self.home_of(place));
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
+            return Ok(());
+        };
+        window.show_places(ui, home.as_ref())?;
+        window.show_status(ui)
+    }
+
     /// Shows a folder, and hears of its changes from here on.
     fn visit(
         &mut self,
         program: &mut Program<Message>,
         id: WindowId,
+        tab: TabId,
         place: &Place,
         names: Vec<OsString>,
     ) -> Result<(), UiError> {
         let mode = mode(self.kind(place), &self.setup.config);
         let Some(window) = self.windows.get_mut(&id) else { return Ok(()) };
+        let (showing, visit) = (window.showing, window.next_visit());
+        let Some(tab) = window.tab_mut(tab) else { return Ok(()) };
         // First: two watches of the same folder would be one too many.
-        window.live = None;
-        window.visit = window.visit.saturating_add(1);
-        window.place = place.clone();
-        window.message = None;
-        window.awaited.clone_from(&names);
-        let visit = window.visit;
+        tab.live = None;
+        tab.visit = visit;
+        tab.moves_to(place);
+        tab.awaited.clone_from(&names);
         let side = u16::try_from(mode.icon()).unwrap_or(u16::MAX);
         let proxy = program.proxy();
         let (types, icons) = (Arc::clone(&self.setup.types), Arc::clone(&self.setup.icons));
@@ -169,24 +237,43 @@ impl Quoin {
             drop(proxy.send(Message::News { window: id, visit, news }));
         });
         match opened {
-            Ok(live) => window.live = Some(live),
-            Err(error) => window.message = Some(error.text),
+            Ok(live) => tab.live = Some(live),
+            Err(error) => tab.message = Some(error.text),
         }
-        let folder = Folder::new(window.showing.sort_by, window.showing.shows_hidden);
-        let title = title(place, &self.setup.config);
+        let folder = Folder::new(showing.sort_by, showing.shows_hidden);
+        let files = tab.files;
         let Some(ui) = program.window(id) else { return Ok(()) };
-        ui.set_title(title);
-        ui.update_view(window.parts.files, |files| {
+        ui.update_view(files, |files| {
             files.change(|view, now| {
                 view.open(folder);
                 view.set_mode(mode);
                 view.select_names(names, now);
             })
         })?;
-        window.show_status(ui)
+        self.show_window(program, id)
     }
 
     /// Goes to a folder, unless it is the one that is shown.
+    fn go_in(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+        place: &Place,
+        going: &Going,
+    ) -> Result<(), UiError> {
+        let shown = self.windows.get_mut(&id).and_then(|window| window.tab_mut(tab));
+        let Some(shown) = shown.filter(|shown| shown.place != *place) else { return Ok(()) };
+        // Coming up out of a folder, that one is where one is.
+        let was = &shown.place;
+        let names = was.is_child_of(place).then(|| was.name().to_owned());
+        if matches!(going, Going::On) {
+            shown.history.leave(was.clone());
+        }
+        self.visit(program, id, tab, place, names.into_iter().collect())
+    }
+
+    /// Goes to a folder in the tab that is shown.
     fn go(
         &mut self,
         program: &mut Program<Message>,
@@ -194,32 +281,25 @@ impl Quoin {
         place: &Place,
         going: &Going,
     ) -> Result<(), UiError> {
-        let Some(window) = self.windows.get_mut(&id) else { return Ok(()) };
-        if window.place == *place {
-            return Ok(());
+        match self.windows.get(&id).and_then(FileWindow::active).map(|tab| tab.id) {
+            Some(tab) => self.go_in(program, id, tab, place, going),
+            None => Ok(()),
         }
-        // Coming up out of a folder, that one is where one is.
-        let was = &window.place;
-        let names = was.is_child_of(place).then(|| was.name().to_owned());
-        if matches!(going, Going::On) {
-            window.history.leave(was.clone());
-        }
-        self.visit(program, id, place, names.into_iter().collect())
     }
 
-    fn say(
+    pub(crate) fn say(
         &mut self,
         program: &mut Program<Message>,
         id: WindowId,
         text: impl Into<String>,
     ) -> Result<(), UiError> {
-        match (self.windows.get_mut(&id), program.window(id)) {
-            (Some(window), Some(ui)) => {
-                window.message = Some(text.into());
-                window.show_status(ui)
-            }
-            _ => Ok(()),
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
+            return Ok(());
+        };
+        if let Some(tab) = window.active_mut() {
+            tab.message = Some(text.into());
         }
+        window.show_status(ui)
     }
 
     /// Says what went wrong, if something did.
@@ -243,15 +323,220 @@ impl Quoin {
         visit: u64,
         news: News,
     ) -> Result<(), UiError> {
-        let Some(window) = self.windows.get_mut(&id).filter(|window| window.visit == visit) else {
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
             return Ok(());
         };
-        let Some(ui) = program.window(id) else { return Ok(()) };
-        ui.update_view(window.parts.files, |files| files.hear(news).1)?;
-        let state = ui.view(window.parts.files)?.view().folder().state();
-        let Some(instead) = window.instead(state) else { return window.show_status(ui) };
-        let name = window.place.name().to_owned();
-        self.visit(program, id, &instead, vec![name])
+        let Some(tab) = window.tabs.iter().find(|tab| tab.visit == visit) else { return Ok(()) };
+        ui.update_view(tab.files, |files| files.hear(news).1)?;
+        let state = ui.view(tab.files)?.view().folder().state();
+        let Some(instead) = tab.instead(state) else { return window.show_status(ui) };
+        let (tab, name) = (tab.id, tab.place.name().to_owned());
+        self.visit(program, id, tab, &instead, vec![name])
+    }
+
+    // ---- places that are typed
+
+    /// Goes to a place that somebody typed.
+    fn go_to_address(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+        address: Address,
+    ) -> Result<(), UiError> {
+        let shown = self.windows.get_mut(&id).and_then(|window| window.tab_mut(tab));
+        let Some(shown) = shown else { return Ok(()) };
+        shown.wanted = None;
+        let host = address.host.or_else(|| shown.place.host().cloned());
+        let root = match &host {
+            Some(host) => Place::there(host, "/".as_ref()),
+            None => Place::here("/".as_ref()),
+        };
+        let start = match address.start {
+            Start::Root => root,
+            Start::Current => Some(shown.place.clone()),
+            Start::Home => root.and_then(|root| self.home_of(&root)),
+        };
+        if let Some(place) = start.and_then(|start| start.join(&address.path)) {
+            return self.go_in(program, id, tab, &place, &Going::On);
+        }
+        // The home folder of another machine: known once it has answered.
+        let Some(host) = host else { return self.say(program, id, "That isn't a place") };
+        let connection = match self.setup.machines.connect(&host) {
+            Ok(connection) => connection,
+            Err(error) => return self.say(program, id, error.text),
+        };
+        let address = Address { host: Some(host.clone()), ..address };
+        if let State::Ready(met) = connection.state()
+            && self.meet(&host, &met)
+        {
+            return self.go_to_address(program, id, tab, address);
+        }
+        let shown = self.windows.get_mut(&id).and_then(|window| window.tab_mut(tab));
+        if let Some(shown) = shown {
+            shown.wanted = Some(address);
+            shown.message = Some(format!("Connecting to {}…", host.as_str()));
+        }
+        self.show_window(program, id)
+    }
+
+    /// Notes which home folder a machine has. False if it is none.
+    fn meet(&mut self, host: &Host, met: &Met) -> bool {
+        let home = Place::there(host, &met.hello.home);
+        let is_one = home.is_some();
+        self.homes.extend(home.map(|home| (host.as_str().to_owned(), home)));
+        is_one
+    }
+
+    /// Something changed between here and another machine.
+    fn machine_changed(
+        &mut self,
+        program: &mut Program<Message>,
+        host: &Host,
+        state: &State,
+    ) -> Result<(), UiError> {
+        let error = match state {
+            State::Connecting => return Ok(()),
+            State::Ready(met) => {
+                (!self.meet(host, met)).then(|| "It has no home folder".to_owned())
+            }
+            State::Ended(ended) => Some(ended.error.text.clone()),
+        };
+        let mut wanted = Vec::new();
+        for (&id, window) in &mut self.windows {
+            for tab in &mut window.tabs {
+                let is_it = |address: &mut Address| address.host.as_ref() == Some(host);
+                if let Some(address) = tab.wanted.take_if(is_it) {
+                    tab.message.clone_from(&error);
+                    wanted.push((id, tab.id, address));
+                }
+            }
+        }
+        for (id, tab, address) in wanted {
+            if error.is_none() {
+                self.go_to_address(program, id, tab, address)?;
+            }
+        }
+        // The path starts at the home folder, now that it is known.
+        let ids: Vec<WindowId> = self.windows.keys().copied().collect();
+        ids.into_iter().try_for_each(|id| self.show_window(program, id))
+    }
+
+    fn typed(&mut self, program: &mut Program<Message>, id: WindowId) -> Result<(), UiError> {
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
+            return Ok(());
+        };
+        let text = ui.get(window.parts.location)?.text().to_owned();
+        window.stop_typing(ui)?;
+        let Some(tab) = window.active().map(|tab| tab.id) else { return Ok(()) };
+        match Address::parse(OsStr::new(&text)) {
+            Some(address) => self.go_to_address(program, id, tab, address),
+            None => self.say(program, id, "That isn't a place"),
+        }
+    }
+
+    /// Goes to the home folder of a machine, or of the one that is being looked at.
+    fn go_home(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        host: Option<Host>,
+    ) -> Result<(), UiError> {
+        let Some(tab) = self.windows.get(&id).and_then(FileWindow::active).map(|tab| tab.id) else {
+            return Ok(());
+        };
+        let address = Address { host, start: Start::Home, path: PathBuf::new() };
+        self.go_to_address(program, id, tab, address)
+    }
+
+    /// The user did something with the path.
+    fn path_did(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        did: PathDid,
+    ) -> Result<(), UiError> {
+        match did {
+            PathDid::Go(place) => {
+                self.go(program, id, &place, &Going::On)?;
+                match (self.windows.get_mut(&id), program.window(id)) {
+                    (Some(window), Some(ui)) => window.stop_typing(ui),
+                    _ => Ok(()),
+                }
+            }
+            PathDid::More(crumbs, by) => {
+                let item = |crumb: crate::path_bar::Crumb| {
+                    MenuItem::new(crumb.label, Message::Path(PathDid::Go(crumb.place)))
+                };
+                let menu = crumbs.into_iter().map(item).fold(Menu::new(), Menu::item);
+                match (self.windows.get(&id), program.window(id)) {
+                    (Some(window), Some(ui)) => ui.open_menu_by(window.parts.path, Some(by), menu),
+                    _ => Ok(()),
+                }
+            }
+            PathDid::Menu(place, by) => {
+                let items: Arc<[Item]> = Arc::new([Item::folder(place, &self.setup.types)]);
+                let Some(menu) = self.menu(id, &items, About::Path) else { return Ok(()) };
+                match (self.windows.get(&id), program.window(id)) {
+                    (Some(window), Some(ui)) => ui.open_menu_by(window.parts.path, Some(by), menu),
+                    _ => Ok(()),
+                }
+            }
+        }
+    }
+
+    // ---- tabs
+
+    fn tab_did(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        did: TabDid,
+    ) -> Result<(), UiError> {
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
+            return Ok(());
+        };
+        match did {
+            TabDid::Select(tab) => window.select_tab(ui, tab)?,
+            TabDid::Move => window.follow_order(ui)?,
+            TabDid::Close(tab) => {
+                if !window.remove_tab(ui, tab)? {
+                    program.close(id);
+                    return Ok(());
+                }
+                window.stop_typing(ui)?;
+            }
+        }
+        self.show_window(program, id)
+    }
+
+    /// Shows the tab that is `step` further on, if there is one.
+    fn next_tab(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        step: isize,
+    ) -> Result<(), UiError> {
+        let next = self.windows.get(&id).and_then(|window| {
+            window.active_at().checked_add_signed(step).and_then(|at| window.tabs.get(at))
+        });
+        match next.map(|tab| tab.id) {
+            Some(tab) => self.tab_did(program, id, TabDid::Select(tab)),
+            None => Ok(()),
+        }
+    }
+
+    /// The tab that was closed last comes back where it was, with where it had been.
+    fn reopen_tab(&mut self, program: &mut Program<Message>, id: WindowId) -> Result<(), UiError> {
+        let Some(closed) = self.windows.get_mut(&id).and_then(|window| window.closed.pop()) else {
+            return Ok(());
+        };
+        let tab = self.open_tab(program, id, &closed.place, Vec::new(), true, Some(closed.at))?;
+        let window = self.windows.get_mut(&id);
+        if let Some(tab) = window.and_then(|window| window.tab_mut(tab?)) {
+            tab.history = closed.history;
+        }
+        Ok(())
     }
 
     // ---- how folders are shown
@@ -262,17 +547,17 @@ impl Quoin {
         id: WindowId,
         kind: ViewKind,
     ) -> Result<(), UiError> {
-        let Some(window) = self.windows.get(&id) else { return Ok(()) };
-        let place = window.place.clone();
+        let Some(place) = self.place(id) else { return Ok(()) };
         if self.kind(&place) == kind {
             return Ok(());
         }
         let saved = save_view(&self.setup.folders, &mut self.views, &place, Some(kind));
         let mode = mode(kind, &self.setup.config);
-        if let Some(ui) = program.window(id) {
-            ui.update_view(window.parts.files, |files| {
-                files.change(|view, _| view.set_mode(mode))
-            })?;
+        let window = self.windows.get(&id);
+        if let (Some(window), Some(ui)) = (window, program.window(id)) {
+            for tab in window.tabs.iter().filter(|tab| tab.place == place) {
+                ui.update_view(tab.files, |files| files.change(|view, _| view.set_mode(mode)))?;
+            }
         }
         self.report(program, id, "The view can't be remembered", saved)
     }
@@ -287,14 +572,16 @@ impl Quoin {
         change(&mut window.showing);
         let showing = window.showing;
         let Some(ui) = program.window(id) else { return Ok(()) };
-        ui.update_view(window.parts.files, |files| {
-            files.change(|view, _| {
-                view.set_sort_by(showing.sort_by);
-                view.set_shows_hidden(showing.shows_hidden);
-            })
-        })?;
+        for tab in &window.tabs {
+            ui.update_view(tab.files, |files| {
+                files.change(|view, _| {
+                    view.set_sort_by(showing.sort_by);
+                    view.set_shows_hidden(showing.shows_hidden);
+                })
+            })?;
+        }
         window.parts.show_showing(ui, showing)?;
-        window.show_status(ui)
+        self.show_window(program, id)
     }
 
     // ---- opening
@@ -304,10 +591,16 @@ impl Quoin {
         program: &mut Program<Message>,
         id: WindowId,
     ) -> Result<Arc<[Item]>, UiError> {
-        match (self.windows.get(&id), program.window(id)) {
-            (Some(window), Some(ui)) => window.selected(ui, &self.setup.config, &self.setup.types),
+        let tab = self.windows.get(&id).and_then(FileWindow::active);
+        match (tab, program.window(id)) {
+            (Some(tab), Some(ui)) => tab.selected(ui, &self.setup.config, &self.setup.types),
             _ => Ok(Arc::new([])),
         }
+    }
+
+    /// The folder that a window shows.
+    fn place(&self, id: WindowId) -> Option<Place> {
+        self.windows.get(&id)?.active().map(|tab| tab.place.clone())
     }
 
     /// Does something with what starts programs, all but showing them in front.
@@ -369,7 +662,7 @@ impl Quoin {
         }
     }
 
-    /// Opens items: one folder here, several in windows of their own; programs run, and files go
+    /// Opens items: one folder here, several in tabs of their own; programs run, and files go
     /// to the application for them.
     fn open_items(
         &mut self,
@@ -388,7 +681,9 @@ impl Quoin {
         for item in items {
             let opening = item.opening();
             match opening {
-                Opening::Enter => self.open(program, &item.place, Vec::new())?,
+                Opening::Enter => {
+                    self.open_tab(program, id, &item.place, Vec::new(), false, None)?;
+                }
                 Opening::Run | Opening::RunInTerminal => {
                     let is_in_terminal = opening == Opening::RunInTerminal;
                     let run = |with: &Starter<'_>| with.run(item, is_in_terminal, here);
@@ -411,33 +706,65 @@ impl Quoin {
 
     // ---- menus
 
+    /// The menu for items in a window.
+    fn menu(&self, id: WindowId, items: &Arc<[Item]>, about: About) -> Option<Menu<Message>> {
+        let window = self.windows.get(&id)?;
+        let apps = self.applications();
+        let making = Making {
+            config: &self.setup.config,
+            apps: &apps,
+            here: &window.active()?.place,
+            showing: window.showing,
+        };
+        Some(making.menu(items, about))
+    }
+
+    /// Shows the menu for what is selected, or for the folder if nothing is or `about` says so.
     fn show_menu(
         &self,
         program: &mut Program<Message>,
         id: WindowId,
         by: Option<Rect>,
+        about: About,
     ) -> Result<(), UiError> {
         let mut items = self.selected(program, id)?;
-        let Some(window) = self.windows.get(&id) else { return Ok(()) };
-        let is_background = items.is_empty();
-        if is_background {
-            items = Arc::new([Item::folder(window.place.clone(), &self.setup.types)]);
+        let Some(tab) = self.windows.get(&id).and_then(FileWindow::active) else { return Ok(()) };
+        let about = if items.is_empty() { About::Background } else { about };
+        if about != About::Items {
+            items = Arc::new([Item::folder(tab.place.clone(), &self.setup.types)]);
         }
-        let apps = self.applications();
-        let making = Making {
-            config: &self.setup.config,
-            apps: &apps,
-            here: &window.place,
-            sort_by: window.showing.sort_by,
-            shows_hidden: window.showing.shows_hidden,
-        };
-        let menu: Menu<Message> = making.menu(&items, is_background);
-        let Some(ui) = program.window(id) else { return Ok(()) };
+        let menu = self.menu(id, &items, about);
+        let (Some(menu), Some(ui)) = (menu, program.window(id)) else { return Ok(()) };
         match by {
-            Some(_) => ui.open_menu_by(window.parts.files, by, menu)?,
+            Some(_) => ui.open_menu_by(tab.files, by, menu)?,
             None => ui.open_menu(menu),
         }
         Ok(())
+    }
+
+    /// The machines to offer: those of ssh's settings, then those that were connected to.
+    fn hosts(&self) -> Vec<Host> {
+        // Without the file, or with one that isn't text, there is none to offer.
+        let text = std::fs::read_to_string(self.setup.folders.home.join(".ssh/config"));
+        let mut hosts = ssh_hosts(&text.unwrap_or_default());
+        for name in self.setup.machines.hosts() {
+            hosts.extend(Host::new(&name).filter(|host| !hosts.contains(host)));
+        }
+        hosts
+    }
+
+    fn show_main_menu(&self, program: &mut Program<Message>, id: WindowId) -> Result<(), UiError> {
+        let (Some(window), Some(ui)) = (self.windows.get(&id), program.window(id)) else {
+            return Ok(());
+        };
+        let Some(tab) = window.active() else { return Ok(()) };
+        let main = Main {
+            showing: window.showing,
+            kind: self.kind(&tab.place),
+            can_reopen: !window.closed.is_empty(),
+            hosts: &self.hosts(),
+        };
+        ui.open_menu_by(window.parts.main_menu, None, main.menu())
     }
 
     fn chosen(
@@ -450,6 +777,12 @@ impl Quoin {
         let apps = self.applications();
         let started = match act {
             Act::Open => return self.open_items(program, id, items, here),
+            Act::OpenInTab => {
+                for (at, item) in items.iter().enumerate() {
+                    self.open_tab(program, id, &item.place, Vec::new(), at == 0, None)?;
+                }
+                return Ok(());
+            }
             Act::OpenInWindow => {
                 return items
                     .iter()
@@ -467,6 +800,36 @@ impl Quoin {
             Act::ToggleHidden => {
                 return self.command(program, id, Command::ToggleHidden);
             }
+            Act::Paste => {
+                Self::paste(program, id, here);
+                return Ok(());
+            }
+            Act::PasteInto => {
+                if let Some(folder) = items.first() {
+                    Self::paste(program, id, &folder.place);
+                }
+                return Ok(());
+            }
+            Act::Trash => {
+                self.trash(program, id, items);
+                return Ok(());
+            }
+            Act::Delete => return Self::ask_to_delete(program, id, items),
+            Act::Rename => return self.ask_to_rename(program, id, items),
+            Act::Executable => {
+                self.toggle_executable(program, id, items);
+                return Ok(());
+            }
+            Act::CreateFile => return self.ask_to_create(program, id, here, fs::NewItem::File),
+            Act::CreateFolder => {
+                return self.ask_to_create(program, id, here, fs::NewItem::Folder);
+            }
+            Act::Action(action) if here.host().is_some() => {
+                if let Some(task) = run_there(action, items, here) {
+                    self.start_job(program, id, task, None);
+                }
+                return Ok(());
+            }
             Act::Later => return Ok(()),
             Act::Run | Act::RunInTerminal => self.with_starter(&apps, &[], |with| {
                 items.iter().try_for_each(|item| with.run(item, *act == Act::RunInTerminal, here))
@@ -481,35 +844,6 @@ impl Quoin {
         self.report(program, id, label, started)
     }
 
-    // ---- the clipboard
-
-    fn copy(
-        &mut self,
-        program: &mut Program<Message>,
-        id: WindowId,
-        items: &[Item],
-        is_cut: bool,
-    ) -> Result<(), UiError> {
-        let Some(ui) = program.window(id).filter(|_| !items.is_empty()) else { return Ok(()) };
-        ui.copy(offer(items, is_cut));
-        let (count, what) = (items.len(), if items.len() == 1 { "item" } else { "items" });
-        let done = if is_cut { "cut" } else { "copied" };
-        self.say(program, id, format!("{count} {what} {done}"))
-    }
-
-    fn copy_paths(
-        &mut self,
-        program: &mut Program<Message>,
-        id: WindowId,
-        items: &[Item],
-    ) -> Result<(), UiError> {
-        let Some(ui) = program.window(id) else { return Ok(()) };
-        ui.copy(Offer::new().text(paths_text(items)));
-        let many = items.len();
-        let said = if many == 1 { "Path copied".into() } else { format!("{many} paths copied") };
-        self.say(program, id, said)
-    }
-
     // ---- everything
 
     fn command(
@@ -518,25 +852,32 @@ impl Quoin {
         id: WindowId,
         command: Command,
     ) -> Result<(), UiError> {
-        let Some(window) = self.windows.get_mut(&id) else { return Ok(()) };
-        let here = window.place.clone();
+        let Some(tab) = self.windows.get_mut(&id).and_then(FileWindow::active_mut) else {
+            return Ok(());
+        };
+        let here = tab.place.clone();
         match command {
-            Command::Back => match window.history.go_back(&here) {
+            Command::Back => match tab.history.go_back(&here) {
                 Some(place) => self.go(program, id, &place, &Going::Within),
                 None => Ok(()),
             },
-            Command::Forward => match window.history.go_forward(&here) {
+            Command::Forward => match tab.history.go_forward(&here) {
                 Some(place) => self.go(program, id, &place, &Going::Within),
                 None => Ok(()),
             },
             Command::Up => self.go(program, id, &here.parent(), &Going::On),
-            Command::Home => match Place::here(&self.setup.folders.home) {
-                Some(home) => self.go(program, id, &home, &Going::On),
-                None => Ok(()),
+            Command::Home => self.go_home(program, id, None),
+            Command::Location => match (self.windows.get_mut(&id), program.window(id)) {
+                (Some(window), Some(ui)) => window.start_typing(ui),
+                _ => Ok(()),
             },
             Command::ToggleHidden => {
                 self.set_showing(program, id, |showing| showing.shows_hidden ^= true)
             }
+            Command::ToggleFullPath => {
+                self.set_showing(program, id, |showing| showing.has_full_path_in_title ^= true)
+            }
+            Command::SortBy(by) => self.set_showing(program, id, |showing| showing.sort_by = by),
             Command::NextSort => self.set_showing(program, id, |showing| {
                 showing.sort_by = next_sort(showing.sort_by);
             }),
@@ -545,16 +886,43 @@ impl Quoin {
                 let started = self.with_starter(&apps, &[], |with| with.terminal(&here));
                 self.report(program, id, "Terminal", started)
             }
+            Command::NewTab => self.open_tab(program, id, &here, Vec::new(), true, None).map(drop),
+            Command::CloseTab => {
+                let tab = tab.id;
+                self.tab_did(program, id, TabDid::Close(tab))
+            }
+            Command::ReopenTab => self.reopen_tab(program, id),
+            Command::NextTab => self.next_tab(program, id, 1),
+            Command::PreviousTab => self.next_tab(program, id, -1),
             Command::NewWindow => self.open(program, &here, Vec::new()),
             Command::CloseWindow => {
                 program.close(id);
                 Ok(())
             }
+            Command::Show(kind) => self.show_as(program, id, kind),
+            Command::Paste => {
+                Self::paste(program, id, &here);
+                Ok(())
+            }
+            Command::MainMenu => self.show_main_menu(program, id),
+            Command::FolderMenu => self.show_menu(program, id, None, About::Background),
             Command::Copy | Command::Cut => {
                 let items = self.selected(program, id)?;
                 self.copy(program, id, &items, command == Command::Cut)
             }
-            Command::Show(kind) => self.show_as(program, id, kind),
+            Command::Trash => {
+                let items = self.selected(program, id)?;
+                self.trash(program, id, &items);
+                Ok(())
+            }
+            Command::Delete => {
+                let items = self.selected(program, id)?;
+                Self::ask_to_delete(program, id, &items)
+            }
+            Command::Rename => {
+                let items = self.selected(program, id)?;
+                self.ask_to_rename(program, id, &items)
+            }
         }
     }
 
@@ -567,21 +935,28 @@ impl Quoin {
         match what {
             Happened::Changed => match (self.windows.get_mut(&id), program.window(id)) {
                 (Some(window), Some(ui)) => {
-                    window.message = None;
+                    if let Some(tab) = window.active_mut() {
+                        tab.message = None;
+                    }
                     window.show_status(ui)
                 }
                 _ => Ok(()),
             },
             Happened::Open => {
                 let items = self.selected(program, id)?;
-                let Some(window) = self.windows.get(&id) else { return Ok(()) };
-                let here = window.place.clone();
+                let Some(here) = self.place(id) else { return Ok(()) };
                 self.open_items(program, id, &items, &here)
             }
-            Happened::Menu(by) => self.show_menu(program, id, by),
+            Happened::Menu(by) => self.show_menu(program, id, by, About::Items),
             Happened::Focused => {
-                let window = self.windows.get(&id);
-                if let Some(live) = window.and_then(|window| window.live.as_ref()) {
+                let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id))
+                else {
+                    return Ok(());
+                };
+                if window.is_typing {
+                    window.stop_typing(ui)?;
+                }
+                if let Some(live) = window.active().and_then(|tab| tab.live.as_ref()) {
                     // The user may have logged in in a terminal, or used git, meanwhile.
                     live.retry();
                     live.ask_git();
@@ -593,41 +968,22 @@ impl Quoin {
 
     fn redraw_all(&self, program: &mut Program<Message>) -> Result<(), UiError> {
         for (&id, window) in &self.windows {
-            if let Some(ui) = program.window(id) {
-                let ui: &mut Ui<Message> = ui;
-                ui.update_view(window.parts.files, |files| files.change(|_, _| {}))?;
+            let Some(ui) = program.window(id) else { continue };
+            for tab in &window.tabs {
+                ui.update_view(tab.files, |files| files.change(|_, _| {}))?;
             }
         }
         Ok(())
     }
 }
 
-/// The text for items: their paths, as `host:/path` where they are on another machine.
-fn paths_text(items: &[Item]) -> String {
-    let paths: Option<Vec<_>> =
-        items.iter().map(|item| item.place.as_local().map(ToOwned::to_owned)).collect();
-    if let Some(paths) = paths {
-        return format_text(&paths);
-    }
-    let shown: Vec<String> = items.iter().map(|item| item.place.to_string()).collect();
-    shown.join("\n")
-}
-
-/// Files for the clipboard, in every format that they can be had in.
-fn offer(items: &[Item], is_cut: bool) -> Offer {
-    let places = Clip { is_cut, items: items.iter().map(|item| item.place.clone()).collect() };
-    let paths: Option<Vec<_>> =
-        items.iter().map(|item| item.place.as_local().map(ToOwned::to_owned)).collect();
-    let text = paths_text(items);
-    let mut offer = Offer::new().format(PLACES, move || format_places(&places).into_bytes());
-    if let Some(paths) = paths {
-        let uris = format_uri_list(&paths);
-        let gnome = Clip { is_cut, items: paths };
-        offer = offer
-            .format(GNOME, move || format_gnome(&gnome).into_bytes())
-            .format(URIS, move || uris.clone().into_bytes());
-    }
-    offer.text(text)
+/// An action's command for items of another machine, as a job there. None if it has none for there.
+fn run_there(action: &Action, items: &[Item], here: &Place) -> Option<Task> {
+    let path = |place: &Place| PathBuf::from(OsStr::from_bytes(place.path_there()));
+    let files: Vec<PathBuf> = items.iter().map(|item| path(&item.place)).collect();
+    let commands = action.remote_command.as_ref()?.for_files(&path(here), &files);
+    let what = items.iter().map(|item| item.place.clone()).collect();
+    Some(Task::Run { folder: here.clone(), what, commands })
 }
 
 impl App for Quoin {
@@ -641,6 +997,7 @@ impl App for Quoin {
     ) -> Result<(), UiError> {
         // Those that the user closed, or the window manager.
         self.windows.retain(|&id, _| program.is_open(id));
+        self.namings.retain(|&id, _| program.is_open(id));
         match (message, from) {
             (Message::News { window, visit, news }, _) => self.hear(program, window, visit, news),
             (Message::IconsReady, _) => self.redraw_all(program),
@@ -648,14 +1005,70 @@ impl App for Quoin {
                 self.follow_desktop(program);
                 self.redraw_all(program)
             }
+            (Message::Machine(host, state), _) => self.machine_changed(program, &host, &state),
             (Message::Start { window, token, app, items }, _) => {
                 self.start(program, window, &token, &app, &items)
             }
-            (Message::Files(what), Some(id)) => self.happened(program, id, what),
-            (Message::Do(command), Some(id)) => self.command(program, id, command),
-            (Message::Chosen(chosen), Some(id)) => self.chosen(program, id, &chosen),
-            // These come from windows alone.
-            (Message::Files(_) | Message::Do(_) | Message::Chosen(_), None) => Ok(()),
+            (Message::Job(job, report), _) => self.job_says(program, job, &report),
+            (Message::JobIsSlow(job), _) => self.show_job(program, job),
+            (Message::CancelJob(job), _) => {
+                self.setup.underway.cancel(job);
+                Ok(())
+            }
+            (Message::AnswerJob(job, choice), _) => self.answer_job(program, job, choice),
+            (Message::Delete { window, what }, _) => {
+                self.start_job(program, window, Task::Delete(what.to_vec()), None);
+                Ok(())
+            }
+            (message, Some(id)) => self.window_says(program, id, message),
+            // The rest comes from windows alone.
+            (_, None) => Ok(()),
+        }
+    }
+}
+
+impl Quoin {
+    /// Handles what comes from a window.
+    fn window_says(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        message: Message,
+    ) -> Result<(), UiError> {
+        match message {
+            Message::Files(what) => self.happened(program, id, what),
+            Message::Path(did) => self.path_did(program, id, did),
+            Message::Tab(did) => self.tab_did(program, id, did),
+            Message::Do(command) => self.command(program, id, command),
+            Message::Shortcut(command) => {
+                // While a place is typed, Shift+Delete is not for the files that are selected.
+                let is_typing = self.windows.get(&id).is_some_and(|window| window.is_typing);
+                if is_typing { Ok(()) } else { self.command(program, id, command) }
+            }
+            Message::Escape => match (self.windows.get_mut(&id), program.window(id)) {
+                (Some(window), Some(ui)) if window.is_typing => window.stop_typing(ui),
+                _ => Ok(()),
+            },
+            Message::Typed => self.typed(program, id),
+            Message::Connect(host) => self.go_home(program, id, Some(host)),
+            Message::Chosen(chosen) => self.chosen(program, id, &chosen),
+            Message::Pasted { into, asked, got } => self.pasted(program, id, into, asked, got),
+            Message::Moved { what, got } => {
+                Self::forget_moved(program, id, &what, &got);
+                Ok(())
+            }
+            Message::Named => self.named(program, id),
+            Message::News { .. }
+            | Message::IconsReady
+            | Message::DesktopChanged
+            | Message::Machine(..)
+            | Message::Start { .. }
+            | Message::Job(..)
+            | Message::JobIsSlow(_)
+            | Message::CancelJob(_)
+            | Message::AnswerJob(..)
+            | Message::Delete { .. }
+            | Message::Seen => Ok(()),
         }
     }
 }

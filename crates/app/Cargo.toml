@@ -15,8 +15,10 @@ base.workspace = true
 client.workspace = true
 desktop.workspace = true
 details.workspace = true
+fs.workspace = true
 logic.workspace = true
 paranoid-ui.workspace = true
+proto.workspace = true
 rustix.workspace = true
 view.workspace = true
 

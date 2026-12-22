@@ -3,10 +3,26 @@
 use std::sync::Arc;
 
 use desktop::{App, Applications};
-use logic::{Config, Item, MenuEntry, MenuOn, Opening, Place, SortBy, common_type, menu_entries};
+use logic::{
+    Config, Host, Item, MenuEntry, MenuOn, Opening, Place, SortBy, ViewKind, common_type,
+    menu_entries,
+};
 use paranoid_ui::{Menu, MenuItem};
 
 use crate::message::{Act, Chosen, Message};
+use crate::shortcuts::Command;
+use crate::window::Showing;
+
+/// What a menu is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum About {
+    /// What is selected.
+    Items,
+    /// The folder that is shown.
+    Background,
+    /// A folder of the path.
+    Path,
+}
 
 /// What a menu is made from.
 #[derive(Clone, Copy, Debug)]
@@ -14,8 +30,7 @@ pub(crate) struct Making<'a> {
     pub(crate) config: &'a Config,
     pub(crate) apps: &'a Applications,
     pub(crate) here: &'a Place,
-    pub(crate) sort_by: SortBy,
-    pub(crate) shows_hidden: bool,
+    pub(crate) showing: Showing,
 }
 
 /// The application that opens all of these, if opening them is that and nothing else.
@@ -61,14 +76,15 @@ impl Making<'_> {
     }
 
     fn sort_item(&self, items: &Arc<[Item]>, label: &str, by: SortBy) -> MenuItem<Message> {
-        self.item(items, label, Act::SortBy(by)).radio(self.sort_by == by)
+        self.item(items, label, Act::SortBy(by)).radio(self.showing.sort_by == by)
     }
 
-    /// The menu for `items`, or for the folder that is shown if there are none.
-    pub(crate) fn menu(&self, items: &Arc<[Item]>, is_background: bool) -> Menu<Message> {
-        let on = match items.first() {
-            Some(folder) if is_background => MenuOn::Background(folder),
-            _ => MenuOn::Items(items),
+    /// The menu for `items`, which is one folder unless they are what is selected.
+    pub(crate) fn menu(&self, items: &Arc<[Item]>, about: About) -> Menu<Message> {
+        let on = match (about, items.first()) {
+            (About::Background, Some(folder)) => MenuOn::Background(folder),
+            (About::Path, Some(folder)) => MenuOn::PathBar(folder),
+            (About::Items, _) | (_, None) => MenuOn::Items(items),
         };
         let mut menu = Menu::new();
         for entry in menu_entries(self.config, on) {
@@ -83,43 +99,92 @@ impl Making<'_> {
                     let label = app.map(|app| format!("Open With {}", app.name));
                     plain(label.as_deref().unwrap_or("Open"), Act::Open)
                 }
-                MenuEntry::OpenInTab => plain("Open in New Tab", Act::Later),
+                MenuEntry::OpenInTab => plain("Open in New Tab", Act::OpenInTab),
                 MenuEntry::OpenInWindow => plain("Open in New Window", Act::OpenInWindow),
                 MenuEntry::OpenWith => self.open_with(items),
                 MenuEntry::Run => plain("Execute", Act::Run),
                 MenuEntry::RunInTerminal => plain("Execute in Terminal", Act::RunInTerminal),
                 MenuEntry::TerminalHere => plain("Open Terminal Here", Act::TerminalHere),
                 MenuEntry::Action(action) => {
-                    // There, it is a job.
-                    let is_here = self.here.as_local().is_some();
-                    let act = Act::Action(Box::new(action.clone()));
-                    plain(&action.name, if is_here { act } else { Act::Later })
+                    plain(&action.name, Act::Action(Box::new(action.clone())))
                 }
                 MenuEntry::Cut => plain("Cut", Act::Cut).shortcut("Ctrl+X"),
                 MenuEntry::Copy => plain("Copy", Act::Copy).shortcut("Ctrl+C"),
                 MenuEntry::CopyPath => plain("Copy Full Path", Act::CopyPath),
-                MenuEntry::Paste => plain("Paste", Act::Later),
-                MenuEntry::PasteInto => plain("Paste Into Folder", Act::Later),
-                MenuEntry::Trash => plain("Move to Trash", Act::Later),
-                MenuEntry::Delete => plain("Delete", Act::Later),
-                MenuEntry::Rename => plain("Rename…", Act::Later),
-                MenuEntry::Executable => {
-                    plain("Executable", Act::Later).check(items.iter().all(Item::is_executable))
-                }
+                MenuEntry::Paste => plain("Paste", Act::Paste).shortcut("Ctrl+V"),
+                MenuEntry::PasteInto => plain("Paste Into Folder", Act::PasteInto),
+                MenuEntry::Trash => plain("Move to Trash", Act::Trash).shortcut("Delete"),
+                MenuEntry::Delete => plain("Delete", Act::Delete).shortcut("Shift+Delete"),
+                MenuEntry::Rename => plain("Rename…", Act::Rename).shortcut("F2"),
+                MenuEntry::Executable => plain("Executable", Act::Executable)
+                    .check(items.iter().all(Item::is_executable)),
                 MenuEntry::Properties => plain("Properties…", Act::Later),
-                MenuEntry::CreateFolder => plain("Create Folder…", Act::Later),
-                MenuEntry::CreateFile => plain("Create File…", Act::Later),
+                MenuEntry::CreateFolder => plain("Create Folder…", Act::CreateFolder),
+                MenuEntry::CreateFile => plain("Create File…", Act::CreateFile),
                 MenuEntry::SortByName => self.sort_item(items, "Sort by Name", SortBy::Name),
                 MenuEntry::SortByModified => {
                     self.sort_item(items, "Sort by Date Modified", SortBy::Modified)
                 }
                 MenuEntry::SortBySize => self.sort_item(items, "Sort by Size", SortBy::Size),
                 MenuEntry::ShowHidden => {
-                    plain("Show Hidden Files", Act::ToggleHidden).check(self.shows_hidden)
+                    plain("Show Hidden Files", Act::ToggleHidden).check(self.showing.shows_hidden)
                 }
             };
             menu = menu.item(item);
         }
         menu
+    }
+}
+
+/// What the window's own menu says of it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Main<'a> {
+    pub(crate) showing: Showing,
+    pub(crate) kind: ViewKind,
+    /// There is a closed tab to be had back.
+    pub(crate) can_reopen: bool,
+    pub(crate) hosts: &'a [Host],
+}
+
+impl Main<'_> {
+    fn network(&self) -> Menu<Message> {
+        let item = |host: &Host| MenuItem::new(host.as_str(), Message::Connect(host.clone()));
+        if self.hosts.is_empty() {
+            let hint = "Type host:folder in the location bar";
+            return Menu::new().item(MenuItem::new(hint, Message::Do(Command::Location)));
+        }
+        self.hosts.iter().map(item).fold(Menu::new(), Menu::item)
+    }
+
+    pub(crate) fn menu(&self) -> Menu<Message> {
+        let item = |label: &str, command| MenuItem::new(label, Message::Do(command));
+        let view = |label: &str, kind| item(label, Command::Show(kind)).radio(self.kind == kind);
+        let sort =
+            |label: &str, by| item(label, Command::SortBy(by)).radio(self.showing.sort_by == by);
+        let full_path = item("Full Path in Title Bar", Command::ToggleFullPath);
+        let hidden = item("Show Hidden Files", Command::ToggleHidden).shortcut("Ctrl+H");
+        let reopen = item("Reopen Closed Tab", Command::ReopenTab).shortcut("Ctrl+Shift+T");
+        Menu::new()
+            .item(item("New Tab", Command::NewTab).shortcut("Ctrl+T"))
+            .item(item("New Window", Command::NewWindow).shortcut("Ctrl+N"))
+            .item(MenuItem::new("Devices", Message::Seen).enabled(false))
+            .item(MenuItem::submenu("Network", self.network()))
+            .separator()
+            .item(view("Icons", ViewKind::Icons).shortcut("Ctrl+1"))
+            .item(view("Compact", ViewKind::Compact).shortcut("Ctrl+3"))
+            .separator()
+            .item(full_path.check(self.showing.has_full_path_in_title))
+            .item(hidden.check(self.showing.shows_hidden))
+            .separator()
+            .item(sort("Sort by Name", SortBy::Name))
+            .item(sort("Sort by Date Modified", SortBy::Modified))
+            .item(sort("Sort by Size", SortBy::Size))
+            .separator()
+            .item(item("Open Terminal Here", Command::Terminal).shortcut("F4"))
+            .item(item("Open Location…", Command::Location).shortcut("Ctrl+L"))
+            .separator()
+            .item(item("Close Tab", Command::CloseTab).shortcut("Ctrl+W"))
+            .item(reopen.enabled(self.can_reopen))
+            .item(item("Close Window", Command::CloseWindow).shortcut("Ctrl+Q"))
     }
 }

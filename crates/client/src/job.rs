@@ -28,6 +28,8 @@ use crate::system;
 
 /// The least time between two reports of progress.
 const PROGRESS_EVERY: Duration = Duration::from_millis(50);
+/// How often it is looked at whether a machine has answered: its first answer takes longer than that.
+const LOOK_EVERY: Duration = Duration::from_millis(10);
 /// A job goes as deep into folders as [`fs::DEPTH_MAX`] allows, and the usual 2 MiB are little for it.
 const STACK: usize = 16 << 20;
 /// Folders for what is pasted, tried before giving up. Their names are numbers in order, and only a
@@ -335,6 +337,17 @@ impl Worker {
         answer.filter(|_| !control.is_cancelled()).unwrap_or((Choice::Cancel, false))
     }
 
+    /// The connection to a machine, once that has answered. Nothing is asked of it before: what waits
+    /// to be sent would still be done there after the job was cancelled.
+    fn reach(&self, host: &Host) -> Result<Arc<Connection>, Error> {
+        let connection = self.tools.machines.connect(host)?;
+        while connection.state() == State::Connecting {
+            self.check()?;
+            thread::sleep(LOOK_EVERY);
+        }
+        Ok(connection)
+    }
+
     /// For what waits on another machine.
     fn cancelled(&self) -> impl Fn() -> bool + Send + Sync + 'static {
         let control = Arc::clone(&self.control);
@@ -445,7 +458,7 @@ impl Worker {
         match Side::of(what).ok_or_else(one_at_a_time)? {
             Side::Here(paths) => here(self, &paths, done),
             Side::There(host, paths) => {
-                let connection = self.tools.machines.connect(&host)?;
+                let connection = self.reach(&host)?;
                 self.there(&connection, there, &paths, done)
             }
         }
@@ -460,7 +473,6 @@ impl Worker {
     ) -> Result<(), Error> {
         let from =
             Side::of(what).ok_or_else(|| unsupported("Copy or move from one machine at a time"))?;
-        let machines = Arc::clone(&self.tools.machines);
         let Some(to) = into.host() else {
             let into = &path_there(into);
             let operation =
@@ -468,18 +480,18 @@ impl Worker {
             return match from {
                 Side::Here(paths) => self.here(operation, &paths, done),
                 Side::There(host, paths) => {
-                    let connection = machines.connect(&host)?;
+                    let connection = self.reach(&host)?;
                     let mut source = connection.open_session(is_move).source(self.cancelled());
                     self.from(&mut source, operation, &paths, done)
                 }
             };
         };
-        let taker = machines.connect(to)?;
+        let taker = self.reach(to)?;
         // The other machine may read these, and delete them after a move, while this lasts.
         let (paths, giver, shared) = match from {
             Side::There(host, paths) if host == *to => (paths, None, None),
             Side::There(host, paths) => {
-                let giver = machines.connect(&host)?;
+                let giver = self.reach(&host)?;
                 let session = giver.open_session(is_move);
                 let shared = taker.share(&paths, is_move, Some(session))?;
                 (paths, Some(giver), Some(shared))
@@ -506,7 +518,7 @@ impl Worker {
         done: &mut Done,
     ) -> Result<(), Error> {
         let host = over.host().ok_or_else(|| unsupported("That is on this machine"))?;
-        let connection = self.tools.machines.connect(host)?;
+        let connection = self.reach(host)?;
         let paths = [from];
         let shared = connection.share(&paths, false, None)?;
         let from_asker = Some(shared.session());
@@ -531,7 +543,7 @@ impl Worker {
             Some(Side::There(there, paths)) if there == *host => paths,
             Some(_) | None => return Err(one_at_a_time()),
         };
-        let connection = self.tools.machines.connect(host)?;
+        let connection = self.reach(host)?;
         for command in commands {
             let work = Work::Run { folder: path_there(folder), command };
             self.there(&connection, work, &paths, &mut Done::default())?;
@@ -545,7 +557,7 @@ impl Worker {
         let Some(Side::There(host, paths)) = Side::of(files.iter().map(|(place, _)| place)) else {
             return Err(unsupported("Open files from one other machine at a time"));
         };
-        let connection = self.tools.machines.connect(&host)?;
+        let connection = self.reach(&host)?;
         let mut source = connection.open_session(false).source(self.cancelled());
         // First all of their sizes, for the progress.
         let mut total = 0_u64;

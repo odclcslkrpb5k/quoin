@@ -8,12 +8,13 @@
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use app::{Clock, Icons, Message, Quoin, Setup};
+use app::{Clock, Icons, Message, Quoin, Setup, Sorry, Underway};
 use base::lock;
 use client::{Machines, Ssh, Times};
 use desktop::{Folders, IconTheme, load_config, load_types};
@@ -98,24 +99,46 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-    let machines = Machines::new(Ssh::from_env(BUILD), Times::default(), |_, _| {});
+    let to_tell = Arc::clone(&proxy);
+    let machines = Machines::new(Ssh::from_env(BUILD), Times::default(), move |host, state| {
+        if let Some(proxy) = &*lock(&to_tell) {
+            drop(proxy.send(Message::Machine(host.clone(), state.clone())));
+        }
+    });
     let clock = Clock::new(move || started.elapsed());
     let machines = Arc::new(machines);
-    let setup = Setup { folders, config, types, icons, machines, clock };
-    let ended = run(Options::new(APP_ID), move |program| {
-        *lock(&proxy) = Some(program.proxy());
-        let mut quoin = Quoin::new(setup);
-        quoin.follow_desktop(program);
-        for start in starts {
-            quoin.open(program, &start.folder, start.names)?;
-        }
-        Ok::<_, UiError>(quoin)
-    });
-    match ended {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
+    let underway = Underway::default();
+    let jobs = underway.clone();
+    let setup = Setup { folders, config, types, icons, machines, clock, underway };
+    // The jobs are still here if the windows fail: a copy that was under way is finished.
+    let ended = catch_unwind(AssertUnwindSafe(|| {
+        run(Options::new(APP_ID), |program| {
+            *lock(&proxy) = Some(program.proxy());
+            let mut quoin = Quoin::new(setup);
+            quoin.follow_desktop(program);
+            for start in starts {
+                quoin.open(program, &start.folder, start.names)?;
+            }
+            Ok::<_, UiError>(quoin)
+        })
+    }));
+    jobs.leave_alone();
+    let ended = match ended {
+        Ok(Ok(())) => ExitCode::SUCCESS,
+        Ok(Err(why)) => {
             say(&format!("quoin: {why}"));
             ExitCode::FAILURE
         }
-    }
+        Err(_) => {
+            // What the panic was has been printed, but whoever clicks on icons doesn't see that.
+            let count = jobs.count();
+            let said = run(Options::new(APP_ID), |program| Sorry::new(program, count));
+            if let Err(why) = said {
+                say(&format!("quoin: {why}"));
+            }
+            ExitCode::FAILURE
+        }
+    };
+    jobs.wait();
+    ended
 }

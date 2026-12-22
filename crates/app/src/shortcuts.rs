@@ -10,16 +10,34 @@ pub enum Command {
     Forward,
     /// To the folder that this one is in.
     Up,
+    /// To the home folder, of the machine that is being looked at.
     Home,
+    /// Lets a place be typed.
+    Location,
     ToggleHidden,
+    ToggleFullPath,
     Terminal,
+    NewTab,
+    CloseTab,
+    /// Has the tab back that was closed last.
+    ReopenTab,
+    NextTab,
+    PreviousTab,
     NewWindow,
     CloseWindow,
     Copy,
     Cut,
+    Paste,
+    Trash,
+    Delete,
+    Rename,
     Show(ViewKind),
+    SortBy(logic::SortBy),
     /// By name, by date, by size, and again.
     NextSort,
+    MainMenu,
+    /// The menu for the folder that is shown.
+    FolderMenu,
 }
 
 /// The shortcut that these keys are. The file view asks too: what is one is not for it, or
@@ -33,22 +51,31 @@ pub fn shortcut(key: Key, held: Modifiers) -> Option<Command> {
     // Caps Lock makes a letter large, and changes no shortcut.
     let letter = if let Key::Char(letter) = key { letter.to_ascii_lowercase() } else { '\0' };
     match (ctrl, alt, shift) {
+        (true, false, false) if key == Key::PageDown => Some(Command::NextTab),
+        (true, false, false) if key == Key::PageUp => Some(Command::PreviousTab),
         (true, false, false) => match letter {
             'h' => Some(Command::ToggleHidden),
+            'l' => Some(Command::Location),
+            't' => Some(Command::NewTab),
+            'w' => Some(Command::CloseTab),
             'n' => Some(Command::NewWindow),
-            // With one tab in a window, closing that is closing the window.
-            'q' | 'w' => Some(Command::CloseWindow),
+            'q' => Some(Command::CloseWindow),
             'c' => Some(Command::Copy),
             'x' => Some(Command::Cut),
+            'v' => Some(Command::Paste),
             '1' => Some(Command::Show(ViewKind::Icons)),
             '3' => Some(Command::Show(ViewKind::Compact)),
             _ => None,
         },
+        (true, false, true) if letter == 't' => Some(Command::ReopenTab),
         (false, true, false) if key == Key::Left => Some(Command::Back),
         (false, true, false) if key == Key::Right => Some(Command::Forward),
         (false, true, false) if key == Key::Up => Some(Command::Up),
         (false, true, false) if key == Key::Home => Some(Command::Home),
         (false, false, false) if key == Key::F(4) => Some(Command::Terminal),
+        (false, false, false) if key == Key::F(2) => Some(Command::Rename),
+        (false, false, false) if key == Key::Delete => Some(Command::Trash),
+        (false, false, true) if key == Key::Delete => Some(Command::Delete),
         _ => None,
     }
 }

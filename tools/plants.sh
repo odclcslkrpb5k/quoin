@@ -116,9 +116,16 @@ plant_answer_taken_on_trust() { sed -i 's/max(blue) <= alpha$/max(blue) <= alpha
 plant_nobody_asks_how_it_ended() { sed -i 's/drop(child.wait())/drop(child.try_wait())/' crates/programs/src/launch.rs; }
 plant_anybody_may_change_it() { sed -i 's/me == 0 || me == info.uid/me == 0 || me <= info.uid.max(5000)/' crates/details/src/permissions.rs; }
 plant_any_kernel() { sed -i 's/version >= OLDEST/version.0 >= OLDEST.0/' crates/serve/src/kernel.rs; }
-plant_news_of_another_folder() { sed -i 's/filter(|window| window.visit == visit)/filter(|window| window.visit >= visit)/' crates/app/src/quoin.rs; }
-plant_hidden_name_not_shown() { sed -i 's/config.shows_hidden || has_hidden;/config.shows_hidden || (has_hidden \&\& names.len() > 4096);/' crates/app/src/quoin.rs; }
+plant_news_of_another_folder() { sed -i 's/find(|tab| tab.visit == visit)/find(|tab| tab.visit >= visit)/' crates/app/src/quoin.rs; }
+plant_hidden_name_not_shown() { sed -i 's/config.shows_hidden || has_hidden,/config.shows_hidden || (has_hidden \&\& names.len() > 4096),/' crates/app/src/quoin.rs; }
 plant_lost_on_the_way_up() { sed -i 's/was.is_child_of(place).then(/(was == place).then(/' crates/app/src/quoin.rs; }
 plant_token_never_passed() { sed -i 's/("DESKTOP_STARTUP_ID", word)/("DESKTOP_STARTUP", word)/' crates/app/src/quoin.rs; }
 plant_stays_where_nothing_is() { sed -i 's/State::Gone => true,/State::Gone => self.visit > 4096,/' crates/app/src/window.rs; }
 plant_theme_anywhere() { sed -i 's|!name.contains('\''/'\'')|!name.contains('\''+'\'')|' crates/desktop/src/icons.rs; }
+plant_keys_through_the_field() { sed -i 's/if is_typing { Ok(()) }/if is_typing \&\& command == Command::Up { Ok(()) }/' crates/app/src/quoin.rs; }
+plant_enter_replaces() { sed -i '/Question::Untrashable(path) =>/,/can_be_for_all/s/default: Choice::Skip/default: Choice::Replace/' crates/app/src/words.rs; }
+plant_clears_what_is_not_its() { sed -i 's/on_it.is_cut \&\& on_it.items == what/on_it.is_cut \&\& !what.is_empty()/' crates/app/src/pasting.rs; }
+plant_ends_with_its_window() { sed -i 's/            .belongs_to(job.owner)/            .follows(job.owner)/' crates/app/src/jobs.rs; }
+plant_asks_nobody_for_ever() { sed -i 's/filter(|entry| entry.is_asking)/filter(|entry| entry.is_cancelled)/' crates/app/src/underway.rs; }
+plant_back_at_the_end() { sed -i 's/true, Some(closed.at))/true, Some(closed.at.saturating_add(9)))/' crates/app/src/quoin.rs; }
+plant_cancelled_in_vain() { sed -i 's/while connection.state() == State::Connecting {/while connection.state() == State::Connecting \&\& host.as_str().len() > 4096 {/' crates/client/src/job.rs; }

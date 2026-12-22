@@ -10,15 +10,15 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use app::{Clock, Icons, Message, News, Quoin, Seen, Setup};
+use app::{Clock, Icons, Message, News, Quoin, Seen, Setup, Underway};
 use base::lock;
-use client::{Machines, Ssh, Times};
+use client::{Machines, Met, Ssh, State, Times};
 use desktop::{Folders, load_config, load_types};
-use logic::Place;
+use logic::{Host, Place};
 use paranoid_ui::theme::CLASSIC;
 use paranoid_ui::{
-    Canvas, ClipboardAsk, Desktop, Event, FontFiles, Fonts, Key, Modifiers, MouseButton, Offer,
-    Order, Point, Program, Proxy, Size, TextSize, WindowId,
+    Canvas, ClipboardAsk, Desktop, Event, FontFiles, Fonts, Got, Key, Modifiers, MouseButton,
+    Offer, Order, Point, Program, Proxy, Rect, Selection, Size, TextSize, Want, WindowId,
 };
 use view::{Item, Update};
 
@@ -27,6 +27,8 @@ static MADE: AtomicU32 = AtomicU32::new(0);
 
 const PLAIN: Modifiers = Modifiers { shift: false, ctrl: false, alt: false, logo: false };
 const CTRL: Modifiers = Modifiers { ctrl: true, ..PLAIN };
+const SHIFT: Modifiers = Modifiers { shift: true, ..PLAIN };
+const CTRL_SHIFT: Modifiers = Modifiers { shift: true, ..CTRL };
 const ALT: Modifiers = Modifiers { alt: true, ..PLAIN };
 const SIZE: Size = Size::new(700, 440);
 /// How long something may take that happens on other threads.
@@ -37,6 +39,10 @@ struct Desk {
     program: Program<Message>,
     quoin: Quoin,
     canvas: Canvas,
+    underway: Underway,
+    /// What the window system was asked for, all but the clipboard.
+    orders: Vec<Order>,
+    clipboard: Offer,
 }
 
 impl Drop for Desk {
@@ -127,13 +133,28 @@ impl Desk {
         };
         let icons = Icons::new("hicolor", &folders, Arc::clone(&types), tell).expect("a thread");
         let icons = Arc::new(icons);
-        let ssh = Ssh { command: vec!["false".into()], serve: None, build: "b".to_owned() };
+        // A machine that never answers: its output stays open, and silent.
+        let ssh = Ssh {
+            command: ["sh", "-c", "cat > /dev/null; exit"].map(OsString::from).to_vec(),
+            serve: None,
+            build: "b".to_owned(),
+        };
         let machines = Arc::new(Machines::new(ssh, Times::default(), |_, _| {}));
         let started = Instant::now();
         let clock = Clock::new(move || started.elapsed());
-        let setup = Setup { folders, config, types, icons, machines, clock };
+        let underway = Underway::default();
+        let jobs = underway.clone();
+        let setup = Setup { folders, config, types, icons, machines, clock, underway: jobs };
         let canvas = Canvas::new(SIZE).expect("a canvas");
-        Self { root, program, quoin: Quoin::new(setup), canvas }
+        Self {
+            root,
+            program,
+            quoin: Quoin::new(setup),
+            canvas,
+            underway,
+            orders: Vec::new(),
+            clipboard: Offer::new(),
+        }
     }
 
     fn files(&self) -> PathBuf {
@@ -165,6 +186,137 @@ impl Desk {
             ui.paint(&mut self.canvas);
         }
         self.program.settle(&mut self.quoin, None).expect("no error");
+        self.obey();
+    }
+
+    /// Is the clipboard, and keeps every other order.
+    fn obey(&mut self) {
+        loop {
+            let orders = self.program.take_orders();
+            if orders.is_empty() {
+                return;
+            }
+            for order in orders {
+                match order {
+                    Order::Clipboard(_, ClipboardAsk::Offer(Selection::Clipboard, offer)) => {
+                        self.clipboard = offer;
+                    }
+                    Order::Clipboard(id, ClipboardAsk::Read(number, _, want)) => {
+                        let got = self.got(&want);
+                        let answered =
+                            self.program.clipboard_answer(&mut self.quoin, id, number, got);
+                        answered.expect("no error");
+                    }
+                    order @ (Order::Open(..)
+                    | Order::Close(_)
+                    | Order::Orphan(_)
+                    | Order::Raise(..)
+                    | Order::Attention(_)
+                    | Order::Clipboard(..)
+                    | Order::Drag(..)
+                    | Order::Give(..)
+                    | Order::Launch(..)
+                    | Order::NotLaunched(_)) => self.orders.push(order),
+                }
+            }
+        }
+    }
+
+    fn got(&self, want: &Want) -> Got {
+        let formats: Vec<String> = self.clipboard.formats().map(str::to_owned).collect();
+        match want {
+            Want::Formats if formats.is_empty() => Got::Nothing,
+            Want::Formats => Got::Formats(formats),
+            Want::FirstOf(wanted) => {
+                let first = wanted.iter().find(|format| formats.contains(format));
+                let data = first.and_then(|format| {
+                    let bytes = self.clipboard.make(format)?;
+                    Some(Got::Data { format: format.clone(), bytes })
+                });
+                data.unwrap_or(Got::Nothing)
+            }
+        }
+    }
+
+    /// The window with this title that was opened last, once there is one.
+    #[track_caller]
+    fn dialog(&mut self, title: &str) -> WindowId {
+        let mut found = None;
+        self.wait(title, |desk| {
+            let mut opened = desk.orders.iter().filter_map(|order| {
+                if let Order::Open(id, opening) = order {
+                    (opening.title == title).then_some(*id)
+                } else {
+                    None
+                }
+            });
+            found = opened.rfind(|&id| desk.program.is_open(id));
+            found.is_some()
+        });
+        found.expect("it was waited for")
+    }
+
+    /// Presses the button with this letter, as Alt and the letter do.
+    fn press(&mut self, dialog: WindowId, letter: char) {
+        self.key(dialog, Key::Char(letter), ALT);
+    }
+
+    /// Types into the field that has the keyboard, instead of all that is in it.
+    fn retype(&mut self, id: WindowId, text: &str) {
+        self.key(id, Key::Char('a'), CTRL);
+        self.letters(id, text);
+    }
+
+    #[track_caller]
+    fn wait_selected(&mut self, id: WindowId, names: &[&str]) {
+        self.wait(&format!("{names:?} selected"), |desk| desk.selected(id) == names);
+    }
+
+    #[track_caller]
+    fn wait_for_jobs(&mut self) {
+        self.wait("the jobs end", |desk| desk.underway.count() == 0);
+        // What they said last.
+        self.step();
+    }
+
+    /// Selects one item, by the mouse.
+    fn select(&mut self, id: WindowId, name: &str) {
+        let at = self.at(id, name);
+        self.click(id, at, MouseButton::Left);
+        // The next click there is not a double one.
+        self.key(id, Key::Escape, PLAIN);
+        assert_eq!(self.selected(id), [name]);
+    }
+
+    /// Keeps a picture of what was drawn last, if somebody wants to look at it.
+    fn keep(&self, name: &str) {
+        if let Some(folder) = std::env::var_os("QUOIN_PICTURES") {
+            let file = Path::new(&folder).join(format!("{name}.ppm"));
+            fs::write(file, self.canvas.to_ppm()).expect("written");
+        }
+    }
+
+    fn text_of(&self, name: &str) -> String {
+        fs::read_to_string(self.files().join(name)).expect("a file")
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.files().join(name).exists()
+    }
+
+    fn path(&mut self, id: WindowId) -> String {
+        let path = self.seen(id).path;
+        self.program.window(id).expect("open").view(path).expect("a view").labels().join("|")
+    }
+
+    /// The middle of a button of the path, in the window.
+    fn path_at(&mut self, id: WindowId, label: &str) -> Point {
+        let path = self.seen(id).path;
+        let ui = self.program.window(id).expect("open");
+        let whole = ui.rect(path).expect("a view");
+        let part = ui.view(path).expect("a view").place_of(label).expect("a button");
+        let part: Rect = part.moved(whole.x(), whole.y());
+        Point::new(part.center(1), part.middle(1))
     }
 
     #[track_caller]
@@ -258,19 +410,14 @@ impl Desk {
 
     /// What was offered to the clipboard last.
     fn offered(&mut self) -> Offer {
-        let mut offers = self.program.take_orders().into_iter().filter_map(|order| {
-            if let Order::Clipboard(_, ClipboardAsk::Offer(_, offer)) = order {
-                Some(offer)
-            } else {
-                None
-            }
-        });
-        offers.next_back().expect("an offer")
+        self.obey();
+        std::mem::take(&mut self.clipboard)
     }
 
     /// Gives a token to the application that waits for one, and says what it was started with.
     fn launched(&mut self) -> Vec<String> {
-        let mut orders = self.program.take_orders().into_iter();
+        self.obey();
+        let mut orders = std::mem::take(&mut self.orders).into_iter();
         let number =
             orders.find_map(
                 |order| {
@@ -424,9 +571,10 @@ fn opening_gives_an_application_all_its_files_at_once() {
     let started = desk.launched();
     let path = |name: &str| desk.files().join(name).display().to_string();
     assert_eq!(started, ["token-1".to_owned(), path("a.txt"), path("b.txt")]);
-    // The folders have windows of their own, and this one stays.
-    assert_eq!(desk.program.windows().len(), 3);
-    assert_eq!(desk.seen(id).place, desk.place("."));
+    // The folders have tabs of their own, and this one stays in front.
+    let seen = desk.seen(id);
+    assert_eq!(seen.tabs, [desk.place("."), desk.place("two"), desk.place("one")]);
+    assert_eq!(seen.active, 0);
 }
 
 #[test]
@@ -538,9 +686,493 @@ fn icons_and_names_are_drawn() {
         desk.key(id, Key::Char(key), CTRL);
         desk.key(id, Key::Down, PLAIN);
         desk.wait("the icons", |desk| folder_pixels(desk) >= least);
-        if let Some(folder) = std::env::var_os("QUOIN_PICTURES") {
-            let file = Path::new(&folder).join(format!("{name}.ppm"));
-            fs::write(file, desk.canvas.to_ppm()).expect("written");
-        }
+        desk.keep(name);
     }
+}
+
+#[test]
+fn tabs_open_move_and_close() {
+    let mut desk = Desk::new(&["one/", "two/", "three/", ".hidden"]);
+    let (root, one) = (desk.place("."), desk.place("one"));
+    let id = desk.open(".");
+    desk.key(id, Key::Char('t'), CTRL);
+    desk.wait_at(id, &root);
+    assert_eq!((desk.seen(id).tabs.len(), desk.seen(id).active), (2, 1));
+    // Where one tab goes, the other doesn't.
+    desk.select(id, "one");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &one);
+    desk.key(id, Key::PageUp, CTRL);
+    desk.wait_at(id, &root);
+    assert!(!desk.path(id).contains("one"), "the path is that of the tab: {}", desk.path(id));
+    assert_eq!(desk.seen(id).tabs, [root.clone(), one.clone()]);
+    // No further than the ends.
+    desk.key(id, Key::PageUp, CTRL);
+    assert_eq!(desk.seen(id).active, 0);
+    // Hidden files show in all of them.
+    desk.key(id, Key::PageDown, CTRL);
+    desk.key(id, Key::Up, ALT);
+    desk.wait_at(id, &root);
+    desk.key(id, Key::Char('h'), CTRL);
+    desk.key(id, Key::PageUp, CTRL);
+    assert_eq!(desk.names(id), ["one", "three", "two", ".hidden"]);
+    // A new tab is beside the one that it was opened from.
+    desk.select(id, "one");
+    desk.key(id, Key::Char('t'), CTRL);
+    assert_eq!((desk.seen(id).tabs.len(), desk.seen(id).active), (3, 1));
+    // The last one takes the window with it.
+    for left in [2, 1] {
+        desk.key(id, Key::Char('w'), CTRL);
+        assert_eq!(desk.seen(id).tabs.len(), left);
+    }
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.program.windows().len(), 0);
+}
+
+#[test]
+fn closed_tabs_come_back_where_they_were() {
+    let mut desk = Desk::new(&["one/", "two/"]);
+    let (root, one, two) = (desk.place("."), desk.place("one"), desk.place("two"));
+    let id = desk.open(".");
+    desk.key(id, Key::Char('t'), CTRL_SHIFT);
+    assert_eq!(desk.seen(id).tabs.len(), 1, "there is nothing to have back");
+    for name in ["one", "two"] {
+        desk.key(id, Key::Char('t'), CTRL);
+        desk.step();
+        if desk.seen(id).place != root {
+            desk.key(id, Key::Up, ALT);
+        }
+        desk.wait_at(id, &root);
+        desk.select(id, name);
+        desk.key(id, Key::Enter, PLAIN);
+        desk.wait_at(id, &desk.place(name));
+    }
+    assert_eq!(desk.seen(id).tabs, [root.clone(), one.clone(), two.clone()]);
+    desk.key(id, Key::PageUp, CTRL);
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.seen(id).place, two, "the next one is shown");
+    desk.key(id, Key::Char('t'), CTRL_SHIFT);
+    desk.wait_at(id, &one);
+    assert_eq!(desk.seen(id).tabs, [root.clone(), one, two]);
+    // Where it had been came with it.
+    desk.key(id, Key::Left, ALT);
+    desk.wait_at(id, &root);
+}
+
+#[test]
+fn the_path_leads_up_and_down_again() {
+    let mut desk = Desk::new(&[]);
+    make(&desk.root.join("home"), &["a/b/"]);
+    let home = Place::here(&desk.root.join("home")).expect("a place");
+    let (a, b) = (home.join("a".as_ref()).expect("one"), home.join("a/b".as_ref()).expect("one"));
+    let id = desk.open("../home/a/b");
+    assert_eq!(desk.path(id), "home|a|[b]");
+    let at = desk.path_at(id, "a");
+    desk.click(id, at, MouseButton::Left);
+    desk.wait_at(id, &a);
+    assert_eq!(desk.path(id), "home|[a]|b");
+    // The keyboard is with the files: this selects one, and opens it.
+    desk.letters(id, "b");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &b);
+    // Up to where home is itself only a folder.
+    for _ in 0..3 {
+        desk.key(id, Key::Up, ALT);
+    }
+    let above = Place::here(&desk.root).expect("a place");
+    desk.wait_at(id, &above);
+    assert!(desk.path(id).starts_with("File System|"), "{}", desk.path(id));
+    assert!(desk.path(id).ends_with("]|home|a|b"), "{}", desk.path(id));
+
+    // The menu of a button is about its folder.
+    let at = desk.path_at(id, "a");
+    desk.click(id, at, MouseButton::Right);
+    assert!(desk.has_menu(id));
+    // "Open in New Tab".
+    desk.choose(id, 2);
+    desk.wait_at(id, &a);
+    assert_eq!(desk.seen(id).tabs.len(), 2);
+}
+
+#[test]
+fn a_place_can_be_typed() {
+    let mut desk = Desk::new(&["sub/", "sub/x", "precious.txt"]);
+    make(&desk.root.join("home"), &["a/"]);
+    let (root, sub) = (desk.place("."), desk.place("sub"));
+    let id = desk.open(".");
+    desk.key(id, Key::Char('l'), CTRL);
+    desk.retype(id, "sub");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &sub);
+    desk.key(id, Key::Char('l'), CTRL);
+    desk.retype(id, "~/a");
+    desk.key(id, Key::Enter, PLAIN);
+    let a = Place::here(&desk.root.join("home/a")).expect("a place");
+    desk.wait_at(id, &a);
+    // Escape stays here, and gives the keyboard back to the files.
+    desk.key(id, Key::Char('l'), CTRL);
+    desk.letters(id, "/nowhere");
+    desk.key(id, Key::Escape, PLAIN);
+    assert_eq!(desk.seen(id).place, a);
+    desk.key(id, Key::Left, ALT);
+    desk.key(id, Key::Left, ALT);
+    desk.wait_at(id, &root);
+
+    // Keys that are for the text never reach the files that are selected.
+    desk.select(id, "precious.txt");
+    desk.key(id, Key::Char('c'), CTRL);
+    desk.key(id, Key::Char('l'), CTRL);
+    desk.key(id, Key::Delete, PLAIN);
+    desk.key(id, Key::Delete, PLAIN);
+    desk.key(id, Key::Delete, SHIFT);
+    desk.key(id, Key::F(2), PLAIN);
+    desk.key(id, Key::Char('v'), CTRL);
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.underway.count(), 0);
+    assert_eq!(desk.program.windows(), [id], "nothing was asked");
+    // With the keyboard at the files again, the same key does it.
+    desk.key(id, Key::Escape, PLAIN);
+    desk.key(id, Key::Delete, PLAIN);
+    desk.wait("it goes to the trash", |desk| !desk.has("precious.txt"));
+    let trashed = desk.root.join("home/.local/share/Trash/files/precious.txt");
+    desk.wait_for_jobs();
+    assert!(trashed.exists());
+}
+
+#[test]
+fn another_machines_home_is_waited_for() {
+    let mut desk = Desk::new(&[]);
+    let id = desk.open(".");
+    let host = Host::new("ws").expect("a host");
+    desk.key(id, Key::Char('l'), CTRL);
+    desk.retype(id, "ws:docs");
+    desk.key(id, Key::Enter, PLAIN);
+    assert_eq!(desk.seen(id).status, "Connecting to ws…");
+    let hello = proto::Hello {
+        version: 1,
+        build: "b".to_owned(),
+        machine: String::new(),
+        uid: 1,
+        home: "/home/other".into(),
+    };
+    let ready = State::Ready(Arc::new(Met { hello, is_this_machine: false }));
+    desk.program.proxy().send(Message::Machine(host.clone(), ready)).expect("a program");
+    desk.step();
+    let there = |path: &str| Place::there(&host, path.as_ref()).expect("a place");
+    assert_eq!(desk.seen(id).place, there("/home/other/docs"));
+    assert_eq!(desk.path(id), "ws: other|[docs]");
+    // Home is that machine's.
+    desk.key(id, Key::Home, ALT);
+    assert_eq!(desk.seen(id).place, there("/home/other"));
+}
+
+#[test]
+fn files_are_copied_moved_renamed_and_deleted() {
+    let names = ["src/", "dst/", "src/a.txt", "src/b.txt", "dst/b.txt"];
+    let mut desk = Desk::new(&names);
+    fs::write(desk.files().join("src/b.txt"), "the new one").expect("written");
+    let (src, dst) = (desk.place("src"), desk.place("dst"));
+    let id = desk.open("src");
+    desk.select(id, "a.txt");
+    desk.key(id, Key::Char('c'), CTRL);
+    desk.quoin.open(&mut desk.program, &dst, Vec::new()).expect("a window");
+    let other = *desk.program.windows().last().expect("a window");
+    desk.wait_at(other, &dst);
+    desk.key(other, Key::Char('v'), CTRL);
+    desk.wait_selected(other, &["a.txt"]);
+    assert!(desk.has("src/a.txt") && desk.has("dst/a.txt"));
+    desk.wait_for_jobs();
+
+    // Cut, where there is one of that name already.
+    desk.select(id, "b.txt");
+    desk.key(id, Key::Char('x'), CTRL);
+    desk.key(other, Key::Char('v'), CTRL);
+    let question = desk.dialog("Moving");
+    desk.press(question, 'k');
+    desk.wait_selected(other, &["b (1).txt"]);
+    desk.wait_for_jobs();
+    assert_eq!(desk.text_of("dst/b (1).txt"), "the new one");
+    assert_eq!(desk.text_of("dst/b.txt"), "hello");
+    assert!(!desk.has("src/b.txt"));
+    assert_eq!(desk.clipboard.formats().count(), 0, "it isn't there to be moved any more");
+    assert_eq!(desk.seen(id).place, src);
+
+    // The extension stays unless it is typed over.
+    desk.select(other, "a.txt");
+    desk.key(other, Key::F(2), PLAIN);
+    let rename = desk.dialog("Rename");
+    desk.letters(rename, "renamed");
+    desk.key(rename, Key::Enter, PLAIN);
+    desk.wait_selected(other, &["renamed.txt"]);
+    desk.wait_for_jobs();
+    // What isn't a name is said.
+    desk.key(other, Key::F(2), PLAIN);
+    let rename = desk.dialog("Rename");
+    desk.retype(rename, "a/b");
+    desk.key(rename, Key::Enter, PLAIN);
+    let error = desk.dialog("Can't rename");
+    desk.key(error, Key::Enter, PLAIN);
+    assert!(!desk.program.is_open(error));
+
+    // For good: only when told so.
+    desk.key(other, Key::Delete, SHIFT);
+    let delete = desk.dialog("Delete");
+    desk.key(delete, Key::Enter, PLAIN);
+    assert!(!desk.program.is_open(delete));
+    assert_eq!(desk.underway.count(), 0, "Enter is for Cancel");
+    desk.key(other, Key::Delete, SHIFT);
+    let delete = desk.dialog("Delete");
+    desk.press(delete, 'd');
+    desk.wait("it is gone", |desk| !desk.has("dst/renamed.txt"));
+    desk.wait_for_jobs();
+    let trash = desk.root.join("home/.local/share/Trash/files/renamed.txt");
+    assert!(!trash.exists());
+}
+
+#[test]
+fn one_answer_can_be_for_all() {
+    let names = ["src/", "dst/", "src/a", "src/b", "src/c", "dst/a", "dst/b", "dst/c"];
+    let mut desk = Desk::new(&names);
+    for name in ["src/a", "src/b", "src/c"] {
+        fs::write(desk.files().join(name), "new").expect("written");
+    }
+    let id = desk.open("src");
+    desk.key(id, Key::Char('a'), CTRL);
+    desk.key(id, Key::Char('c'), CTRL);
+    desk.key(id, Key::Up, ALT);
+    desk.wait_at(id, &desk.place("."));
+    desk.select(id, "dst");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &desk.place("dst"));
+    desk.key(id, Key::Char('v'), CTRL);
+    // The first alone: Enter is for Skip.
+    let first = desk.dialog("Copying");
+    desk.key(first, Key::Enter, PLAIN);
+    assert!(!desk.program.is_open(first));
+    let mut second = first;
+    desk.wait("the next question", |desk| {
+        let last = desk.program.windows().last().copied().expect("a window");
+        second = last;
+        last > first
+    });
+    desk.press(second, 'a');
+    desk.press(second, 'r');
+    desk.wait_for_jobs();
+    let texts = ["dst/a", "dst/b", "dst/c"].map(|name| desk.text_of(name));
+    assert_eq!(texts, ["hello", "new", "new"]);
+    assert_eq!(desk.program.windows(), [id], "no window of the job is left");
+}
+
+#[test]
+fn a_job_goes_on_without_its_window() {
+    let mut desk = Desk::new(&["f.txt", "sub/", "sub/f.txt"]);
+    let id = desk.open(".");
+    desk.select(id, "f.txt");
+    desk.key(id, Key::Char('c'), CTRL);
+    desk.select(id, "sub");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &desk.place("sub"));
+    desk.key(id, Key::Char('v'), CTRL);
+    let question = desk.dialog("Copying");
+    desk.program.close(id);
+    desk.step();
+    assert!(desk.program.is_open(question));
+    assert!(desk.program.is_held(), "the program waits for it");
+    desk.press(question, 'k');
+    desk.wait_for_jobs();
+    assert!(desk.has("sub/f (1).txt"));
+    assert_eq!(desk.program.windows().len(), 0);
+    assert!(!desk.program.is_held());
+}
+
+#[test]
+fn closing_a_question_cancels() {
+    let mut desk = Desk::new(&["f.txt", "sub/", "sub/f.txt"]);
+    let id = desk.open(".");
+    desk.select(id, "f.txt");
+    desk.key(id, Key::Char('x'), CTRL);
+    desk.select(id, "sub");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &desk.place("sub"));
+    desk.key(id, Key::Char('v'), CTRL);
+    let question = desk.dialog("Moving");
+    desk.key(question, Key::Escape, PLAIN);
+    desk.wait_for_jobs();
+    assert_eq!(desk.program.windows(), [id], "that isn't an error");
+    assert!(desk.has("f.txt"));
+    assert_ne!(desk.clipboard.formats().count(), 0, "it can still be pasted");
+}
+
+#[test]
+fn a_job_ends_when_nobody_is_left_to_ask() {
+    let mut desk = Desk::new(&["f.txt", "sub/", "sub/f.txt"]);
+    let id = desk.open("sub");
+    let path = desk.files().join("f.txt").display().to_string();
+    desk.clipboard =
+        Offer::new().format("text/uri-list", move || format!("file://{path}\r\n").into_bytes());
+    desk.key(id, Key::Char('v'), CTRL);
+    desk.dialog("Copying");
+    // As `main` does when the windows failed.
+    desk.underway.leave_alone();
+    desk.underway.wait();
+    assert_eq!(desk.text_of("sub/f.txt"), "hello");
+}
+
+#[test]
+fn new_things_get_a_name_that_is_free() {
+    let mut desk = Desk::new(&["New Folder/", "run.sh"]);
+    let id = desk.open(".");
+    // The menu of the folder itself, on the status line.
+    let below = Point::new(20, 420);
+    desk.click(id, below, MouseButton::Right);
+    assert!(desk.has_menu(id));
+    let place = desk.place(".");
+    let items: Arc<[logic::Item]> = Arc::new([]);
+    desk.key(id, Key::Escape, PLAIN);
+    for (act, title) in
+        [(app::Act::CreateFolder, "Create Folder"), (app::Act::CreateFile, "Create File")]
+    {
+        let chosen =
+            app::Chosen { act, label: String::new(), items: items.clone(), here: place.clone() };
+        // As if chosen in the menu, which has it at a place that settings change.
+        let ui = desk.program.window(id).expect("open");
+        let menu = paranoid_ui::Menu::new()
+            .item(paranoid_ui::MenuItem::new("x", Message::Chosen(Arc::new(chosen))));
+        ui.open_menu(menu);
+        desk.choose(id, 1);
+        let dialog = desk.dialog(title);
+        desk.key(dialog, Key::Enter, PLAIN);
+        desk.wait_for_jobs();
+    }
+    assert!(desk.files().join("New Folder (1)").is_dir());
+    assert!(desk.files().join("New File").is_file());
+}
+
+#[test]
+fn what_is_no_file_is_pasted_as_a_new_one() {
+    let mut desk = Desk::new(&["Pasted text.txt"]);
+    let id = desk.open(".");
+    desk.key(id, Key::Char('v'), CTRL);
+    assert_eq!(desk.seen(id).status, "Nothing to paste");
+    desk.clipboard = Offer::new().text("some words");
+    desk.key(id, Key::Char('v'), CTRL);
+    let dialog = desk.dialog("Save Pasted");
+    desk.key(dialog, Key::Enter, PLAIN);
+    desk.wait_selected(id, &["Pasted text (1).txt"]);
+    assert_eq!(desk.text_of("Pasted text (1).txt"), "some words");
+    // A picture is better than its text.
+    desk.clipboard = Offer::new().text("a cat").format("image/png", || vec![1, 2, 3]);
+    desk.key(id, Key::Char('v'), CTRL);
+    let dialog = desk.dialog("Save Pasted");
+    // The name without its extension is what typing replaces.
+    desk.letters(dialog, "cat");
+    desk.key(dialog, Key::Enter, PLAIN);
+    desk.wait_selected(id, &["cat.png"]);
+    assert_eq!(fs::read(desk.files().join("cat.png")).expect("a file"), [1, 2, 3]);
+    // Cancelled, nothing comes of it.
+    desk.wait_for_jobs();
+    desk.key(id, Key::Char('v'), CTRL);
+    let dialog = desk.dialog("Save Pasted");
+    desk.key(dialog, Key::Escape, PLAIN);
+    assert!(!desk.program.is_open(dialog));
+    assert_eq!(desk.underway.count(), 0);
+}
+
+#[test]
+fn a_job_that_fails_says_why() {
+    let mut desk = Desk::new(&["a.txt", "b.txt"]);
+    let id = desk.open(".");
+    desk.select(id, "a.txt");
+    desk.key(id, Key::F(2), PLAIN);
+    let rename = desk.dialog("Rename");
+    desk.letters(rename, "b");
+    desk.key(rename, Key::Enter, PLAIN);
+    let error = desk.dialog("Renaming failed");
+    desk.key(error, Key::Enter, PLAIN);
+    assert_eq!((desk.text_of("a.txt"), desk.program.windows()), ("hello".to_owned(), vec![id]));
+}
+
+/// With `QUOIN_PICTURES` set to a folder, a window with all its parts is kept there.
+#[test]
+fn a_window_with_everything_in_it() {
+    let mut desk = Desk::new(&["one/", "one/two/", "one/two/three/", "one/a.txt", "a.txt"]);
+    let id = desk.open("one/two/three");
+    desk.key(id, Key::Up, ALT);
+    desk.key(id, Key::Up, ALT);
+    desk.key(id, Key::Char('t'), CTRL);
+    desk.wait_at(id, &desk.place("one"));
+    desk.wait("the icons", |desk| folder_pixels(desk) >= 80);
+    desk.keep("window");
+    desk.key(id, Key::Char('l'), CTRL);
+    desk.keep("typing");
+    desk.key(id, Key::Escape, PLAIN);
+    desk.select(id, "a.txt");
+    desk.key(id, Key::Char('c'), CTRL);
+    desk.key(id, Key::Up, ALT);
+    desk.wait_at(id, &desk.place("."));
+    desk.key(id, Key::Char('v'), CTRL);
+    let question = desk.dialog("Copying");
+    desk.keep("question");
+    desk.press(question, 'c');
+    desk.wait_for_jobs();
+}
+
+#[test]
+fn what_was_copied_meanwhile_stays_on_the_clipboard() {
+    let mut desk = Desk::new(&["f.txt", "sub/", "sub/f.txt"]);
+    let id = desk.open(".");
+    desk.select(id, "f.txt");
+    desk.key(id, Key::Char('x'), CTRL);
+    desk.select(id, "sub");
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &desk.place("sub"));
+    desk.key(id, Key::Char('v'), CTRL);
+    let question = desk.dialog("Moving");
+    let other = b"cut\n\t/something/else".to_vec();
+    let format = "x-special/quoin-locations";
+    desk.clipboard = Offer::new().format(format, move || other.clone());
+    desk.press(question, 'r');
+    desk.wait_for_jobs();
+    assert!(!desk.has("f.txt"));
+    assert_eq!(desk.clipboard.formats().collect::<Vec<_>>(), [format]);
+}
+
+#[test]
+fn a_job_that_takes_long_shows_and_can_be_cancelled() {
+    let mut desk = Desk::new(&["f.txt"]);
+    let host = Host::new("ws").expect("a host");
+    // That machine never answers.
+    let there = Place::there(&host, "/x".as_ref()).expect("a place");
+    desk.quoin.open(&mut desk.program, &there, Vec::new()).expect("a window");
+    let id = *desk.program.windows().last().expect("a window");
+    let path = desk.files().join("f.txt").display().to_string();
+    let uris = move || format!("file://{path}\r\n").into_bytes();
+    desk.clipboard = Offer::new().format("text/uri-list", uris);
+    desk.key(id, Key::Char('v'), CTRL);
+    assert_eq!(desk.program.windows(), [id], "not at once: most jobs are done by then");
+    let progress = desk.dialog("Copying");
+    desk.keep("progress");
+    desk.press(progress, 'c');
+    desk.wait_for_jobs();
+    assert_eq!(desk.program.windows(), [id]);
+}
+
+#[test]
+fn folders_without_room_are_behind_a_button() {
+    let long = "a folder with quite a long name";
+    let names: Vec<String> = (1..=5).map(|number| format!("{long} {number}")).collect();
+    let deep = names.join("/");
+    let mut desk = Desk::new(&[&format!("{deep}/")]);
+    let id = desk.open(&deep);
+    let path = desk.path(id);
+    assert!(path.starts_with("…|"), "{path}");
+    assert!(path.ends_with(&format!("[{long} 5]")), "{path}");
+    let at = desk.path_at(id, "…");
+    desk.click(id, at, MouseButton::Left);
+    assert!(desk.has_menu(id));
+    // The root of all.
+    desk.choose(id, 1);
+    desk.wait_at(id, &Place::here("/".as_ref()).expect("a place"));
+    assert!(desk.path(id).starts_with("[File System]|"), "{}", desk.path(id));
+    assert!(desk.path(id).ends_with("|…"), "{}", desk.path(id));
 }

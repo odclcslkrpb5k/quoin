@@ -917,8 +917,16 @@ FIRST PART (browsing) written: bin `quoin-next` beside the C `quoin` until R5. M
 window (widgets, status), quoin (App: all messages), menu, icons (own thread; the folder's thread prepares the first chunk's),
 shortcuts (one table, asked by view and window), status, history, look (git colours). Tests: crates/app/tests/window.rs drives the
 real Program without a display, real folders and threads; `QUOIN_PICTURES=dir` keeps what is drawn as PPM.
-Menu entries not done yet are shown disabled (`Act::Later`): paste, trash, delete, rename, create, executable, properties, tabs,
-other application, custom actions on remote folders. Also not yet: tabs, path bar, asking for remote connections, drives, drag and drop.
+SECOND PART (tabs, path, jobs) written 2026-12-22: window (FileWindow has Tabs; history, live folder, visit and message are a tab's; order
+and hidden files the window's), path_bar (own View; folds into "…"), jobs (progress window after 500 ms or at a question; questions),
+naming (rename, create, save pasted, delete), pasting, words (texts of jobs), underway (all jobs; main's, not Quoin's), sorry (window after a panic).
+Not done yet: shown disabled (`Act::Later`): properties, other application; Devices in the menu. Also: status of remote folders (log in, reconnect),
+editing remote files, drives, drag and drop.
+The toolkit adds tabs only at the end: FileWindow::add_tab takes those behind it away and adds them again (TabIds change). Asked it for an insert.
+A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version
+queues it, and Cancel waits until ssh gives up: known, not fixed there (it goes with R5).
+Shortcuts come as Message::Shortcut and are ignored while a place is typed; Message::Do is from buttons and menus.
+CRASH TRIAL (out/crash.sh, panic put into main by hand): the copy under way was finished whole, Sorry was shown, exit 1. Xvfb needs -noreset for it.
 Icon theme: the desktop's setting (Program::desktop), followed live; without a settings daemon GTK's settings.ini (IconTheme::chosen).
 MEASURING: tools/window-bench/run.sh in `./build shell` (own Xvfb, no window manager, so "max" = normal there).
 2026-12-22, private display, medians C/Rust: names visible, 1000 files 191/56 ms; own memory 11.9/6.4 MB (1000), 30/25 MB (100k);
@@ -928,5 +936,5 @@ own memory 1000 files 9.6/4.2 MB, 100k 27.5/23.1; MAXIMISED 9.6/10.6 (WORSE) and
 toolkit's canvas, kept at 4 bytes a pixel (1920x1015 = 7.8 MB). Shown to the user, as the plan asks.
 The toolkit's session can't be read from this one (trusted devices only): ask, then watch its commits (out/ref/paranoid-ui, git fetch).
 Toolkit at 1ab575b (2026-12-22, diffs read; its docs/panics.md reviews every panic, fonts contained): on_menu, set_icon, icon_theme, selectable labels, letters. Path bar: fold into "…" (its advice).
-A PANIC in update goes through `run`. PLAN for jobs: their threads' handles belong to main, not to Quoin (the App); run inside catch_unwind,
-then join them, run a second time to say what happened, end with a failure. No Drop of Quoin may stop a copy.
+A PANIC in update goes through `run`: main catches it, Underway::leave_alone (what asks a question is cancelled), Sorry, then waits for the jobs.
+No Drop of Quoin may stop a copy.

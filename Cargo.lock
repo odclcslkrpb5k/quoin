@@ -16,8 +16,10 @@ dependencies = [
  "client",
  "desktop",
  "details",
+ "fs",
  "logic",
  "paranoid-ui",
+ "proto",
  "rustix",
  "view",
 ]
@@ -439,7 +441,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=1ab575b9800d3e5e48b15d9198c2970fb55b9bdc#1ab575b9800d3e5e48b15d9198c2970fb55b9bdc"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=3e0210277b19495aea575af4eb78f726c275c045#3e0210277b19495aea575af4eb78f726c275c045"
 dependencies = [
  "paranoid-ui-base",
  "paranoid-ui-image",
@@ -452,12 +454,12 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-base"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=1ab575b9800d3e5e48b15d9198c2970fb55b9bdc#1ab575b9800d3e5e48b15d9198c2970fb55b9bdc"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=3e0210277b19495aea575af4eb78f726c275c045#3e0210277b19495aea575af4eb78f726c275c045"
 
 [[package]]
 name = "paranoid-ui-image"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=1ab575b9800d3e5e48b15d9198c2970fb55b9bdc#1ab575b9800d3e5e48b15d9198c2970fb55b9bdc"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=3e0210277b19495aea575af4eb78f726c275c045#3e0210277b19495aea575af4eb78f726c275c045"
 dependencies = [
  "paranoid-png",
  "paranoid-ui-base",
@@ -466,7 +468,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-text"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=1ab575b9800d3e5e48b15d9198c2970fb55b9bdc#1ab575b9800d3e5e48b15d9198c2970fb55b9bdc"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=3e0210277b19495aea575af4eb78f726c275c045#3e0210277b19495aea575af4eb78f726c275c045"
 dependencies = [
  "paranoid-ui-base",
  "skrifa",
@@ -476,7 +478,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-x11"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=1ab575b9800d3e5e48b15d9198c2970fb55b9bdc#1ab575b9800d3e5e48b15d9198c2970fb55b9bdc"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=3e0210277b19495aea575af4eb78f726c275c045#3e0210277b19495aea575af4eb78f726c275c045"
 dependencies = [
  "paranoid-ui-base",
  "rustix",

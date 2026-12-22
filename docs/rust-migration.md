@@ -215,3 +215,13 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   catch it, and fail when an earlier one does. A plant that nothing catches is a missing test, not a bad plant.
 - **Evidence:** ready: `tools/plants.txt` names the stage. For the client some were first caught too early, and
   two by nothing: both were real gaps ("another build answers", "tried again quickly after success").
+
+## 27. "Cancelled" must be true
+
+- **Claim:** work that is queued for another process or machine is not cancelled by no longer waiting for it. Send
+  nothing until there is somebody to receive it, or wait until they say that they stopped.
+- **Rung:** Eliminate: before the connection stands, there is nothing queued.
+- **Evidence:** a scenario with a machine that never answers: Cancel did nothing until the connection timed out, in the
+  old program too. The obvious fix, to return at once, would have left the work in the queue, to be done as soon as the
+  machine answered.
+- **Prior art:** at-most-once delivery; Go's advice that a cancelled context doesn't undo what was sent.
