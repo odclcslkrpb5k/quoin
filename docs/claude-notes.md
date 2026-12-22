@@ -1,5 +1,12 @@
 # claude-notes
 
+**PORT TO RUST UNDER WAY (approved 2026-12-22): read docs/rust-plan.md first.** C is frozen to bug
+fixes; Rust grows in crates/. Findings go to docs/rust-migration.md. "No thumbnails, ever" (below)
+is DROPPED by the user: its reasons were security and speed, and paranoid-codecs fixes both; they
+are now the conditions for thumbnails. Toolkit: Paranoid UI (its own session, "Paranoid UI
+toolkit", cloud; reach it with SendMessage by name, read answers with list_events). User: "You will
+help shape this new toolkit": send evidence and requirements, never edit its repo.
+
 NAME: **Quoin** (user, 2026-10-14; was gbk-file). Sister project gbk-markdown -> "Galley".
 Binary `quoin`, quoin.desktop, app id io.github.odclcslkrpb5k.Quoin (= icon name, like
 Galley's io.github.odclcslkrpb5k.Galley), config ~/.config/quoin/quoin.conf
@@ -718,3 +725,12 @@ theory, backed out.) Test /window/paste-large-again: tests/clip-owner.c (separat
 detect_leaks=0 because GTK leaks 1 byte per INCR transfer (its own GtkClipboard path too)
 in unsymbolized static functions (a module suppression would hide our leaks). Mutation
 (ask straight away) fails it: "paste 2: not saved whole".
+
+## Mistake: a whole-disk search ran the user's machine out of memory (2026-12-21)
+I ran `find -L / -name NsCDE` while planning. -L from / follows links in circles and remembers
+everything: 18 GB in 36 minutes, a cartouche test run lost, and the kernel's OOM killer ended it.
+It had gone to the background and I moved on without it. The answer was in /usr/local/share/icons.
+Rules: never search from /; never -L outside a small tree; name the folders; prefix any search
+that could be long with `timeout 20`; and a command that moves to the background is still mine:
+stop it once its answer isn't needed. (Administer. An Engineer control, a hook refusing such
+searches as Galley's guard-wait does, was offered to the user.)
