@@ -1,4 +1,5 @@
 app 3
+app::bin/quoin-next 0
 app::window 13
 base 0
 base::base 8
