@@ -764,3 +764,7 @@ R0 progress: container mounts /src read-only, only out/ writable (2026-12-22; in
 to run otherwise; `./build format` alone gets a writable tree). So `./build shell` can't edit sources.
 NEXT in R0: Rust toolchain + vendored/offline crates in the image, workspace + lints + canary, tests
 that run the programs (appimage, fileops driver), gate scripts not tied to /src, harness into tools/.
+tests/programs/appimage.py: black-box tests of $QUOIN_APPIMAGE (TAP, meson test program-appimage, ~23 s
+debug), pass on C; the R1 Rust helper must pass them unchanged. Checked by planting bugs in copies
+(out/plants.sh); a plant that doesn't build proves nothing, so look for BUILD FAILED.
+Not covered there: the memory/CPU limits and the 64 MiB decompression cap. NEXT: file-operations driver.

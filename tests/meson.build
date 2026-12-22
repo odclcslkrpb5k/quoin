@@ -41,6 +41,9 @@ if not get_option('fuzzing')
     )
     test(name, exe, env : test_env, protocol : 'tap', args : ['--tap'], timeout : 120)
   endforeach
+  # The programs judged from outside, so that the same tests judge their Rust versions.
+  test('program-appimage', find_program('python3'), env : test_env, protocol : 'tap',
+    args : ['-B', files('programs/appimage.py')], depends : appimage_exe, timeout : 300)
   # Another application owning the clipboard (a picture), for /window/paste-large-again.
   clip_owner = executable('clip-owner', 'clip-owner.c', include_directories : test_inc,
     dependencies : deps)
