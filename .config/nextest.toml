@@ -1,0 +1,4 @@
+[profile.default]
+# nextest only reports a slow test, and never ends one unless told to. A decoder that loops for ever
+# is a defect to be shown, not a gate that hangs.
+slow-timeout = { period = "10s", terminate-after = 6 }

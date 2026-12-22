@@ -26,3 +26,34 @@ services:
     volumes:
       - .:/src
     command: ["format"]
+  # The Rust under crates/ (docs/rust-plan.md): an image of its own, the same rules.
+  rust: &rust
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+    image: quoin-rust:compose
+    init: true
+    network_mode: none
+    user: "${QUOIN_UID:?run through ./build}:${QUOIN_GID:?run through ./build}"
+    environment:
+      HOME: /tmp
+      GBK_VERSION: "${GBK_VERSION:?run through ./build}"
+    volumes:
+      - .:/src:ro
+      - ./out/rust:/src/.cache
+    command: ["tools/rust-gate"]
+  # Runs rustfmt and nothing else: no package's code.
+  rust-format:
+    <<: *rust
+    volumes:
+      - .:/src
+    command: ["cargo", "fmt", "--all"]
+  # Known vulnerabilities and withdrawn versions, looked up now: the one with the network.
+  rust-advisories:
+    <<: *rust
+    network_mode: bridge
+    environment:
+      HOME: /tmp
+      CARGO_HOME: /src/.cache/advisories
+      CARGO_NET_OFFLINE: "false"
+    command: ["cargo", "deny", "--locked", "check", "advisories"]

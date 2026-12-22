@@ -1,0 +1,30 @@
+# One planted bug per check of the Rust gate, and what must catch it: `name|gate step|reason`
+# (TS-5). A new check in tools/rust-gate gets a line here and a function in tools/plants.sh.
+gate: tools/rust-gate
+ceiling-seconds: 600
+
+unreviewed_tool|tool reviews|docs/tool-reviews.md has no "## 0{40}"
+inexact_pin|structure|not an exact pin: proptest
+uninherited_dependency|structure|not inherited from the workspace: proptest
+short_git_commit|structure|a git dependency with no full commit
+forgotten_crate|structure|panic-crates.txt: list formats, or say why not
+member_without_lints|workspace lints|crates/formats/Cargo.toml: has no "\[lints\] workspace = true"
+hidden_character|hidden characters|crates/formats/src/lib.rs:[0-9]+: a literal U\+202E
+unexplained_constant|constants|HEADER_LEN has no comment
+secret|secrets|AKIA
+unquoted_variable|shell scripts|SC2086
+script_not_executable|shell scripts|tools/rust-deny: not committed executable
+stale_plant|plants still apply|unformatted +the plant changed nothing
+unformatted|format|^Diff in .*/formats/src/appimage.rs
+unwrap|clippy|used `unwrap\(\)` on
+unsafe_block|clippy|usage of an `unsafe` block
+unchecked_sum|clippy|arithmetic operation that can potentially result in unexpected side-effects
+manifest_warning|clippy|unused manifest key: package.planted
+refused_licence|dependencies|license is not explicitly allowed
+dev_dependencies_unseen|dependencies|< proptest@
+debug_only|release build|planted: not in release
+new_panic|panic sites|new: +formats: formats::appimage
+image_past_the_end|tests|a_file_that_ends_with_its_program_has_no_image
+mark_unchecked|tests|only_a_marked_little_endian_program_is_one
+endless_loop|tests|TIMEOUT .*the_image_follows_the_section_headers
+lost_test|test floor|formats::appimage has 3 tests and a floor of 4

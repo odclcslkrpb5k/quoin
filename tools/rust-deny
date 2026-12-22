@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# cargo-deny on every package of the build (TC-11, TS-6). cargo-deny 0.20.2 leaves out the
+# dev-dependencies from outside the workspace, and says "licenses ok" for one it never read. So it
+# runs on a copy of the manifests that lists them as ordinary dependencies, and the packages it saw
+# must be the ones cargo builds. Advisories need the network: the supply-chain service.
+{
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(dirname "$0")/.."
+copy=.cache/deny
+rm -rf "$copy"
+mkdir -p "$copy"
+cp --parents -t "$copy" Cargo.toml Cargo.lock deny.toml crates/*/Cargo.toml
+# Cargo wants each crate to have a target.
+for manifest in "$copy"/crates/*/Cargo.toml; do
+  mkdir "$(dirname "$manifest")/src"
+  touch "$(dirname "$manifest")/src/lib.rs"
+  sed -i "s/^\[dev-dependencies\]$/[target.'cfg(all())'.dependencies]/" "$manifest"
+done
+built=$(cargo tree --workspace --locked --target x86_64-unknown-linux-gnu \
+    --edges normal,build,dev --prefix none --format '{p}' |
+  sed -nE 's/^([^ ]+) v([^ ]+).*/\1@\2/p' | sort -u)
+seen=$(cargo deny --manifest-path "$copy/Cargo.toml" --offline --locked list --format human |
+  sed -E 's/^[^:]*: //' | tr ',' '\n' | sed -E 's/^ +//' | grep -v '^$' | sort -u)
+if [[ "$seen" != "$built" ]]; then
+  printf 'cargo-deny did not see the packages that cargo builds (< built, > seen):\n'
+  diff <(printf '%s\n' "$built") <(printf '%s\n' "$seen") || true
+  exit 1
+fi
+cargo deny --manifest-path "$copy/Cargo.toml" --offline --locked check bans licenses sources
+printf '%s packages\n' "$(wc -l <<<"$built")"
+exit
+}

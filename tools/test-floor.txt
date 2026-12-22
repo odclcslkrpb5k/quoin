@@ -1,0 +1,2 @@
+formats 0
+formats::appimage 4

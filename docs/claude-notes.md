@@ -774,4 +774,15 @@ R2's Rust driver must speak the same lines. Planted bugs: out/plants2.py (19 pla
 NOT visible from outside, so R2 needs another control for each (strace test or a type that can't be
 misused): RENAME_NOREPLACE on a move's rename; O_NOFOLLOW when delete opens a folder; fsync before
 replacing a file. test-fileops.c stays until R5 (it also tests gbk_listed_unchanged directly).
-NEXT in R0: Rust toolchain in the image, workspace.
+RUST IS SET UP (2026-12-22), from the standard's starters/rust: root Cargo.toml, crates/formats (first:
+appimage::image_offset), Dockerfile.rust (own image; packages vendored into it at build, no network),
+tools/rust-gate. `./build rust` (gate, ~12 s warm), `./build prove [plant]` (25 planted bugs, 2 min),
+`./build advisories`, `./build rust-shell`. check/release run the Rust gate first.
+- Writes go to /src/.cache = out/rust. The gate reads what git TRACKS: `git add` new files first.
+- New dependency: exact pin in root Cargo.toml, then Cargo.lock must be regenerated with the network, in a
+  copy holding only manifests (done with `cargo generate-lockfile` in a cartouche-dev image, out/lock).
+- New tests: `rust-checks test-floor --record --workspace`; new panics: `panic-sites --record`; both write
+  to the tree, so run them on a copy or write the file by hand from the gate's message.
+- prove-checks isn't in the gate, only --applies-only: run `./build prove` whenever the gate changes.
+- `bash -n` misses a comment after a line-ending backslash; ShellCheck (in the Rust gate) doesn't.
+NEXT in R0: golden dumper, measurement harness into tools/, parity checklist. Then R1 (squashfs crate).

@@ -80,7 +80,6 @@ crates/
   desktop/   what GTK and GIO did besides widgets: applications, icon theme, devices, notifications
   client/    connections, folder model, jobs, edits
   app/       bin quoin: the only crate that names paranoid-ui
-  lint-canary/
 ```
 
 - **Built for the toolkit's shape from the start.** It has no callbacks: input becomes a value of our
@@ -194,7 +193,7 @@ enum Value { Text, Number, Bytes, Dimensions, Duration, Time, Fraction, Position
 Held to the Paranoid standard and its Rust appendix **as of `e7bbe77` (2026-12-22)**, re-read at the
 start of every milestone. Rust starts at the full level, with no baseline of tolerated findings.
 - **The standard's shared Rust tools** (`prove-checks`, `panic-sites`, `rust-checks`), pinned and
-  reviewed in `docs/tool-reviews.md`; plus lint set, lint canary, `unsafe` scan, exact pins,
+  reviewed in `docs/tool-reviews.md`; plus lint set (each check of the gate proved by a planted bug, `tools/plants.txt`), `unsafe` scan, exact pins,
   cargo-deny, release-profile proof and cargo-fuzz. Mutation testing per milestone.
 - **Rules that shape the code:** pure crates take the time and environment as arguments (CD-10);
   every parser counts its work and checks sizes before allocating (BD-10); the installer runs in a

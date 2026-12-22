@@ -1,0 +1,36 @@
+# shellcheck shell=bash
+# The planted bugs that tools/plants.txt names. prove-checks runs each one in a copy of the tree.
+# shellcheck disable=SC2329 # prove-checks calls each function by its name
+
+lib=crates/formats/src/lib.rs
+appimage=crates/formats/src/appimage.rs
+tests=crates/formats/tests/appimage.rs
+
+plant_unreviewed_tool() { sed -i -E 's/^(ARG PARANOID_TOOLS_REV=).*/\10000000000000000000000000000000000000000/' Dockerfile.rust; }
+plant_inexact_pin() { sed -i 's/^proptest = { version = "=/proptest = { version = "/' Cargo.toml; }
+plant_uninherited_dependency() { sed -i 's/^proptest.workspace = true/proptest = "=1.12.0"/' crates/formats/Cargo.toml; }
+plant_short_git_commit() { sed -i 's|^proptest = .*|proptest = { git = "https://example.invalid/proptest", rev = "0123456" }|' Cargo.toml; }
+plant_forgotten_crate() { sed -i '/^formats$/d' tools/panic-crates.txt; }
+plant_member_without_lints() { sed -i '/^\[lints\]/,$d' crates/formats/Cargo.toml; }
+plant_hidden_character() { printf '// \342\200\256\n' >> "$lib"; }
+plant_unexplained_constant() { sed -i '/^\/\/\/ How much of the start/,/^\/\/\/ shorter/d' "$appimage"; }
+plant_secret() { printf '// %s%s\n' AKIA ABCDEFGHIJKLMNOP >> "$lib"; }
+# shellcheck disable=SC2016 # the variable is for the planted script
+plant_unquoted_variable() { sed -i 's|^copy=.*|copy=$PWD/.cache/deny; ls $copy|' tools/rust-deny; }
+plant_script_not_executable() { chmod -x tools/rust-deny; }
+plant_stale_plant() { sed -i 's|let count = u64|let absent = u64|' tools/plants.sh; }
+plant_unformatted() { sed -i 's|^    let count = u64|    let  count = u64|' "$appimage"; }
+plant_unwrap() { sed -i 's/field(header, length)?/field(header, length).unwrap()/' "$appimage"; }
+plant_unsafe_block() { printf '\n/// Planted.\npub fn planted() {\n    unsafe { std::hint::unreachable_unchecked() }\n}\n' >> "$lib"; }
+plant_unchecked_sum() { sed -i 's/table.checked_add(length.checked_mul(count)?)?/table + length.checked_mul(count)?/' "$appimage"; }
+plant_manifest_warning() { sed -i 's/^publish.workspace = true/&\nplanted = true/' crates/formats/Cargo.toml; }
+# Both: every package here offers a choice of the two.
+plant_refused_licence() { sed -i 's/^allow = \["MIT", "Apache-2.0", /allow = [/' deny.toml; }
+plant_dev_dependencies_unseen() { sed -i '/dev-dependencies\\\]/d' tools/rust-deny; }
+plant_debug_only() { printf '\n#[cfg(not(debug_assertions))]\ncompile_error!("planted: not in release");\n' >> "$lib"; }
+# The compiler can see that `at` is never past the end, and drops the panic, unless it is hidden.
+plant_new_panic() { sed -i 's/^    bytes.get(at..)?.first_chunk().copied()/    bytes.split_at(std::hint::black_box(at)).1.first_chunk().copied()/' "$appimage"; }
+plant_image_past_the_end() { sed -i 's/(end < size)/(end <= size)/' "$appimage"; }
+plant_mark_unchecked() { sed -i "s/_, _, b'A', b'I', 2, \.\./_, _, _, b'I', 2, ../" "$appimage"; }
+plant_endless_loop() { sed -i 's/^    \/\/ Where the section headers are.*/    while std::hint::black_box(size > 0) {\n        std::hint::spin_loop();\n    }\n&/' "$appimage"; }
+plant_lost_test() { sed -i '/^fn a_file_that_ends/,/^}/d' "$tests"; sed -i 'N;/^#\[test\]\n$/d;P;D' "$tests"; }

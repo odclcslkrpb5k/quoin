@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Every tracked script, found by its #! line, passes ShellCheck and is committed executable.
+{
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(dirname "$0")/.."
+scripts=()
+bad=0
+while IFS= read -r -d '' file; do
+  if head -n1 -- "$file" | grep '^#!.*sh$' >/dev/null; then
+    scripts+=("$file")
+    if [[ "$(git ls-files --stage -- "$file")" != 100755* ]]; then
+      printf '%s: not committed executable\n' "$file"
+      bad=1
+    fi
+  fi
+done < <(git ls-files -z)
+if ((${#scripts[@]} == 0)); then
+  printf 'found no scripts\n'
+  exit 1
+fi
+shellcheck -- "${scripts[@]}" tools/plants.sh || bad=1
+printf '%s scripts\n' "${#scripts[@]}"
+exit "$bad"
+}

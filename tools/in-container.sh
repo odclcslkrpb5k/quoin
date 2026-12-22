@@ -40,6 +40,7 @@ start_x() {
   local bus
   bus=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
   export DBUS_SESSION_BUS_ADDRESS=${bus%%$'\n'*}
+  # shellcheck disable=SC2064 # now, on purpose: both are local, and gone by then
   trap "kill $pid ${bus##*$'\n'} 2>/dev/null" EXIT
   # No a11y bus or dconf in the container: keep GTK from trying (and warning).
   export NO_AT_BRIDGE=1 GTK_A11Y=none GSETTINGS_BACKEND=memory

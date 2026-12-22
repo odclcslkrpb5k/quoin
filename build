@@ -5,8 +5,14 @@
 #   ./build debug     sanitizer (ASan+UBSan) build + tests
 #   ./build analyze   GCC -fanalyzer build (any finding fails)
 #   ./build fuzz [s]  libFuzzer every target for s seconds each (default 60)
+#   ./build rust      every check of the Rust under crates/ (check and release run it first)
+#   ./build prove [plant...]
+#                     plant each bug in tools/plants.txt and see its check refuse it
+#   ./build advisories
+#                     known vulnerabilities in the Rust packages (needs the network)
+#   ./build rust-shell
 #   ./build bench     scan/sort/memory benchmark (release build, real filesystem)
-#   ./build format    rewrite the C sources with clang-format (check refuses unformatted ones)
+#   ./build format    rewrite the sources with clang-format and rustfmt (check refuses unformatted ones)
 #   ./build release   check, on a clean tree (the embedded git hash identifies the
 #                     source), then marks the hardened binary as releasable.
 #   ./build install [prefix]
@@ -27,7 +33,7 @@ cmd=${1:-}
 export QUOIN_UID QUOIN_GID GBK_VERSION
 QUOIN_UID=$(id -u)
 QUOIN_GID=$(id -g)
-GBK_VERSION=unset
+GBK_VERSION='unset'
 compose=(docker compose --project-directory "$root" -f "$root/compose.yaml")
 
 build_image() {
@@ -112,7 +118,7 @@ Install or update: \`curl -fsSL https://raw.githubusercontent.com/odclcslkrpb5k/
 }
 
 case "$cmd" in
-  check|debug|analyze|release|shell|fuzz|bench|format)
+  check|debug|analyze|release|shell|fuzz|bench|format|rust|prove|advisories|rust-shell)
     # Left by a scripted edit that didn't apply (Claude's out/edit.py): the tree is half
     # changed, so nothing built from it means anything until that is sorted out.
     if [[ -e $root/out/EDIT-FAILED ]]; then
@@ -124,7 +130,7 @@ case "$cmd" in
   install) install_release "${2:-}"; exit 0 ;;
   publish) publish_release; exit 0 ;;
   image) build_image; exit 0 ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 version=$(git -C "$root" rev-parse --short=12 HEAD)
@@ -150,8 +156,18 @@ tty=()
 
 # compose.yaml: no network (nothing can be fetched at build time), and the invoking user,
 # so build output in the repo is theirs, not root's.
+run=("${compose[@]}" run --build --quiet-build --rm "${tty[@]}")
+mkdir -p "$root/out/rust" "$root/.cache"    # else docker makes them, as root
+case "$cmd" in
+  rust) exec "${run[@]}" rust ;;
+  prove) exec "${run[@]}" rust prove-checks "${@:2}" ;;
+  advisories) exec "${run[@]}" rust-advisories ;;
+  rust-shell) exec "${run[@]}" rust bash ;;
+  format) "${run[@]}" rust-format ;;
+  check|release) "${run[@]}" rust ;;    # a failure ends this script here (set -e)
+esac
 service=build
 [[ $cmd == check || $cmd == format ]] && service=$cmd
 args=("$@")
 [[ $service == "$cmd" ]] && args=()
-exec "${compose[@]}" run --build --quiet-build --rm "${tty[@]}" "$service" "${args[@]}"
+exec "${run[@]}" "$service" "${args[@]}"

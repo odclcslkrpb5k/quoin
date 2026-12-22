@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Every check of the Rust under crates/, each judged by its own exit status, stopping at the first
+# that fails (TC-5). `./build check` and `release` run it before the C gate; `./build rust` runs it
+# alone. prove-checks runs it in copies of the tree, so nothing here may name /src.
+{
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(dirname "$0")/.."
+mkdir -p .cache
+export CARGO_TARGET_DIR="$PWD/.cache/target"
+
+step() {
+  printf '\n== %s\n' "$1"
+  shift
+  "$@"
+}
+
+# `-D warnings` does not reach what cargo says about a manifest, nor clippy about its settings.
+# shellcheck disable=SC2329 # step calls it by name
+clippy() {
+  cargo clippy --workspace --all-targets --locked -- -D warnings 2>&1 | tee .cache/clippy.log
+  if grep '^warning' .cache/clippy.log; then return 1; fi
+}
+
+step "tool reviews" rust-checks tool-reviews Dockerfile.rust 'PARANOID_TOOLS_REV='
+step "structure" tools/rust-structure
+step "workspace lints" rust-checks workspace-lints
+# Fuzzing's seeds are bytes that programs must survive, not text for a reader.
+step "hidden characters" rust-checks hidden-chars --binary '*.png' ':!tests/fuzz/seeds'
+step "constants" rust-checks constants
+step "secrets" tools/secrets
+step "shell scripts" tools/shell-scripts
+step "plants still apply" prove-checks --applies-only
+step "format" cargo fmt --all --check
+step "clippy" clippy
+step "dependencies" tools/rust-deny
+step "release build" cargo build --workspace --release --locked
+step "panic sites" panic-sites --check
+step "tests" cargo nextest run --workspace --locked --no-fail-fast
+step "test floor" rust-checks test-floor --workspace
+printf '\n== every Rust check passed\n'
+exit
+}

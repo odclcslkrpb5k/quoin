@@ -5,7 +5,7 @@ Quoin is being ported from C to Rust: docs/rust-plan.md is the approved plan.
 ## House standard (RP-6)
 
 [Paranoid](https://github.com/odclcslkrpb5k/paranoid-typescript), core plus the Rust appendix, for
-everything under `crates/`. Last read at `e7bbe775a1b3012c3766f1a127800787a9052701` (2026-12-22);
+everything under `crates/`. Last read at `a7f4ea2ce0bc3682aa1e99382f0b4e560d0919f1` (2026-12-22);
 re-read it at the start of every milestone. Send it proposals, never edit it.
 
 Deviations, by the user's decision:

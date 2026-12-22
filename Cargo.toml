@@ -1,0 +1,61 @@
+# The Rust port (docs/rust-plan.md). Checked by ./build rust; the C is built by meson.build.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"   # a build is named by its git hash
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Every version is an exact `=` pin (TC-3), and a member only inherits them: tools/rust-structure.
+[workspace.dependencies]
+# Tests only: properties of every parser (TS-16).
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+
+# Every member opts in with `[lints] workspace = true` (LN-1): rust-checks workspace-lints.
+# An exception is `#[expect(lint, reason = "...")]`, never `#[allow]`.
+[workspace.lints.rust]
+# First, so that a misspelled or renamed lint fails the build instead of warning.
+unknown_lints = { level = "deny", priority = -100 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+# Panics (ER-2). In a service that reads what strangers send, each is a way to stop it.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+panic_in_result_fn = "deny"
+unwrap_in_result = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+arithmetic_side_effects = "deny"
+# Conversions that lose a value.
+as_conversions = "deny"
+# Matches and results that hide a case.
+wildcard_enum_match_arm = "deny"
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+# A suppression expires and says why.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+# Read only here: cargo ignores a member's profile.
+[profile.release]
+# A wrong number becomes a panic that a boundary can contain (ER-7).
+overflow-checks = true
+panic = "unwind"

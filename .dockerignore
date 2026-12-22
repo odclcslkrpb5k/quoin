@@ -1,2 +1,6 @@
-# The image needs nothing from the repo (it is mounted at run time); out/ can be gigabytes.
+# The images need nothing from the repo (it is mounted at run time); out/ can be gigabytes.
 *
+# Except what says which Rust packages to fetch (Dockerfile.rust).
+!Cargo.toml
+!Cargo.lock
+!crates/*/Cargo.toml

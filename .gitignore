@@ -1,1 +1,3 @@
-out/
+/out/
+# Where the Rust checks write: out/rust, mounted here (compose.yaml).
+/.cache/

@@ -40,7 +40,9 @@ main() {
     if [[ -z ${QUOIN_ANY_OS:-} ]]; then
       local id="" ver=""
       if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091 # each system has its own
         id=$(. /etc/os-release && printf '%s' "${ID:-}")
+        # shellcheck disable=SC1091 # the same file
         ver=$(. /etc/os-release && printf '%s' "${VERSION_ID:-}")
       fi
       [[ $id == ubuntu && $ver == 26.04 ]] || die "release binaries are built for Ubuntu 26.04;
@@ -58,6 +60,7 @@ Or build from source: see https://github.com/$repo#building"
     fi
     src=$(mktemp -d)
     # Expanded now: `src` is local and gone by the time the EXIT trap runs.
+    # shellcheck disable=SC2064 # now, on purpose: the variable is local, and gone by then
     trap "rm -rf '$src'" EXIT
     local f
     for f in quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" SHA256SUMS; do

@@ -1,0 +1,31 @@
+# cargo-deny 0.20.2.
+
+[graph]
+# What the project is built for. A package of another platform is not judged.
+targets = ["x86_64-unknown-linux-gnu"]
+
+[advisories]
+yanked = "deny"
+unmaintained = "workspace"
+# A waiver names the advisory, the day it ends, at most 90 days ahead, and why (TC-10):
+#   { id = "RUSTSEC-...", reason = "expires YYYY-MM-DD: why" }
+ignore = []
+
+[licenses]
+# A licence not listed here fails until someone has read it.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+[licenses.private]
+# Our own crates are never published to a registry.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
