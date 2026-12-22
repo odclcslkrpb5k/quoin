@@ -76,3 +76,4 @@ plant_listed_twice() { sed -i 's/if !names.insert(name.clone()) {/if !names.inse
 plant_jobs_left_behind() { sed -i 's/^        self.jobs.end(JOBS_PATIENCE);/        self.jobs.end(JOBS_PATIENCE.min(Duration::ZERO));/' crates/serve/src/server.rs; }
 plant_waiting_without_limit() { sed -i 's/while waiting.left() >= FULL {/while waiting.left() >= FULL * 1000 {/' crates/peer/src/outbox.rs; }
 plant_needs_a_loader() { sed -i 's/-C target-feature=+crt-static //' tools/static-server; }
+plant_any_kernel() { sed -i 's/version >= OLDEST/version.0 >= OLDEST.0/' crates/serve/src/kernel.rs; }

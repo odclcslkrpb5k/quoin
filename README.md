@@ -43,7 +43,7 @@ To uninstall, run `rm ~/.local/bin/quoin ~/.local/bin/quoin-serve ~/.local/bin/q
 **Supported systems.** Release binaries are built on **Ubuntu 26.04, x86_64**, against
 that release's GTK and GLib. The installer refuses other systems rather than leave you a
 program that won't start. On anything else, [build from source](#building). The machines you
-browse over ssh can run **any x86_64 Linux**: quoin-serve brings everything it needs.
+browse over ssh can run **any x86_64 Linux from 5.8 on** (2020): quoin-serve brings the rest.
 
 ## What it does
 

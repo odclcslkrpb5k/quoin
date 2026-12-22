@@ -61,4 +61,5 @@ more_than_allowed|programs|not ok [0-9]+ busy
 listed_twice|programs|not ok [0-9]+ lying-window
 jobs_left_behind|programs|not ok [0-9]+ goes-away
 waiting_without_limit|programs|not ok [0-9]+ slow-window
+any_kernel|tests|only_a_linux_that_reports_lost_writes_will_do
 needs_a_loader|static server|FAIL  loads no libraries

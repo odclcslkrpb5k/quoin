@@ -844,6 +844,10 @@ out/rust/target/x86_64-unknown-linux-gnu/release (tools/static-server); glibc's 
 Judges: all C suites through QUOIN_SERVE (release build), tests/programs/serve.py (the window's end in Python; SERVE_REFEREE
 compares with the C; ONLY_RUST=1 adds memory limits); fuzz target git. Not in peer yet, for R3: restricted
 answerer, "via" a third machine, own sessions, run_job.
+KERNEL: the server refuses Linux before 5.8 (crates/serve/src/kernel.rs; syncfs hid lost writes). Planned in R2 but
+MISSED in bc0b7147c8b8, which was published without it: at each milestone's end, tick off the plan's [RT] items one by one.
+`quoin-serve --version` says "Rust". File operations also run on ext4 (TMPDIR=/src/.cache/x): faults.py all pass; three of
+fileops.py fail there in C too (relatime; trash on a bind mount). STILL NOT RUN on btrfs and FAT (needs mounting).
 Stricter than C, wanted: malformed answers and protocol errors stop jobs cleanly first; lists wait when > 4 MiB is unsent.
 Rust/C on 100k files (medians of 7): start 0.8/2.8 ms, watched 404/432 ms, memory 3.2/6.3 MiB, read 1190/1080 MB/s,
 copy 960/930 MB/s. bc0b7147c8b8 PUBLISHED 2026-12-22. NEXT: R3.

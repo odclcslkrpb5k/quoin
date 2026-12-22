@@ -372,6 +372,7 @@ serve bin=quoin-serve: <watch::git::watch::Follower<<quoin_serve::server::Server
 serve bin=quoin-serve: <watch::git::watch::Follower<<quoin_serve::server::Server>::watch::{closure#2}>>::work -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
 serve bin=quoin-serve: <watch::git::watch::Follower<<quoin_serve::server::Server>::watch::{closure#2}>>::work -> llvm.trap (through <alloc::sync::Arc as core::clone::Clone>::clone)
 serve bin=quoin-serve: <watch::git::watch::GitWatch>::poker -> llvm.trap (through <alloc::sync::Arc as core::clone::Clone>::clone)
+serve bin=quoin-serve: quoin_serve::kernel::refusal -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 serve bin=quoin-serve: quoin_serve::main -> alloc::raw_vec::handle_error (through <core::iter::adapters::skip::Skip as core::iter::traits::iterator::Iterator>::collect)
 serve bin=quoin-serve: quoin_serve::server::machine_id -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
 serve bin=quoin-serve: quoin_serve::server::serve -> alloc::raw_vec::handle_error (through alloc::fmt::format)

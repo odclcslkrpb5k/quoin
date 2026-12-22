@@ -14,7 +14,7 @@ programs 0
 programs::programs 7
 proto 0
 proto::proto 10
-serve::bin/quoin-serve 0
+serve::bin/quoin-serve 1
 squashfs 0
 squashfs::images 7
 watch 0

@@ -330,7 +330,8 @@ def test_greeting():
     server = Server()
     version = subprocess.run([SERVE, "--version"], capture_output=True, text=True, check=True).stdout
     build = version.split()[1]
-    same("version", version, f"quoin-serve {build} (protocol 4)\n")
+    language = ", Rust" if ONLY_RUST else ""        # so that no test can take one for the other
+    same("version", version, f"quoin-serve {build} (protocol 4{language})\n")
     same("greeting", server.greeting, f"QUOIN-SERVE 4 {build}".encode())
     kind, payload = server.answer(0)
     same("first", kind, "hello")
@@ -672,6 +673,14 @@ def test_slow_window():
     same("status", server.finish(), 0)
 
 
+def test_old_kernel():
+    """Its C library comes with it, so nothing else would keep it from an old Linux."""
+    p = subprocess.run(["setarch", "--uname-2.6", SERVE], stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, check=False)
+    same("status and greeting", (p.returncode, p.stdout), (1, ""))
+    check("needs 5.8 or newer" in p.stderr, "it says:", p.stderr)
+
+
 def test_few_files():
     """Out of files and threads: refused, not broken."""
     folder = make("few/")
@@ -833,6 +842,9 @@ def test_same_git():
 
 def test_same_answers():
     """Every kind of question about every kind of file."""
+    says = [subprocess.run([p, "--version"], capture_output=True, text=True, check=True).stdout
+            for p in (REFEREE, SERVE)]
+    check("Rust" not in says[0] and "Rust" in says[1], "not the C and the Rust version:", says)
     folder = make("same/")
     make("same/plain", b"x" * 5000), make("same/empty"), make("same/sub/x")
     make("same/\udcff\udcfe")
@@ -898,7 +910,7 @@ def main():
     tests = [test_greeting, test_shell, test_misunderstood, test_busy, test_sessions, test_window_reads,
              test_copy_from_the_window, test_lying_window, test_questions, test_run, test_goes_away, test_idle]
     if ONLY_RUST:
-        tests += [test_slow_window, test_few_files]
+        tests += [test_slow_window, test_few_files, test_old_kernel]
     if REFEREE:
         tests += [test_same_answers, test_same_git]
     tests = [t for t in tests if t.__name__.removeprefix("test_").replace("_", "-") in sys.argv[1:] or not sys.argv[1:]]
