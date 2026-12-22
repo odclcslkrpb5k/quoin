@@ -299,18 +299,8 @@ impl FileWindow {
         let folder = Folder::new(self.showing.sort_by, self.showing.shows_hidden);
         let files = Files::new(folder, Mode::Compact, Arc::clone(icons), clock.clone());
         let files = ui.add_view(page, files, FILES_MIN)?;
-        let id = ui.add_tab(bar, "")?;
+        let id = ui.insert_tab(bar, at, "")?;
         ui.set_tab_page(bar, id, page)?;
-        // The toolkit adds at the end only: those that belong behind it are taken away and added
-        // again.
-        for tab in self.tabs.iter_mut().skip(at) {
-            ui.remove_tab(bar, tab.id)?;
-            let was = std::mem::replace(&mut tab.id, ui.add_tab(bar, "")?);
-            ui.set_tab_page(bar, tab.id, tab.page)?;
-            if self.active == Some(was) {
-                self.active = Some(tab.id);
-            }
-        }
         let tab = Tab {
             id,
             page,

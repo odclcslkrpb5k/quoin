@@ -31,6 +31,7 @@ pub enum Command {
     Trash,
     Delete,
     Rename,
+    Properties,
     Show(ViewKind),
     SortBy(logic::SortBy),
     /// By name, by date, by size, and again.
@@ -68,6 +69,7 @@ pub fn shortcut(key: Key, held: Modifiers) -> Option<Command> {
             _ => None,
         },
         (true, false, true) if letter == 't' => Some(Command::ReopenTab),
+        (false, true, false) if key == Key::Enter => Some(Command::Properties),
         (false, true, false) if key == Key::Left => Some(Command::Back),
         (false, true, false) if key == Key::Right => Some(Command::Forward),
         (false, true, false) if key == Key::Up => Some(Command::Up),

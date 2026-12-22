@@ -30,7 +30,7 @@ watch = { path = "crates/watch" }
 paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "fe0a711ded7290005c263e65c4d8e7e34fd3dc1e" }
 paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "fe0a711ded7290005c263e65c4d8e7e34fd3dc1e" }
 # The same owner's toolkit: windows, widgets and text, no unsafe of its own. Only crates/app names it.
-paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "3e0210277b19495aea575af4eb78f726c275c045" }
+paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "f3130ac1f1b939c97c30af251e6f5fb6ea5f9ad4" }
 # SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
 resvg = { version = "=0.51.0", default-features = false }
 # System calls: file operations, and the helper's limits. The system-call filter, and the numbers of

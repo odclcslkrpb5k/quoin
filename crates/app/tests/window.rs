@@ -216,7 +216,8 @@ impl Desk {
                     | Order::Drag(..)
                     | Order::Give(..)
                     | Order::Launch(..)
-                    | Order::NotLaunched(_)) => self.orders.push(order),
+                    | Order::NotLaunched(_)
+                    | Order::Tray(_)) => self.orders.push(order),
                 }
             }
         }
@@ -578,15 +579,143 @@ fn opening_gives_an_application_all_its_files_at_once() {
 }
 
 #[test]
-fn what_cannot_be_opened_is_said() {
-    let mut desk = Desk::new(&["what.unknown"]);
+fn a_file_that_nothing_opens_asks_for_an_application() {
+    let mut desk = Desk::new(&["what.unknown", "a.txt"]);
     let id = desk.open(".");
-    desk.key(id, Key::Char('a'), CTRL);
+    desk.select(id, "what.unknown");
+    // Cancelled, nothing starts.
     desk.key(id, Key::Enter, PLAIN);
-    assert!(desk.seen(id).status.starts_with("Open: "), "{:?}", desk.seen(id));
-    // Until something else is done.
+    let dialog = desk.dialog("Open With");
+    desk.press(dialog, 'c');
+    assert!(!desk.program.is_open(dialog));
+    assert!(!desk.orders.iter().any(|order| matches!(order, Order::Launch(..))));
+    // Chosen for always, it is what opens it from then on.
+    desk.key(id, Key::Enter, PLAIN);
+    let dialog = desk.dialog("Open With");
+    desk.keep("choosing");
+    desk.press(dialog, 'a');
+    desk.press(dialog, 'o');
+    let path = desk.files().join("what.unknown").display().to_string();
+    assert_eq!(desk.launched(), ["token-1".to_owned(), path.clone()]);
+    assert!(!desk.program.is_open(dialog));
+    desk.key(id, Key::Enter, PLAIN);
+    assert_eq!(desk.launched(), ["token-1".to_owned(), path]);
+    let list = fs::read_to_string(desk.root.join("home/.config/mimeapps.list")).expect("a file");
+    assert!(list.contains("viewer.desktop"), "{list}");
+}
+
+#[test]
+fn another_application_once_is_not_for_always() {
+    let mut desk = Desk::new(&["a.txt"]);
+    let note = desk.root.join("note").display().to_string();
+    let app = format!("[Desktop Entry]\nType=Application\nName=Editor\nExec={note} edit %F\n");
+    let apps = desk.root.join("home/.local/share/applications");
+    fs::write(apps.join("editor.desktop"), app).expect("written");
+    let id = desk.open(".");
+    desk.select(id, "a.txt");
+    desk.key(id, Key::Menu, PLAIN);
+    // Into "Open With", whose last item asks for another one.
     desk.key(id, Key::Down, PLAIN);
-    assert!(desk.seen(id).status.starts_with("what.unknown  5 bytes"), "{:?}", desk.seen(id));
+    desk.key(id, Key::Down, PLAIN);
+    desk.key(id, Key::Right, PLAIN);
+    desk.key(id, Key::End, PLAIN);
+    desk.key(id, Key::Enter, PLAIN);
+    let dialog = desk.dialog("Open With");
+    // The one that opens it now comes first, then the rest.
+    desk.key(dialog, Key::Down, PLAIN);
+    desk.key(dialog, Key::Enter, PLAIN);
+    let path = desk.files().join("a.txt").display().to_string();
+    assert_eq!(desk.launched(), ["token-1", "edit", &path]);
+    desk.key(id, Key::Enter, PLAIN);
+    assert_eq!(desk.launched(), ["token-1", &path]);
+}
+
+fn field(desk: &Desk, id: WindowId, label: &str) -> Option<String> {
+    let seen = desk.quoin.seen_properties(id)?;
+    seen.fields.into_iter().find(|(name, _)| *name == label).map(|(_, value)| value)
+}
+
+#[test]
+fn properties_say_what_a_file_is_and_who_may_use_it() {
+    let mut desk = Desk::new(&["notes.txt", "sub/"]);
+    let notes = desk.files().join("notes.txt");
+    let mode = |mode| fs::set_permissions(&notes, PermissionsExt::from_mode(mode));
+    // Setuid is not theirs to change, and stays.
+    mode(0o4640).expect("ours");
+    let id = desk.open(".");
+    desk.select(id, "notes.txt");
+    desk.key(id, Key::Enter, ALT);
+    let window = desk.dialog("notes.txt Properties");
+    desk.wait("it is read", |desk| field(desk, window, "Name").is_some());
+    desk.keep("properties");
+    assert_eq!(field(&desk, window, "Name").as_deref(), Some("notes.txt"));
+    assert_eq!(field(&desk, window, "Location"), Some(desk.files().display().to_string()));
+    assert_eq!(field(&desk, window, "Size").as_deref(), Some("5 bytes (5 bytes)"));
+    assert!(field(&desk, window, "Owner").is_some_and(|owner| owner.ends_with(')')), "a name");
+    let octal = |desk: &Desk| desk.quoin.seen_properties(window).expect("open").octal;
+    assert_eq!(octal(&desk).as_deref(), Some("640"));
+    // Nothing to apply yet.
+    desk.press(window, 'a');
+    assert_eq!(desk.underway.count(), 0);
+    // The owner may run it, and others may read it.
+    for number in [2, 6] {
+        let toggle = desk.quoin.seen_properties(window).expect("open").toggles[number];
+        let rect = desk.program.window(window).expect("open").rect(toggle).expect("a box");
+        desk.click(window, Point::new(rect.center(1), rect.middle(1)), MouseButton::Left);
+    }
+    assert_eq!(octal(&desk).as_deref(), Some("744"));
+    let now = || fs::metadata(&notes).expect("a file").permissions().mode() & 0o7777;
+    assert_eq!(now(), 0o4640, "nothing changes before it is applied");
+    desk.press(window, 'a');
+    desk.wait("it is applied", |_| now() == 0o4744);
+    // It is read again: there is nothing more to apply.
+    desk.wait("it is read again", |desk| {
+        desk.quoin.seen_properties(window).is_some_and(|seen| !seen.can_apply && seen.asked == 2)
+    });
+    desk.key(window, Key::Escape, PLAIN);
+    assert!(!desk.program.is_open(window));
+
+    // Without a selection it is about the folder, which has no size.
+    desk.key(id, Key::Escape, PLAIN);
+    desk.key(id, Key::Up, ALT);
+    let root = Place::here(&desk.root).expect("a place");
+    desk.wait_at(id, &root);
+    desk.key(id, Key::Left, ALT);
+    let files = desk.place(".");
+    desk.wait_at(id, &files);
+    desk.key(id, Key::Char('a'), CTRL);
+    desk.key(id, Key::Enter, ALT);
+    assert_eq!(desk.seen(id).status, "Properties: select one item");
+}
+
+#[test]
+fn properties_of_the_folder_close_with_its_window() {
+    let mut desk = Desk::new(&[]);
+    let id = desk.open(".");
+    desk.key(id, Key::Enter, ALT);
+    let window = desk.dialog("files Properties");
+    desk.wait("it is read", |desk| field(desk, window, "Type").is_some());
+    assert_eq!(field(&desk, window, "Type").as_deref(), Some("Folder"));
+    assert_eq!(field(&desk, window, "Size"), None);
+    desk.key(id, Key::Char('q'), CTRL);
+    desk.step();
+    assert_eq!(desk.program.windows(), []);
+}
+
+#[test]
+fn properties_of_what_is_gone_say_so() {
+    let mut desk = Desk::new(&["a.txt"]);
+    let id = desk.open(".");
+    desk.select(id, "a.txt");
+    fs::remove_file(desk.files().join("a.txt")).expect("ours");
+    // The window hasn't heard of it yet.
+    desk.program.event(&mut desk.quoin, id, Event::Key(Key::Enter, ALT), None).expect("no error");
+    desk.obey();
+    let window = desk.dialog("a.txt Properties");
+    desk.wait("the reason", |desk| {
+        let seen = desk.quoin.seen_properties(window).expect("open");
+        seen.status.starts_with("Can't read details: ")
+    });
 }
 
 #[test]

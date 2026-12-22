@@ -122,10 +122,12 @@ plant_lost_on_the_way_up() { sed -i 's/was.is_child_of(place).then(/(was == plac
 plant_token_never_passed() { sed -i 's/("DESKTOP_STARTUP_ID", word)/("DESKTOP_STARTUP", word)/' crates/app/src/quoin.rs; }
 plant_stays_where_nothing_is() { sed -i 's/State::Gone => true,/State::Gone => self.visit > 4096,/' crates/app/src/window.rs; }
 plant_theme_anywhere() { sed -i 's|!name.contains('\''/'\'')|!name.contains('\''+'\'')|' crates/desktop/src/icons.rs; }
-plant_keys_through_the_field() { sed -i 's/if is_typing { Ok(()) }/if is_typing \&\& command == Command::Up { Ok(()) }/' crates/app/src/quoin.rs; }
+plant_keys_through_the_field() { sed -i '/let is_typing = /s/|window| window.is_typing/|it| it.tabs.is_empty()/' crates/app/src/quoin.rs; }
 plant_enter_replaces() { sed -i '/Question::Untrashable(path) =>/,/can_be_for_all/s/default: Choice::Skip/default: Choice::Replace/' crates/app/src/words.rs; }
 plant_clears_what_is_not_its() { sed -i 's/on_it.is_cut \&\& on_it.items == what/on_it.is_cut \&\& !what.is_empty()/' crates/app/src/pasting.rs; }
 plant_ends_with_its_window() { sed -i 's/            .belongs_to(job.owner)/            .follows(job.owner)/' crates/app/src/jobs.rs; }
 plant_asks_nobody_for_ever() { sed -i 's/filter(|entry| entry.is_asking)/filter(|entry| entry.is_cancelled)/' crates/app/src/underway.rs; }
-plant_back_at_the_end() { sed -i 's/true, Some(closed.at))/true, Some(closed.at.saturating_add(9)))/' crates/app/src/quoin.rs; }
+plant_back_at_the_end() { sed -i 's/history: tab.history, at });/history: tab.history, at: 9 });/' crates/app/src/window.rs; }
 plant_cancelled_in_vain() { sed -i 's/while connection.state() == State::Connecting {/while connection.state() == State::Connecting \&\& host.as_str().len() > 4096 {/' crates/client/src/job.rs; }
+plant_applied_too_soon() { sed -i 's/let changed = window.permissions.as_ref().filter(|permissions| permissions.is_changed());/let changed = window.permissions.as_ref();/' crates/app/src/properties.rs; }
+plant_once_is_always() { sed -i 's/choose(app, name, is_default)/choose(app, name, is_default || !name.is_empty())/' crates/app/src/choosing.rs; }

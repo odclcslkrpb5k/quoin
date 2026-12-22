@@ -18,6 +18,7 @@ use paranoid_ui::{
 };
 use view::{Folder, Update};
 
+use crate::choosing::Choosing;
 use crate::files::{Clock, Files};
 use crate::icons::Icons;
 use crate::jobs::Shown;
@@ -25,6 +26,7 @@ use crate::menu::{About, Main, Making};
 use crate::message::{Act, Chosen, Happened, Message, News, PathDid, TabDid};
 use crate::naming::Naming;
 use crate::path_bar::PathBar;
+use crate::properties::Properties;
 use crate::shortcuts::Command;
 use crate::underway::{JobId, Underway};
 use crate::window::{FileWindow, Showing, mode, next_sort};
@@ -52,6 +54,8 @@ pub struct Quoin {
     homes: BTreeMap<String, Place>,
     /// The windows that ask for a name.
     pub(crate) namings: BTreeMap<WindowId, Naming>,
+    pub(crate) properties: BTreeMap<WindowId, Properties>,
+    pub(crate) choosings: BTreeMap<WindowId, Choosing>,
     pub(crate) jobs: BTreeMap<JobId, Shown>,
 }
 
@@ -97,6 +101,8 @@ impl Quoin {
             windows: BTreeMap::new(),
             homes: BTreeMap::new(),
             namings: BTreeMap::new(),
+            properties: BTreeMap::new(),
+            choosings: BTreeMap::new(),
             jobs: BTreeMap::new(),
         }
     }
@@ -620,12 +626,12 @@ impl Quoin {
     }
 
     /// The applications as they are now: the user may have installed one a moment ago.
-    fn applications(&self) -> Applications {
+    pub(crate) fn applications(&self) -> Applications {
         Applications::load(&self.setup.folders)
     }
 
     /// Asks for the token that brings an application's window to the front, and then starts it.
-    fn launch(
+    pub(crate) fn launch(
         program: &mut Program<Message>,
         id: WindowId,
         app: Arc<Application>,
@@ -677,7 +683,7 @@ impl Quoin {
             return self.go(program, id, &only.place, &Going::On);
         }
         let apps = self.applications();
-        let mut for_apps = Vec::new();
+        let (mut for_apps, mut unknown) = (Vec::new(), Vec::new());
         for item in items {
             let opening = item.opening();
             match opening {
@@ -690,6 +696,13 @@ impl Quoin {
                     let run = self.with_starter(&apps, &[], run);
                     self.report(program, id, &item.shown, run)?;
                 }
+                // Which one, the user says.
+                Opening::WithApplication
+                    if item.place.host().is_none()
+                        && apps.default_for(&item.type_name).is_none() =>
+                {
+                    unknown.push(item.clone());
+                }
                 Opening::WithApplication => for_apps.push(item.clone()),
             }
         }
@@ -698,10 +711,10 @@ impl Quoin {
                 for (app, items) in groups {
                     Self::launch(program, id, app, items.into());
                 }
-                Ok(())
             }
-            Err(error) => self.report(program, id, "Open", Err(error)),
+            Err(error) => self.report(program, id, "Open", Err(error))?,
         }
+        self.choose_app(program, id, unknown.into())
     }
 
     // ---- menus
@@ -830,7 +843,8 @@ impl Quoin {
                 }
                 return Ok(());
             }
-            Act::Later => return Ok(()),
+            Act::OtherApplication => return self.choose_app(program, id, Arc::clone(items)),
+            Act::Properties => return self.show_properties(program, id, items, here),
             Act::Run | Act::RunInTerminal => self.with_starter(&apps, &[], |with| {
                 items.iter().try_for_each(|item| with.run(item, *act == Act::RunInTerminal, here))
             }),
@@ -919,6 +933,10 @@ impl Quoin {
                 let items = self.selected(program, id)?;
                 Self::ask_to_delete(program, id, &items)
             }
+            Command::Properties => {
+                let items = self.selected(program, id)?;
+                self.show_properties(program, id, &items, &here)
+            }
             Command::Rename => {
                 let items = self.selected(program, id)?;
                 self.ask_to_rename(program, id, &items)
@@ -998,6 +1016,8 @@ impl App for Quoin {
         // Those that the user closed, or the window manager.
         self.windows.retain(|&id, _| program.is_open(id));
         self.namings.retain(|&id, _| program.is_open(id));
+        self.properties.retain(|&id, _| program.is_open(id));
+        self.choosings.retain(|&id, _| program.is_open(id));
         match (message, from) {
             (Message::News { window, visit, news }, _) => self.hear(program, window, visit, news),
             (Message::IconsReady, _) => self.redraw_all(program),
@@ -1010,6 +1030,9 @@ impl App for Quoin {
                 self.start(program, window, &token, &app, &items)
             }
             (Message::Job(job, report), _) => self.job_says(program, job, &report),
+            (Message::Known { window, asked, known }, _) => {
+                self.properties_known(program, window, asked, &known)
+            }
             (Message::JobIsSlow(job), _) => self.show_job(program, job),
             (Message::CancelJob(job), _) => {
                 self.setup.underway.cancel(job);
@@ -1058,12 +1081,16 @@ impl Quoin {
                 Ok(())
             }
             Message::Named => self.named(program, id),
+            Message::Permit(class, right, on) => self.permit(program, id, class, right, on),
+            Message::ApplyPermissions => self.apply_permissions(program, id),
+            Message::AppChosen => self.app_chosen(program, id),
             Message::News { .. }
             | Message::IconsReady
             | Message::DesktopChanged
             | Message::Machine(..)
             | Message::Start { .. }
             | Message::Job(..)
+            | Message::Known { .. }
             | Message::JobIsSlow(_)
             | Message::CancelJob(_)
             | Message::AnswerJob(..)

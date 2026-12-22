@@ -436,17 +436,7 @@ impl Files {
 
     /// What Properties shows.
     pub fn info(self: &Arc<Self>, channel: u64, path: PathBuf) {
-        self.start(
-            channel,
-            |_| Ok(()),
-            move |_, ()| {
-                let mut info = fs::info(&path)?;
-                info.owner = programs::user_name(info.uid);
-                info.group = programs::group_name(info.gid);
-                info.git = git_of(&path, &info);
-                Ok(Some(Message::Info(info)))
-            },
-        );
+        self.start(channel, |_| Ok(()), move |_, ()| Ok(Some(Message::Info(info(&path)?))));
     }
 
     /// Where a path leads, links and all.
@@ -470,6 +460,18 @@ impl Files {
             reading.change(|allowed| allowed.is_cancelled = true);
         }
     }
+}
+
+/// What Properties shows of a file on this machine. Asks git: it takes a moment.
+///
+/// # Errors
+/// What the system says.
+pub fn info(path: &Path) -> Result<base::Info, Error> {
+    let mut info = fs::info(path)?;
+    info.owner = programs::user_name(info.uid);
+    info.group = programs::group_name(info.gid);
+    info.git = git_of(path, &info);
+    Ok(info)
 }
 
 fn git_of(path: &Path, info: &base::Info) -> Option<GitFile> {

@@ -2,14 +2,16 @@
 
 use std::sync::Arc;
 
-use base::{Choice, GitFolder};
+use base::{Choice, Error, GitFolder};
 use client::{Ended, Report, State};
 use desktop::App;
+use details::{Class, Right};
 use logic::{Action, Host, Item, Place, SortBy};
 use paranoid_ui::{Got, LaunchToken, Rect, TabId, WindowId};
 use view::Update;
 
 use crate::path_bar::Crumb;
+use crate::properties::Known;
 use crate::shortcuts::Command;
 use crate::underway::JobId;
 
@@ -75,6 +77,17 @@ pub enum Message {
         window: WindowId,
         what: Arc<[Place]>,
     },
+    /// What was read for a Properties window, when it asked for the nth time.
+    Known {
+        window: WindowId,
+        asked: u64,
+        known: Arc<Result<Known, Error>>,
+    },
+    /// A box of the permissions was ticked, or not any more.
+    Permit(Class, Right, bool),
+    ApplyPermissions,
+    /// The selected application is the one.
+    AppChosen,
     /// Something was read: there is nothing to do.
     Seen,
 }
@@ -166,6 +179,7 @@ pub enum Act {
     CreateFolder,
     SortBy(SortBy),
     ToggleHidden,
-    /// Not in this version yet: shown, so that nothing is thought forgotten, but can't be chosen.
-    Later,
+    /// Asks which.
+    OtherApplication,
+    Properties,
 }

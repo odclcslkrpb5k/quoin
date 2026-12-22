@@ -48,14 +48,13 @@ fn common_app(apps: &Applications, items: &[Item]) -> Option<Arc<App>> {
 
 impl Making<'_> {
     fn item(&self, items: &Arc<[Item]>, label: &str, act: Act) -> MenuItem<Message> {
-        let is_enabled = act != Act::Later;
         let chosen = Chosen {
             act,
             label: label.to_owned(),
             items: Arc::clone(items),
             here: self.here.clone(),
         };
-        MenuItem::new(label, Message::Chosen(Arc::new(chosen))).enabled(is_enabled)
+        MenuItem::new(label, Message::Chosen(Arc::new(chosen)))
     }
 
     fn open_with(&self, items: &Arc<[Item]>) -> MenuItem<Message> {
@@ -71,7 +70,7 @@ impl Making<'_> {
         }
         MenuItem::submenu(
             "Open With",
-            menu.item(self.item(items, "Other Application…", Act::Later)),
+            menu.item(self.item(items, "Other Application…", Act::OtherApplication)),
         )
     }
 
@@ -118,7 +117,9 @@ impl Making<'_> {
                 MenuEntry::Rename => plain("Rename…", Act::Rename).shortcut("F2"),
                 MenuEntry::Executable => plain("Executable", Act::Executable)
                     .check(items.iter().all(Item::is_executable)),
-                MenuEntry::Properties => plain("Properties…", Act::Later),
+                MenuEntry::Properties => {
+                    plain("Properties…", Act::Properties).shortcut("Alt+Enter")
+                }
                 MenuEntry::CreateFolder => plain("Create Folder…", Act::CreateFolder),
                 MenuEntry::CreateFile => plain("Create File…", Act::CreateFile),
                 MenuEntry::SortByName => self.sort_item(items, "Sort by Name", SortBy::Name),

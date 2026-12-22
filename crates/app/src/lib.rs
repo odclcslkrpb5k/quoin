@@ -2,6 +2,7 @@
 //! or a click is worked out elsewhere (`view`, `logic`); what takes time happens on other threads
 //! (`client`, `desktop`), and comes back as a [`Message`].
 
+mod choosing;
 mod files;
 mod history;
 mod icons;
@@ -12,6 +13,7 @@ mod message;
 mod naming;
 mod pasting;
 mod path_bar;
+mod properties;
 mod quoin;
 mod shortcuts;
 mod sorry;
@@ -24,6 +26,7 @@ pub use files::{Clock, Files};
 pub use icons::Icons;
 pub use message::{Act, Asked, Chosen, Happened, Message, News, PathDid, TabDid};
 pub use path_bar::{Crumb, PathBar};
+pub use properties::{Known, SeenProperties};
 pub use quoin::{Quoin, Seen, Setup};
 pub use shortcuts::{Command, shortcut};
 pub use sorry::Sorry;

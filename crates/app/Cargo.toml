@@ -18,6 +18,7 @@ details.workspace = true
 fs.workspace = true
 logic.workspace = true
 paranoid-ui.workspace = true
+peer.workspace = true
 proto.workspace = true
 rustix.workspace = true
 view.workspace = true

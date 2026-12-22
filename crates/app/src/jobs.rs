@@ -158,6 +158,8 @@ impl Quoin {
                     program.close(bar.window);
                 }
                 self.show_done(program, &job, done)?;
+                // Well or not: it shows what the file has now.
+                self.read_properties(program, job.owner);
                 match result {
                     Ok(()) => {
                         if let Some(what) = job.cut {

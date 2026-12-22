@@ -920,9 +920,13 @@ real Program without a display, real folders and threads; `QUOIN_PICTURES=dir` k
 SECOND PART (tabs, path, jobs) written 2026-12-22: window (FileWindow has Tabs; history, live folder, visit and message are a tab's; order
 and hidden files the window's), path_bar (own View; folds into "…"), jobs (progress window after 500 ms or at a question; questions),
 naming (rename, create, save pasted, delete), pasting, words (texts of jobs), underway (all jobs; main's, not Quoin's), sorry (window after a panic).
-Not done yet: shown disabled (`Act::Later`): properties, other application; Devices in the menu. Also: status of remote folders (log in, reconnect),
+THIRD PART: properties (reads on a thread of its own, peer::info for files here; again after each job of its window; asked = nth reading)
+and choosing (Open With > Other…, and what nothing opens: the current default first, recommended ones bold, then all).
+As in GIO, an application chosen ONCE for a type that had none opens it from then on: it is the only one associated.
+Not done yet: Devices in the menu. Also: status of remote folders (log in, reconnect),
 editing remote files, drives, drag and drop.
-The toolkit adds tabs only at the end: FileWindow::add_tab takes those behind it away and adds them again (TabIds change). Asked it for an insert.
+Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
+MEASURE on the desktop again, wheel included (ask first).
 A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version
 queues it, and Cancel waits until ssh gives up: known, not fixed there (it goes with R5).
 Shortcuts come as Message::Shortcut and are ignored while a place is typed; Message::Do is from buttons and menus.

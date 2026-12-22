@@ -12,7 +12,7 @@ mod machine;
 mod outbox;
 
 pub use asker::{Asked, Asker, Made, Session, Use};
-pub use files::{Files, Shared};
+pub use files::{Files, Shared, info};
 pub use jobs::Jobs;
 pub use machine::machine_id;
 pub use outbox::Outbox;
