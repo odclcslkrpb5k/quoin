@@ -80,9 +80,9 @@ plant_path_of_another_machine() { sed -i 's/self.host.is_none().then_some(&\*sel
 plant_option_as_a_machine() { sed -i "s/!name.starts_with('-')/!name.starts_with('=')/" crates/logic/src/place.rs; }
 plant_file_of_another_machine() { sed -i 's/(host.is_empty() || host == b"localhost")/(host.len() < 50)/' crates/logic/src/clipboard.rs; }
 plant_handle_to_another_file() { sed -i 's/slot.generation.checked_add(1)/slot.generation.checked_add(0)/' crates/view/src/folder.rs; }
-plant_gone_stays_selected() { sed -i 's/self.selected.retain(|&handle| is_shown(handle));/self.selected.retain(|\&handle| is_shown(handle) || true);/' crates/view/src/shown.rs; }
+plant_gone_stays_selected() { sed -i 's/self.selected.retain(|&handle| is_shown(handle));/self.selected.retain(|\&handle| is_shown(handle) || folder.len() < usize::MAX);/' crates/view/src/shown.rs; }
 plant_click_on_the_unseen() { sed -i '/pub fn item_at/,/^    }/s/if self.is_stale {/if self.is_stale \&\& x < 0 {/' crates/view/src/shown.rs; }
 plant_opens_what_moved_there() { sed -i 's/ && self.cursor == Some(item);/ \&\& self.cursor.is_some();/' crates/view/src/shown.rs; }
-plant_layout_scrolls() { sed -i 's/self.position = self.anchored();/self.position = self.position.clamp(0, self.end());/' crates/view/src/shown.rs; }
+plant_layout_scrolls() { sed -i 's/self.position = self.anchored();/self.position = if self.anchored() < 0 { 0 } else { self.position.clamp(0, self.end()) };/' crates/view/src/shown.rs; }
 plant_run_from_elsewhere() { sed -i 's/entry.works_elsewhere()/entry != E::Run/' crates/logic/src/menu.rs; }
 plant_any_kernel() { sed -i 's/version >= OLDEST/version.0 >= OLDEST.0/' crates/serve/src/kernel.rs; }
