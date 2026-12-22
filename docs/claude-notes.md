@@ -807,4 +807,11 @@ FUZZING: `./build fuzz-rust [s]` (tools/rust-fuzz, fuzz/, its own Cargo.lock, im
 Dockerfile.rust); check/release run it 20 s a target. Four targets, no crash yet; a planted panic is caught.
 Changing Cargo.lock means changing fuzz/Cargo.lock too (copy it there, then `cargo metadata`).
 R1 IS DONE but for publishing (the user's word) and a long fuzz run.
+PARANOID UI (2026-12-22): at 816aca8b726954d74126e2d7a05efc182088aa35 fallback fonts are read in parts, the idle
+shm copy is dropped after 1 s, _NET_WM_PID set, menus + clipboard done. Measured again (docs/view-trial.md; out/trial/
+run2.sh, bulk2.sh, sum2.py): memory now equals C's maximised, a third of it at 700x440; 100k names is R3's.
+f2e34f106d6e PUBLISHED 2026-12-22 (git crash fix, Rust quoin-appimage). Its docs/windows.md reviewed; asked for: on_closed says which
+window, opening against a closed parent isn't an error, a Send keep-alive guard instead of
+ends_with_last_window, keyboard for windows that late answers open, focused()/last_used(), windows() a Vec.
+Losing X: edits are safe (copy + record on disk); run must return normally so our Drop cancels jobs.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.
