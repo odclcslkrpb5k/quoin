@@ -11,6 +11,7 @@ use rustix::fs::AtFlags;
 use rustix::io::Errno;
 
 use crate::DEPTH_MAX;
+use crate::reach::Reach;
 use crate::run::{Flow, Run, Stop, too_deep};
 use crate::sys::{self, Walk};
 
@@ -166,15 +167,14 @@ impl<'a> Removal<'a> {
     }
 }
 
-/// Deletes `path` and everything in it, but only what `unchanged` vouches for. For a move from another
+/// Deletes `original` and everything in it, but only what `unchanged` vouches for. For a move from another
 /// machine, on the one that holds the original.
 ///
 /// # Errors
 /// When anything was kept: it says how many.
-pub fn remove_unchanged(path: &Path, unchanged: Unchanged<'_>) -> Result<(), Error> {
-    let (folder, name) = sys::split(path);
-    let parent = sys::open_parent(folder).map_err(sys::error)?;
-    match Removal::new(unchanged, &mut |_| Ok(())).all(&parent, name, path) {
+pub fn remove_unchanged(original: &Reach, unchanged: Unchanged<'_>) -> Result<(), Error> {
+    let (parent, name) = original.open_parent().map_err(sys::error)?;
+    match Removal::new(unchanged, &mut |_| Ok(())).all(&parent, name, original.path()) {
         Removed::All => Ok(()),
         Removed::Stopped => Err(Error::cancelled()),
         Removed::NotAll(why) => Err(why),

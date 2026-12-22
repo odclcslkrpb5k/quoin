@@ -54,6 +54,14 @@ impl Group {
         Pipe::new(self.child.stdout.take().map(OwnedFd::from))
     }
 
+    pub(crate) fn input(&mut self) -> Result<Option<OwnedFd>, Error> {
+        let fd = self.child.stdin.take().map(OwnedFd::from);
+        if let Some(fd) = &fd {
+            rustix::fs::fcntl_setfl(fd, OFlags::NONBLOCK).map_err(error)?;
+        }
+        Ok(fd)
+    }
+
     pub(crate) fn said(&mut self) -> Result<Pipe, Error> {
         Pipe::new(self.child.stderr.take().map(OwnedFd::from))
     }
@@ -143,6 +151,10 @@ impl Pipe {
             rustix::fs::fcntl_setfl(fd, OFlags::NONBLOCK).map_err(error)?;
         }
         Ok(Self { fd, got: Vec::new() })
+    }
+
+    pub(crate) const fn fd(&self) -> Option<&OwnedFd> {
+        self.fd.as_ref()
     }
 
     pub(crate) const fn is_open(&self) -> bool {

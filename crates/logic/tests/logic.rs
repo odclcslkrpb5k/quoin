@@ -14,7 +14,7 @@ use logic::{
     Pick, Place, Placeholder, SortBy, Start, TypeId, TypeTable, TypeTableBuilder, ViewKind, Views,
     clip_url, common_type, format_gnome, format_places, format_uri_list, menu_entries,
     name_for_url, natural_compare, natural_start, parse_gnome, parse_places, parse_selects,
-    parse_uri_list, pick_target, sort_key,
+    parse_uri_list, pick_target, sort_key, ssh_hosts,
 };
 use proptest::prelude::*;
 
@@ -596,4 +596,14 @@ fn opening_runs_only_what_may_be_run() {
     let sub = new(b"sub.sh", EntryKind::Folder, false);
     assert_eq!((sub.opening(), sub.is_script, sub.can_run()), (Opening::Enter, false, false));
     assert_eq!(new(b"pipe", EntryKind::Pipe, false).opening(), Opening::WithApplication);
+}
+
+#[test]
+fn the_ssh_configuration_names_machines() {
+    let text = "# my machines\nHost ws1 ws2\n  HostName 10.0.0.2\nhost=laptop\n  \
+                Host *.lan !bad ws1 gw # a comment\nMatch host x\nHost -oProxyCommand=evil\n\
+                HostName notahostline\nHost\n";
+    let hosts = ssh_hosts(text);
+    let names: Vec<_> = hosts.iter().map(Host::as_str).collect();
+    assert_eq!(names, ["ws1", "ws2", "laptop", "gw"]);
 }

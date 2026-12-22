@@ -1,0 +1,199 @@
+//! What the server may see of the window's machine: only what was shared with it, by whatever name it
+//! asks, and only while it is shared.
+
+#![expect(clippy::expect_used, reason = "a test's own helpers may fail the test")]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use base::{Kind, lock};
+use peer::{Files, Outbox, Shared};
+use proto::{Message, decode, next_frame};
+
+/// Made for a test, and deleted after it.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("quoin-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        Self(folder)
+    }
+
+    fn put(&self, path: &str, text: &str) {
+        let path = self.0.join(path);
+        std::fs::create_dir_all(path.parent().expect("in a folder")).expect("a folder");
+        std::fs::write(path, text).expect("a file");
+    }
+
+    fn has(&self, path: &str) -> bool {
+        self.0.join(path).symlink_metadata().is_ok()
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.0));
+    }
+}
+
+/// What the server can ask.
+#[derive(Clone, Copy, Debug)]
+enum Ask {
+    List,
+    Details,
+    Read,
+    Remove,
+}
+
+/// The window's side, and what it says.
+struct Window {
+    out: Arc<Outbox>,
+    files: Arc<Files>,
+    said: std::sync::Mutex<Vec<u8>>,
+}
+
+impl Window {
+    fn new() -> Self {
+        let out = Arc::new(Outbox::new().expect("an outbox"));
+        let files = Arc::new(Files::new(Arc::clone(&out)));
+        Self { out, files, said: std::sync::Mutex::default() }
+    }
+
+    fn share(&self, path: PathBuf, is_move: bool) -> Shared {
+        self.files.share(&[path], is_move, None).expect("something that can be shared")
+    }
+
+    /// The first answer.
+    fn ask(&self, ask: Ask, session: u64, path: &Path) -> Message {
+        let path = path.to_owned();
+        match ask {
+            Ask::List => self.files.list(7, session, &path),
+            Ask::Details => self.files.details(7, session, &path),
+            Ask::Read => self.files.read(7, session, &path, 1 << 20).expect("a new channel"),
+            Ask::Remove => self.files.remove(7, session, &path),
+        }
+        let started = Instant::now();
+        let mut said = lock(&self.said);
+        let mut first = None;
+        loop {
+            self.out
+                .send(|bytes| {
+                    said.extend_from_slice(bytes);
+                    Ok(bytes.len())
+                })
+                .expect("it is kept");
+            while let Some(frame) = next_frame(&said).expect("whole frames") {
+                let size = frame.size;
+                let message = decode(&frame).expect("a message");
+                drop(said.drain(..size));
+                // A file is read when its end is there; then the channel is free.
+                let is_last = !matches!(message, Message::Data(_));
+                let first = first.get_or_insert(message);
+                if is_last {
+                    return first.clone();
+                }
+            }
+            assert!(started.elapsed() < Duration::from_secs(10), "no answer to {ask:?}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+#[test]
+fn the_server_sees_only_what_is_shared() {
+    let folder = Folder::new("shared");
+    for path in ["job/f", "job/sub/g", "secret/s", "other", "jobber/x"] {
+        folder.put(path, "text");
+    }
+    let link = |to: &Path, name: &str| {
+        std::os::unix::fs::symlink(to, folder.0.join(name)).expect("a link");
+    };
+    link(&folder.0.join("secret"), "job/out");
+    link(Path::new(".."), "job/up");
+
+    let window = Window::new();
+    let shared = window.share(folder.0.join("job"), false);
+    let ask = |ask, name: &str| window.ask(ask, shared.session(), &folder.0.join(name));
+
+    assert!(matches!(ask(Ask::List, "job"), Message::Listing { .. }));
+    assert!(matches!(ask(Ask::Details, "job/sub/g"), Message::Stated(_)));
+    assert_eq!(ask(Ask::Read, "job/f"), Message::Data(b"text".to_vec()));
+    // A link in it is described, not followed.
+    let Message::Stated(details) = ask(Ask::Details, "job/out") else {
+        panic!("the link isn't described");
+    };
+    assert_eq!(details.target, Some(folder.0.join("secret").into_os_string()));
+
+    for (what, name) in [
+        (Ask::List, "."),
+        (Ask::Details, "other"),
+        (Ask::Read, "secret/s"),
+        (Ask::List, "jobber"),
+        (Ask::Read, "jobber/x"),
+        (Ask::Read, "job/../other"),
+        (Ask::Read, "job/./f"),
+        (Ask::Read, "job//f"),
+        (Ask::List, "job/out"),
+        (Ask::Read, "job/out/s"),
+        (Ask::Details, "job/out/s"),
+        (Ask::List, "job/up"),
+        (Ask::Read, "job/up/other"),
+        (Ask::Details, "/"),
+        (Ask::Remove, "job/f"),
+    ] {
+        let answer = ask(what, name);
+        assert!(matches!(answer, Message::Failed(_)), "{what:?} {name}: {answer:?}");
+    }
+    let elsewhere = window.ask(Ask::List, shared.session() + 1, &folder.0.join("job"));
+    assert!(matches!(elsewhere, Message::Failed(_)));
+    assert!(folder.has("job/f"));
+
+    let session = shared.session();
+    drop(shared);
+    let late = window.ask(Ask::List, session, &folder.0.join("job"));
+    assert!(matches!(late, Message::Failed(_)));
+}
+
+#[test]
+fn what_leads_out_cannot_be_deleted() {
+    let folder = Folder::new("shared-move");
+    folder.put("job/f", "text");
+    folder.put("secret/s", "text");
+    std::os::unix::fs::symlink(folder.0.join("secret"), folder.0.join("job/out")).expect("a link");
+    let window = Window::new();
+    let shared = window.share(folder.0.join("job"), true);
+    let ask = |ask, name: &str| window.ask(ask, shared.session(), &folder.0.join(name));
+    assert!(matches!(ask(Ask::List, "job"), Message::Listing { .. }));
+    for name in ["job/out/s", "secret/s", "job/../secret/s"] {
+        assert!(matches!(ask(Ask::Remove, name), Message::Failed(_)), "{name}");
+    }
+    assert!(folder.has("secret/s"));
+}
+
+#[test]
+fn a_move_deletes_only_what_it_listed() {
+    let folder = Folder::new("shared-remove");
+    folder.put("mv/keep", "1");
+    folder.put("mv/go", "2");
+    let window = Window::new();
+    let shared = window.share(folder.0.join("mv"), true);
+    let ask = |ask| window.ask(ask, shared.session(), &folder.0.join("mv"));
+    assert!(matches!(ask(Ask::Details), Message::Stated(_)));
+    assert!(matches!(ask(Ask::List), Message::Listing { .. }));
+    folder.put("mv/new", "it came after the listing");
+    std::thread::sleep(Duration::from_millis(20)); // for another time of change
+    folder.put("mv/keep", "changed");
+    assert!(matches!(ask(Ask::Remove), Message::Failed(_)));
+    assert!(folder.has("mv/keep") && folder.has("mv/new") && !folder.has("mv/go"));
+}
+
+#[test]
+fn not_everything_can_be_shared() {
+    let window = Window::new();
+    for path in ["/", "relative", "/a/../b", "/a//b", ""] {
+        let shared = window.files.share(&[PathBuf::from(path)], false, None);
+        assert_eq!(shared.map_err(|why| why.kind).err(), Some(Kind::InvalidArgument), "{path}");
+    }
+}

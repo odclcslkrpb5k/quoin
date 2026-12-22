@@ -18,5 +18,9 @@ proto.workspace = true
 rustix.workspace = true
 watch.workspace = true
 
+[dev-dependencies]
+client.workspace = true
+logic.workspace = true
+
 [lints]
 workspace = true

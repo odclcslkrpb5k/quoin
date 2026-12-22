@@ -103,6 +103,24 @@ fn parts(raw: &str, separator: Separator) -> Result<Vec<String>, String> {
     Ok(all)
 }
 
+/// A value as it is written. A space is escaped where reading would skip it.
+fn escaped(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut is_leading = true;
+    for letter in value.chars() {
+        is_leading &= letter == ' ' || letter == '\t';
+        match letter {
+            ' ' if is_leading => out.push_str("\\s"),
+            '\t' if is_leading => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\\' => out.push_str("\\\\"),
+            _ => out.push(letter),
+        }
+    }
+    out
+}
+
 impl KeyFile {
     /// Reads a file. Of a key that is there twice the last counts, and a group's parts are one.
     /// Keys for a language are kept by their whole name.
@@ -177,13 +195,14 @@ impl KeyFile {
         self.raw(group, key).map(|raw| parts(raw, Some(';')))
     }
 
-    /// Puts a value that needs no escapes in.
-    pub(crate) fn set_plain(&mut self, group: &str, key: &str, value: &str) {
+    /// Puts a value in. Both names are the program's own: they have nothing in them that ends them.
+    pub fn set(&mut self, group: &str, key: &str, value: &str) {
+        let value = escaped(value);
         if let Some(keys) = self.groups.get_mut(group) {
-            keys.set(key, value.to_owned());
+            keys.set(key, value);
         } else {
             let mut keys = Named::default();
-            keys.set(key, value.to_owned());
+            keys.set(key, value);
             self.groups.set(group, keys);
         }
     }

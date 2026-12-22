@@ -10,5 +10,6 @@ proto
 programs
 watch
 peer
+client
 serve bin=quoin-serve
 # not listed: fs-driver, a program for the tests alone

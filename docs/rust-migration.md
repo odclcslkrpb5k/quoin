@@ -179,3 +179,17 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
 - **Evidence:** ready: `tests/programs/logic.py`. It found about ten ways in which the new code differed,
   the old library's undocumented rules among them (what follows `?` in a `file:` address is dropped), and
   one fault of the old code: a broken `Types=` passed over in a file that promises to refuse mistakes.
+
+## 22. A lock lives as long as any copy of its file
+- **Rule:** Rust appendix, new. MUST. Engineer.
+- **Claim:** a type that holds an `flock` unlocks it in its own `Drop`. Closing the file isn't enough: a program that
+  another thread is just starting has every open file of this one until it runs, close-on-exec or not,
+  and the lock with them.
+- **Evidence:** ready: `crates/client/src/record.rs`. About one test run in three found a copy still locked by
+  nobody; with the explicit unlock, none in twelve. The C has the same hole.
+
+## 23. One gate at a time, by a lock
+- **Rule:** with DE. SHOULD. Engineer.
+- **Claim:** the build's entry point takes a lock on its output folder and refuses a second run. Two at once
+  judge each other's half-built files, and either may say "passed".
+- **Evidence:** ready: `./build`. An agent took a background run for finished, and started the next one beside it.

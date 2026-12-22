@@ -1,18 +1,17 @@
 //! Running the other side's jobs here: its questions and progress go back to where the user is.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use base::{Choice, Error, Kind, Token, lock};
+use base::{Choice, Error, Kind, lock};
 use fs::{Answer, Hooks, Job as Operation, Local, NewItem, Settings, Source, Upload};
 use proto::{Malformed, Message, Question, Work};
 
-use crate::asker::Asked;
+use crate::asker::{Asked, Made};
 use crate::{Asker, Outbox};
 
 /// Jobs at once.
@@ -72,13 +71,6 @@ struct Job {
     running: Arc<Running>,
     told: Option<Instant>,
     is_over: bool,
-}
-
-/// What a job made.
-#[derive(Debug, Default)]
-struct Made {
-    names: Vec<OsString>,
-    uploaded: Option<Token>,
 }
 
 impl Job {

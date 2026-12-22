@@ -1,0 +1,19 @@
+[package]
+name = "client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+base.workspace = true
+fs.workspace = true
+logic.workspace = true
+peer.workspace = true
+programs.workspace = true
+proto.workspace = true
+rustix.workspace = true
+watch.workspace = true
+
+[lints]
+workspace = true

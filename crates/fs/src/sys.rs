@@ -85,6 +85,16 @@ pub(crate) fn details_at<P: Arg + Copy>(dir: impl AsFd, name: P) -> Result<Detai
     Ok(details)
 }
 
+/// The details of what is open, which may be a link itself.
+pub(crate) fn details_of_open(file: &OwnedFd) -> Result<Details, Errno> {
+    let mut details = details_of(&rustix::fs::fstat(file)?);
+    if details.kind() == Type::Link {
+        let target = rustix::fs::readlinkat(file, "", Vec::new())?;
+        details.target = Some(OsString::from_vec(target.into_bytes()));
+    }
+    Ok(details)
+}
+
 /// A file's details, a link not followed.
 ///
 /// # Errors

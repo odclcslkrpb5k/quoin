@@ -8,9 +8,11 @@
 mod asker;
 mod files;
 mod jobs;
+mod machine;
 mod outbox;
 
-pub use asker::Asker;
-pub use files::Files;
+pub use asker::{Asked, Asker, Made, Session, Use};
+pub use files::{Files, Shared};
 pub use jobs::Jobs;
+pub use machine::machine_id;
 pub use outbox::Outbox;

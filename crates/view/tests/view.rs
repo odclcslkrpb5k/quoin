@@ -450,6 +450,47 @@ fn names_look_like_their_state() {
     assert!(!view.is_stale());
 }
 
+#[test]
+fn what_was_made_is_selected_when_it_appears() {
+    let mut view = view_of(5);
+    let names = |all: &[&str]| all.iter().map(OsString::from).collect::<Vec<_>>();
+    let at = |seconds| NOW.saturating_add(Duration::from_secs(seconds));
+    let selected = |view: &FileView| -> Vec<OsString> {
+        let rows = view.selected().into_iter().filter_map(|handle| view.folder().get(handle));
+        rows.map(|row| row.name().to_owned()).collect()
+    };
+    view.select_names(names(&["file01.txt", "new1", "new2"]), NOW);
+    assert_eq!(selected(&view), ["file01.txt"]);
+    view.update([change(&[], &["new1"])], NOW);
+    assert_eq!(selected(&view), ["file01.txt", "new1"]);
+    view.update([change(&[], &["new2"])], at(1));
+    assert_eq!(selected(&view), ["file01.txt", "new1", "new2"]);
+
+    // Not any more after a while, nor when the user has gone on.
+    view.select_names(names(&["file02.txt", "late"]), NOW);
+    view.update([change(&[], &["other"])], at(5));
+    view.update([change(&[], &["late"])], at(5));
+    assert_eq!(selected(&view), ["file02.txt"]);
+    view.select_names(names(&["file03.txt", "later"]), NOW);
+    drop_did(view.key(Key::Home, NONE, NOW));
+    view.update([change(&[], &["later"])], NOW);
+    assert_eq!(selected(&view), ["Dir A"]);
+
+    // However long the folder takes to load.
+    let mut view = FileView::new(Folder::new(SortBy::Name, false), Mode::Compact);
+    view.select_names(names(&["b"]), NOW);
+    let part = |is_first, is_last, name: &str| Update::Chunk {
+        is_first,
+        is_last,
+        is_live: true,
+        free: None,
+        rows: vec![row(name)],
+    };
+    view.update([part(true, false, "a")], at(100));
+    view.update([part(false, true, "b")], at(200));
+    assert_eq!(selected(&view), ["b"]);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 

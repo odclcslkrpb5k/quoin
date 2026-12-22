@@ -871,8 +871,19 @@ Folder; `layout` due while is_stale, and nothing can be clicked till then). Rows
 thread. Measured with out/trial/speed (run.sh builds; toolkit at 6f712cc in ui/) against out/release/tests/bench-scan, 100k files,
 C/Rust: listing 350/260 ms, re-sort 63/38, toggle hidden 81/26, bytes per file 153/135, new file seen 11.2/10.6 ms; the window's
 thread busy 65-105 ms in all. Toolkit canvas 1200x800: frame 1.7 ms (worst 5), first layout 22-34 ms, new file to drawn 10 ms.
+crates/client = Machines (one Connection per host, ends itself when unused) > Connection > sessions, watching, share;
+Job (all tasks, here or there), LiveFolder (retry 1 s doubling to 30 s), Edits + record.rs (same .ini files as C) + usage.rs
+(/proc). fs::Reach/Root = what another machine may open here (openat2). Tests: crates/serve/tests/client/ (end to end, in one
+binary; Desk and Machine in common.rs; fake-ssh). Differs from C: install script has no gzip or checksum (ssh guards it; a test
+cuts the script at ~200 places); sleep is seen by boottime - monotonic, no D-Bus, so no "network is up" signal either; what is
+edited is judged on one thread; an unwatchable copy is always made read-only; Edits::drop waits for its thread.
+NOT PORTED on purpose: moving the pre-rename gbk-file.conf (the C version has done it on the only machine there is).
+FLOCK: unlock explicitly. Closing isn't enough while another thread starts a program (it has our files until exec).
+./build takes out/.lock: a second one refuses. Before trusting a finished task, check that it is the one meant: a "failed" job of
+mine once went on to its own gate, beside the next one (2026-12-22).
 Better than C on purpose: a click between a change and the next layout hits nothing; a double click opens only what the first
-click was on. Left to `client`: pending selection (browser.c), AppImage labels, git/edited names' sources.
+click was on. Pending selection is FileView::select_names. Next: crates/desktop (XDG folders, reading config/types/views.ini, applications,
+icon theme, devices, notifications), AppImage labels, `details`.
 Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

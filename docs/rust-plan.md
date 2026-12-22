@@ -67,7 +67,7 @@ as today, with Rust helpers underneath, so nothing forces the toolkit to be rush
 
 ```
 crates/
-  core/      paths, entries, natural sort, file types, config, commands, menus, clipboard text  (pure)
+  logic/     (called `core` elsewhere in this plan) paths, entries, natural sort, file types, config, commands, menus, clipboard text  (pure)
   view/      the file view's logic: geometry, selection, cursor, type-ahead, scrolling          (pure)
   proto/     the wire protocol                                              (no-panic, fuzzed)
   fs/        scanner, inotify, file operations, trash, git status, running programs, downloads

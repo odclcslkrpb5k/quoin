@@ -35,8 +35,6 @@ const IDLE_MAX: Duration = Duration::from_secs(30);
 const IDLE_MIN: Duration = Duration::from_millis(100);
 /// How long jobs may take, in the end, to delete their temporary files.
 const JOBS_PATIENCE: Duration = Duration::from_secs(2);
-/// The longest machine id that is passed on; they have 32 characters.
-const MACHINE_MAX: usize = 64;
 
 /// Why it ended.
 enum End {
@@ -72,14 +70,6 @@ struct Server {
     files: Arc<Files>,
     asker: Arc<Asker>,
     jobs: Arc<Jobs>,
-}
-
-/// What the machine calls itself, if it does.
-fn machine_id() -> String {
-    let id = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
-    let id = id.trim();
-    let is_one = id.len() <= MACHINE_MAX && id.bytes().all(|byte| byte.is_ascii_hexdigit());
-    if is_one { id.to_owned() } else { String::new() }
 }
 
 fn idle_limit() -> Duration {
@@ -159,13 +149,13 @@ impl Server {
             Message::Resolve(path) => self.files.resolve(channel, path),
             Message::Session { keeps_record } => self.files.open_session(channel, keeps_record)?,
             Message::Forget => self.files.close_session(channel),
-            Message::List { session, path } => self.files.list(channel, session, path),
-            Message::Lstat { session, path } => self.files.details(channel, session, path),
+            Message::List { session, path } => self.files.list(channel, session, &path),
+            Message::Lstat { session, path } => self.files.details(channel, session, &path),
             Message::Read { session, path, credit } => {
-                self.files.read(channel, session, path, credit)?;
+                self.files.read(channel, session, &path, credit)?;
             }
             Message::Credit(bytes) => self.files.allow(channel, bytes),
-            Message::Remove { session, path } => self.files.remove(channel, session, path),
+            Message::Remove { session, path } => self.files.remove(channel, session, &path),
             Message::Sources(sources) => self.jobs.add_sources(channel, sources)?,
             Message::Job(work) => self.jobs.start(channel, work)?,
             Message::Answer { choice, for_all } => self.jobs.answer(channel, choice, for_all),
@@ -277,7 +267,7 @@ fn set_up(build: &str) -> io::Result<Server> {
     let hello = Hello {
         version: proto::VERSION,
         build: build.to_owned(),
-        machine: machine_id(),
+        machine: peer::machine_id(),
         uid: rustix::process::getuid().as_raw(),
         home: folder,
     };

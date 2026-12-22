@@ -64,6 +64,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "client"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "fs",
+ "logic",
+ "peer",
+ "programs",
+ "proto",
+ "rustix",
+ "watch",
+]
+
+[[package]]
 name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -508,7 +522,9 @@ name = "serve"
 version = "0.0.0"
 dependencies = [
  "base",
+ "client",
  "fs",
+ "logic",
  "peer",
  "programs",
  "proto",

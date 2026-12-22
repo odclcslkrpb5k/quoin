@@ -8,12 +8,14 @@ use std::time::Duration;
 use base::{GitFolder, GitState};
 use logic::{SortBy, sort_key};
 
-use crate::folder::{Changed, Folder, Handle};
+use crate::folder::{Changed, Folder, Handle, State};
 use crate::grid::{Grid, Mode, Place, Sizes, Style};
 use crate::row::{Row, Update};
 
 /// What was typed to find a name is forgotten after this long without another letter.
 const SEARCH_TIME: Duration = Duration::from_secs(1);
+/// Files that were just made are waited for this long, to be selected.
+const AWAITED: Duration = Duration::from_secs(2);
 /// A drag this close to an edge scrolls that way.
 const DRAG_EDGE: i32 = 24;
 /// How far, each time.
@@ -171,6 +173,10 @@ pub struct FileView {
     search: String,
     search_until: Duration,
 
+    /// Names to select as soon as they are there, and until when they are waited for.
+    awaited: Vec<OsString>,
+    awaited_until: Duration,
+
     /// Names that are open in an editor, from another machine.
     edited: HashSet<OsString>,
     git: GitFolder,
@@ -196,6 +202,8 @@ impl FileView {
             press: None,
             search: String::new(),
             search_until: Duration::ZERO,
+            awaited: Vec::new(),
+            awaited_until: Duration::ZERO,
             edited: HashSet::new(),
             git: GitFolder::default(),
         }
@@ -215,8 +223,14 @@ impl FileView {
 
     /// Takes in what the folder's watcher said.
     pub fn update(&mut self, updates: impl IntoIterator<Item = Update>, now: Duration) -> Changed {
+        let was_loading = self.folder.state() == &State::Loading;
         let changed = self.folder.update(updates, now);
         self.after_change(changed.rows);
+        if was_loading {
+            // The time to wait begins when all there is has been listed.
+            self.awaited_until = now.saturating_add(AWAITED);
+        }
+        self.select_awaited(now);
         changed
     }
 
@@ -538,6 +552,29 @@ impl FileView {
         }
     }
 
+    /// Selects the files of these names, which may not be there yet: what was just pasted or renamed,
+    /// and the folder that one came up from.
+    pub fn select_names(&mut self, names: Vec<OsString>, now: Duration) {
+        self.awaited = names;
+        self.awaited_until = now.saturating_add(AWAITED);
+        self.select_awaited(now);
+    }
+
+    fn select_awaited(&mut self, now: Duration) {
+        if self.awaited.is_empty() {
+            return;
+        }
+        let there: Vec<Handle> =
+            self.awaited.iter().filter_map(|name| self.folder.find(name)).collect();
+        if there.len() == self.awaited.len() || now > self.awaited_until {
+            self.awaited.clear();
+        }
+        // Later ones join the others, unless something else was chosen meanwhile.
+        if !there.is_empty() && !there.iter().all(|&handle| self.is_selected(handle)) {
+            self.select(there);
+        }
+    }
+
     pub fn select_all(&mut self) {
         self.selected = self.folder.from(0).map(|(handle, _)| handle).collect();
     }
@@ -598,6 +635,7 @@ impl FileView {
     /// The left button went down, for the `count`th time in a row.
     pub fn press(&mut self, x: i32, y: i32, held: Held, count: u8) -> Did {
         self.search.clear();
+        self.awaited.clear();
         self.press = None;
         let Some(item) = self.item_at(x, y) else {
             if held == Held::default() {
@@ -657,7 +695,7 @@ impl FileView {
     /// into itself, nor where it is already.
     #[must_use]
     pub fn drop_on(&self, x: i32, y: i32, is_from_here: bool) -> Option<DropOn> {
-        if matches!(self.folder.state(), crate::State::Failed(_)) {
+        if matches!(self.folder.state(), State::Failed(_)) {
             return None;
         }
         let item = self.item_at(x, y).filter(|&item| {
@@ -685,6 +723,7 @@ impl FileView {
 
     pub fn key(&mut self, key: Key, held: Held, now: Duration) -> Did {
         self.forget_search(now);
+        self.awaited.clear();
         let is_grid = self.mode != Mode::Compact;
         // Down is the next item in a column, and the next row of icons.
         let (vertical, sideways) =

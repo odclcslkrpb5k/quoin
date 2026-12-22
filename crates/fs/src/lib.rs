@@ -20,6 +20,7 @@ mod copy;
 mod mounts;
 mod moving;
 mod place;
+mod reach;
 mod remove;
 mod run;
 mod single;
@@ -28,10 +29,12 @@ mod sys;
 mod trash;
 mod upload;
 
+pub use reach::{Reach, Root};
 pub use remove::remove_unchanged;
 pub use run::{Answer, Hooks, Job, Outcome, Settings, Trial, run};
 pub use single::{
     NewItem, create, free_name, info, rename, set_executable, set_executable_each, set_permissions,
+    write_whole,
 };
 pub use source::{Item, Local, Source, SourceFile, list_in_parts};
 pub use sys::details;

@@ -1,31 +1,16 @@
 //! A terminal's login shell in a folder.
 
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+
+use base::from_hex;
 
 use crate::say;
 
 /// The status for a shell that can't be started, as shells have it.
 const NOT_STARTED: u8 = 127;
-
-/// The path that lowercase hexadecimal stands for; `None` if it is no such thing, or no path.
-fn from_hex(hex: &OsStr) -> Option<OsString> {
-    let digit = |digit: u8| match digit {
-        b'0'..=b'9' => digit.checked_sub(b'0'),
-        b'a'..=b'f' => digit.checked_sub(b'a')?.checked_add(10),
-        _ => None,
-    };
-    let (pairs, rest) = hex.as_bytes().as_chunks::<2>();
-    let bytes = pairs.iter().map(|&[high, low]| {
-        let byte = digit(high)?.checked_mul(16)?.checked_add(digit(low)?)?;
-        (byte != 0).then_some(byte)
-    });
-    let bytes: Vec<u8> = bytes.collect::<Option<_>>()?;
-    (rest.is_empty() && !bytes.is_empty()).then(|| OsString::from_vec(bytes))
-}
 
 /// The user's: what `SHELL` says, or else the system's list of users.
 fn login_shell() -> PathBuf {

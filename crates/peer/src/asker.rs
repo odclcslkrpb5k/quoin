@@ -1,4 +1,4 @@
-//! Asking the other side for its files, as the source of a copy.
+//! Asking the other side: for its files, as the source of a copy, and to do a job.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use base::{Details, Error, Kind, Token, lock};
-use fs::{Item, Source, SourceFile};
-use proto::{Malformed, Message, SERVER_CHANNEL};
+use base::{Choice, Details, Error, Info, Kind, Token, lock};
+use fs::{Answer, Hooks, Item, Source, SourceFile};
+use proto::{Malformed, Message, Question, SERVER_CHANNEL, Work};
 
 use crate::Outbox;
 
@@ -21,10 +21,14 @@ const WINDOW: u32 = 1 << 20;
 /// How often a waiting thread looks whether it was cancelled.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Calls {
     /// Where the answers on each channel go.
     open: HashMap<u64, Sender<Message>>,
+    /// How many are using the other side: calls, sessions, and whoever has a [`Use`].
+    uses: usize,
+    /// When the last of them ended, or it was last taken out to be used.
+    unused_since: Instant,
     /// Why there will be no more of them.
     ended: Option<Error>,
 }
@@ -33,8 +37,22 @@ struct Calls {
 #[derive(Debug)]
 pub struct Asker {
     out: Arc<Outbox>,
+    /// In the number of each channel that is opened here, so that the two sides never open the same.
+    side: u64,
     next: AtomicU64,
     calls: Mutex<Calls>,
+}
+
+/// While there is one, the other side is in use.
+#[derive(Debug)]
+pub struct Use(Arc<Asker>);
+
+impl Drop for Use {
+    fn drop(&mut self) {
+        let mut calls = lock(&self.0.calls);
+        calls.uses = calls.uses.saturating_sub(1);
+        calls.unused_since = Instant::now();
+    }
 }
 
 /// Is it something that answers a question?
@@ -53,6 +71,7 @@ const fn is_answer(message: &Message) -> bool {
             | Message::Done
             | Message::Resolved(_)
             | Message::Uploaded(_)
+            | Message::Info(_)
     )
 }
 
@@ -60,7 +79,164 @@ impl Asker {
     /// The server's.
     #[must_use]
     pub fn of_server(out: Arc<Outbox>) -> Self {
-        Self { out, next: AtomicU64::new(1), calls: Mutex::default() }
+        Self::new(out, SERVER_CHANNEL)
+    }
+
+    /// The window's.
+    #[must_use]
+    pub fn of_window(out: Arc<Outbox>) -> Self {
+        Self::new(out, 0)
+    }
+
+    fn new(out: Arc<Outbox>, side: u64) -> Self {
+        let calls =
+            Calls { open: HashMap::new(), uses: 0, unused_since: Instant::now(), ended: None };
+        Self { out, side, next: AtomicU64::new(1), calls: Mutex::new(calls) }
+    }
+
+    /// A channel that nothing was said on yet.
+    pub fn new_channel(&self) -> u64 {
+        self.next.fetch_add(1, Ordering::Relaxed) | self.side
+    }
+
+    /// Keeps [`Self::end_if_unused`] from ending it.
+    #[must_use]
+    pub fn begin_use(self: &Arc<Self>) -> Use {
+        let mut calls = lock(&self.calls);
+        calls.uses = calls.uses.saturating_add(1);
+        Use(Arc::clone(self))
+    }
+
+    /// Somebody is about to use it. `false`: it has ended, and they need another.
+    #[must_use]
+    pub fn is_ready_to_use(&self) -> bool {
+        let mut calls = lock(&self.calls);
+        calls.unused_since = Instant::now();
+        calls.ended.is_none()
+    }
+
+    /// Ends it like [`Self::end`] if nobody has used it for `time`, and says whether it did.
+    #[must_use]
+    pub fn end_if_unused(&self, time: Duration, why: impl FnOnce() -> Error) -> bool {
+        let mut calls = lock(&self.calls);
+        let is_unused = calls.uses == 0 && calls.unused_since.elapsed() >= time;
+        if is_unused {
+            calls.ended.get_or_insert_with(why);
+        }
+        is_unused
+    }
+
+    /// Opens a session, in which the other side's files can be read. `keeps_record`: for a move, so
+    /// that it can delete what was moved, where it is still as it was.
+    #[must_use]
+    pub fn open_session(self: &Arc<Self>, keeps_record: bool) -> Arc<Session> {
+        let session = Session { id: self.new_channel(), used: self.begin_use() };
+        self.tell(session.id, &Message::Session { keeps_record });
+        Arc::new(session)
+    }
+
+    /// Says something that has neither name nor path, so it can be said.
+    fn tell(&self, channel: u64, message: &Message) {
+        self.out.put(channel, message).unwrap_or_default();
+    }
+
+    /// What Properties shows of a file there. Blocks until it is known.
+    ///
+    /// # Errors
+    /// What the other side says, or that it is gone.
+    pub fn info(
+        self: &Arc<Self>,
+        path: &Path,
+        is_cancelled: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<Info, Error> {
+        let is_cancelled: IsCancelled = Arc::new(is_cancelled);
+        let call = self.call(&Message::GetInfo(path.to_owned()), &is_cancelled)?;
+        let Message::Info(info) = call.next()? else { return Err(not_understood()) };
+        Ok(info)
+    }
+
+    /// Has the other side do `work` with `sources`. Blocks until it is done. Its questions go to
+    /// `hooks`; if they say it is cancelled, the other side is told, and has the last word.
+    ///
+    /// # Errors
+    /// Those of the job, in what it made until then, too.
+    pub fn run(
+        self: &Arc<Self>,
+        work: Work,
+        sources: &[PathBuf],
+        hooks: &mut dyn Hooks,
+    ) -> (Made, Result<(), Error>) {
+        let mut made = Made::default();
+        let result = self.run_job(work, sources, hooks, &mut made);
+        (made, result)
+    }
+
+    fn run_job(
+        self: &Arc<Self>,
+        work: Work,
+        sources: &[PathBuf],
+        hooks: &mut dyn Hooks,
+        made: &mut Made,
+    ) -> Result<(), Error> {
+        let never: IsCancelled = Arc::new(|| false);
+        let call = self.call(&Message::Sources(sources.to_vec()), &never)?;
+        call.say(&Message::Job(work))?;
+        let mut is_told = false;
+        let mut stop = |call: &Call| {
+            if !std::mem::replace(&mut is_told, true) {
+                self.tell(call.channel, &Message::Cancel);
+            }
+        };
+        loop {
+            // Looked at before each answer, too: progress may come faster than one waits for it.
+            if hooks.is_cancelled() {
+                stop(&call);
+            }
+            let Some(answer) = call.poll()? else { continue };
+            match answer {
+                Message::Question(question) => {
+                    let (choice, for_all) = ask(hooks, question);
+                    call.say(&Message::Answer { choice, for_all })?;
+                }
+                Message::Progress { done, total, current } => {
+                    hooks.progress(done, total, Path::new(&current));
+                }
+                Message::Created(names) => made.names.extend(names),
+                Message::Uploaded(token) => made.uploaded = Some(token),
+                Message::Done => return Ok(()),
+                Message::Failed(why) => return Err(why),
+                Message::Listing { .. }
+                | Message::Stated(_)
+                | Message::Data(_)
+                | Message::End { .. }
+                | Message::Removed
+                | Message::Info(_)
+                | Message::Resolved(_)
+                | Message::Hello(_)
+                | Message::Scan(_)
+                | Message::Git { .. }
+                | Message::Pong
+                | Message::Watch(_)
+                | Message::Unwatch
+                | Message::GetInfo(_)
+                | Message::Resolve(_)
+                | Message::Ping
+                | Message::Session { .. }
+                | Message::Forget
+                | Message::Sources(_)
+                | Message::Job(_)
+                | Message::Answer { .. }
+                | Message::List { .. }
+                | Message::Lstat { .. }
+                | Message::Read { .. }
+                | Message::Credit(_)
+                | Message::Remove { .. }
+                | Message::Cancel => {
+                    stop(&call);
+                    return Err(not_understood());
+                }
+            }
+        }
     }
 
     /// Hands an answer to whoever waits for it. Gives back what nobody here does.
@@ -92,7 +268,9 @@ impl Asker {
         is_cancelled: &IsCancelled,
     ) -> Result<Call, Error> {
         let (sender, answers) = channel();
-        let channel = self.next.fetch_add(1, Ordering::Relaxed) | SERVER_CHANNEL;
+        let channel = self.new_channel();
+        // Before the lock, which it takes when it goes.
+        let used = self.begin_use();
         let mut calls = lock(&self.calls);
         if let Some(why) = &calls.ended {
             return Err(why.clone());
@@ -100,7 +278,7 @@ impl Asker {
         calls.open.insert(channel, sender);
         drop(calls);
         let is_cancelled = Arc::clone(is_cancelled);
-        let call = Call { asker: Arc::clone(self), channel, answers, is_cancelled };
+        let call = Call { used, channel, answers, is_cancelled };
         call.say(question)?;
         Ok(call)
     }
@@ -111,31 +289,42 @@ type IsCancelled = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// A question that has been asked.
 struct Call {
-    asker: Arc<Asker>,
+    used: Use,
     channel: u64,
     answers: Receiver<Message>,
     is_cancelled: IsCancelled,
 }
 
 impl Call {
+    const fn asker(&self) -> &Arc<Asker> {
+        &self.used.0
+    }
+
     fn say(&self, message: &Message) -> Result<(), Error> {
-        Ok(self.asker.out.put(self.channel, message)?)
+        Ok(self.asker().out.put(self.channel, message)?)
+    }
+
+    /// The next answer, if it comes within a moment.
+    fn poll(&self) -> Result<Option<Message>, Error> {
+        match self.answers.recv_timeout(LOOK_EVERY) {
+            Ok(Message::Failed(why)) => Err(why),
+            Ok(answer) => Ok(Some(answer)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => {
+                let ended = lock(&self.asker().calls).ended.clone();
+                Err(ended.unwrap_or_else(not_understood))
+            }
+        }
     }
 
     /// The next answer.
     fn next(&self) -> Result<Message, Error> {
         loop {
-            match self.answers.recv_timeout(LOOK_EVERY) {
-                Ok(Message::Failed(why)) => return Err(why),
-                Ok(answer) => return Ok(answer),
-                Err(RecvTimeoutError::Timeout) if (self.is_cancelled)() => {
-                    return Err(Error::cancelled());
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    let ended = lock(&self.asker.calls).ended.clone();
-                    return Err(ended.unwrap_or_else(not_understood));
-                }
+            if let Some(answer) = self.poll()? {
+                return Ok(answer);
+            }
+            if (self.is_cancelled)() {
+                return Err(Error::cancelled());
             }
         }
     }
@@ -143,7 +332,7 @@ impl Call {
 
 impl Drop for Call {
     fn drop(&mut self) {
-        lock(&self.asker.calls).open.remove(&self.channel);
+        lock(&self.asker().calls).open.remove(&self.channel);
     }
 }
 
@@ -152,16 +341,65 @@ fn not_understood() -> Error {
     Error::new(Kind::InvalidData, text)
 }
 
+/// What a job there made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Made {
+    pub names: Vec<OsString>,
+    /// The new file of an upload.
+    pub uploaded: Option<Token>,
+}
+
+/// Has the user answer a question of the other side's.
+fn ask(hooks: &mut dyn Hooks, question: Question) -> (Choice, bool) {
+    match question {
+        Question::Conflict { from, to, to_is_folder } => hooks.conflict(&from, &to, to_is_folder),
+        Question::Failed { path, error } => match hooks.error(&path, &error) {
+            Answer::Skip => (Choice::Skip, false),
+            Answer::Cancel => (Choice::Cancel, false),
+        },
+        Question::Untrashable(path) if hooks.untrashable(&path) => (Choice::Replace, false),
+        Question::Untrashable(_) => (Choice::Skip, false),
+        Question::Upload { path, is_linked } => (hooks.upload_conflict(&path, is_linked), false),
+    }
+}
+
+/// A session that this side opened. The other one forgets it when this is dropped.
+#[derive(Debug)]
+pub struct Session {
+    id: u64,
+    used: Use,
+}
+
+impl Session {
+    /// The files there, as the source of a copy. Waiting for them ends when `is_cancelled`.
+    #[must_use]
+    pub fn source(
+        self: &Arc<Self>,
+        is_cancelled: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Asked {
+        let session = Some(Arc::clone(self));
+        Asked { _opened: session, ..Asked::new(&self.used.0, self.id, is_cancelled) }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.used.0.tell(self.id, &Message::Forget);
+    }
+}
+
 /// The other side's files, as one of its sessions lets them be seen.
-pub(crate) struct Asked {
+pub struct Asked {
     asker: Arc<Asker>,
-    session: u64,
+    id: u64,
+    /// Kept open, if it was opened here.
+    _opened: Option<Arc<Session>>,
     is_cancelled: IsCancelled,
 }
 
 impl fmt::Debug for Asked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Asked").field("session", &self.session).finish_non_exhaustive()
+        f.debug_struct("Asked").field("id", &self.id).finish_non_exhaustive()
     }
 }
 
@@ -169,10 +407,11 @@ impl Asked {
     /// In a session that the other side has opened.
     pub(crate) fn new(
         asker: &Arc<Asker>,
-        session: u64,
+        id: u64,
         is_cancelled: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Self {
-        Self { asker: Arc::clone(asker), session, is_cancelled: Arc::new(is_cancelled) }
+        let is_cancelled = Arc::new(is_cancelled);
+        Self { asker: Arc::clone(asker), id, _opened: None, is_cancelled }
     }
 
     fn call(&self, question: &Message) -> Result<Call, Error> {
@@ -186,7 +425,7 @@ impl Source for Asked {
     }
 
     fn details(&mut self, path: &Path) -> Result<Details, Error> {
-        let question = Message::Lstat { session: self.session, path: path.to_owned() };
+        let question = Message::Lstat { session: self.id, path: path.to_owned() };
         let Message::Stated(details) = self.call(&question)?.next()? else {
             return Err(not_understood());
         };
@@ -194,7 +433,7 @@ impl Source for Asked {
     }
 
     fn list(&mut self, path: &Path) -> Result<Vec<Item>, Error> {
-        let call = self.call(&Message::List { session: self.session, path: path.to_owned() })?;
+        let call = self.call(&Message::List { session: self.id, path: path.to_owned() })?;
         let mut names: HashSet<OsString> = HashSet::new();
         let mut items = Vec::new();
         loop {
@@ -216,13 +455,13 @@ impl Source for Asked {
     }
 
     fn open(&mut self, path: &Path) -> Result<Box<dyn SourceFile>, Error> {
-        let (session, path) = (self.session, path.to_owned());
+        let (session, path) = (self.id, path.to_owned());
         let call = self.call(&Message::Read { session, path, credit: WINDOW })?;
         Ok(Box::new(AskedFile { call, chunk: Vec::new(), at: 0, taken: 0, end: None }))
     }
 
     fn remove(&mut self, path: &Path) -> Result<(), Error> {
-        let question = Message::Remove { session: self.session, path: path.to_owned() };
+        let question = Message::Remove { session: self.id, path: path.to_owned() };
         let Message::Removed = self.call(&question)?.next()? else {
             return Err(not_understood());
         };

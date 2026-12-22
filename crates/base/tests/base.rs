@@ -1,8 +1,9 @@
 //! Names, errors, and whether a file is still what it was.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStringExt as _;
 
-use base::{Details, Error, Kind, NAME_MAX, check_name, numbered_name};
+use base::{Details, Error, Kind, NAME_MAX, check_name, from_hex, numbered_name, to_hex};
 use proptest::prelude::*;
 
 #[test]
@@ -70,7 +71,21 @@ fn only_what_is_unchanged_may_go() {
     assert!(same(&folder, Details { ctime_ns: 9, size: 9, ..folder.clone() }));
 }
 
+#[test]
+fn only_what_is_hexadecimal_is_read() {
+    for wrong in ["", "6", "6A", "6g", "6 ", "+6", "00", "2f00"] {
+        assert_eq!(from_hex(OsStr::new(wrong)), None, "{wrong}");
+    }
+    assert_eq!(to_hex(OsStr::new("/a\u{ff}")), "2f61c3bf");
+}
+
 proptest! {
+    #[test]
+    fn hexadecimal_keeps_every_byte(name in prop::collection::vec(1_u8.., 1..40)) {
+        let name = OsString::from_vec(name);
+        prop_assert_eq!(from_hex(OsStr::new(&to_hex(&name))), Some(name));
+    }
+
     #[test]
     fn an_alternative_name_keeps_every_byte(name in "[a-z.]{0,12}", n in 1_u32..200) {
         let other = numbered_name(OsStr::new(&name), n).into_string().expect("still text");

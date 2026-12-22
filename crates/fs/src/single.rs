@@ -1,6 +1,7 @@
 //! Operations on one file that need no progress: rename, create, permissions, details.
 
 use std::ffi::{CString, OsStr, OsString};
+use std::io::Write as _;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,7 @@ use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, StatxFlags, StatxTimestam
 use rustix::io::Errno;
 
 use crate::copy::{first_free, rename_free};
+use crate::place::Temp;
 use crate::run::{Answer, Hooks};
 use crate::sys;
 
@@ -179,4 +181,23 @@ pub fn info(path: &Path) -> Result<Info, Error> {
         btime_ns: has_btime.then(|| ns(st.stx_btime)),
         ..Info::default()
     })
+}
+
+/// Writes a small file of Quoin's own: whole or not at all, even if the machine stops, and for nobody
+/// else to read.
+///
+/// # Errors
+/// What the system says. Then the old one is still there.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let (folder, _) = sys::split(path);
+    let write = || {
+        let (temp, mut file) = Temp::file(folder)?;
+        file.write_all(bytes).map_err(|why| Errno::from_io_error(&why).unwrap_or(Errno::IO))?;
+        rustix::fs::fsync(&file)?;
+        temp.place(path, true, false)?;
+        // The new name, too. Not every file system can.
+        sys::may_fail(sys::open_parent(folder).and_then(|folder| rustix::fs::fsync(&folder)));
+        Ok(())
+    };
+    write().map_err(|errno| about(errno, "Can't write", path))
 }

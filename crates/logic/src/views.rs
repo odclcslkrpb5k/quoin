@@ -52,8 +52,8 @@ impl Views {
     pub fn set(&mut self, place: &Place, kind: Option<ViewKind>) {
         let key = key(place);
         match kind {
-            Some(ViewKind::Icons) => self.file.set_plain(GROUP, &key, "icons"),
-            Some(ViewKind::Compact) => self.file.set_plain(GROUP, &key, "compact"),
+            Some(ViewKind::Icons) => self.file.set(GROUP, &key, "icons"),
+            Some(ViewKind::Compact) => self.file.set(GROUP, &key, "compact"),
             None => self.file.remove(GROUP, &key),
         }
     }

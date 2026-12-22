@@ -2,13 +2,14 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use base::{Details, Error, Kind, Token, Type};
-use rustix::fs::{CWD, Mode, OFlags};
+use rustix::fs::CWD;
 use rustix::io::Errno;
 
+use crate::reach::Reach;
 use crate::sys::{self, Walk};
 
 /// Something in a folder.
@@ -80,11 +81,11 @@ pub trait SourceFile {
 /// When it can't be read to its end, or the details of something in it can't be: what `each` got is
 /// worth nothing then, because whoever moves a folder deletes what they were told of.
 pub fn list_in_parts(
-    path: &Path,
+    folder: &Reach,
     size: usize,
     each: &mut dyn FnMut(Vec<(OsString, Details)>),
 ) -> Result<(), Error> {
-    let folder = sys::open_folder_at(CWD, path).map_err(sys::error)?;
+    let folder = folder.open_folder().map_err(sys::error)?;
     let mut part = Vec::new();
     let read = sys::each_name(&folder, |name| {
         match sys::details_at(&folder, name) {
@@ -110,9 +111,21 @@ pub fn list_in_parts(
 pub struct Local;
 
 #[derive(Debug)]
-struct LocalFile {
+pub(crate) struct LocalFile {
     file: File,
     opened: Token,
+}
+
+impl LocalFile {
+    /// Of what was just opened to be read.
+    pub(crate) fn of_open(file: OwnedFd) -> Result<Box<dyn SourceFile>, Error> {
+        let file = File::from(file);
+        let opened = state_of(&file).map_err(sys::error)?;
+        if opened.kind() != Type::File {
+            return Err(Error::new(Kind::NotRegularFile, "It is no longer a file"));
+        }
+        Ok(Box::new(Self { file, opened: opened.token() }))
+    }
 }
 
 fn state_of(file: &File) -> Result<Details, Errno> {
@@ -147,14 +160,7 @@ impl Source for Local {
     }
 
     fn open(&mut self, path: &Path) -> Result<Box<dyn SourceFile>, Error> {
-        // Without NONBLOCK, a pipe put in its place meanwhile would be waited for.
-        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-        let file = File::from(rustix::fs::open(path, flags, Mode::empty()).map_err(sys::error)?);
-        let opened = state_of(&file).map_err(sys::error)?;
-        if opened.kind() != Type::File {
-            return Err(Error::new(Kind::NotRegularFile, "It is no longer a file"));
-        }
-        Ok(Box::new(LocalFile { file, opened: opened.token() }))
+        Reach::anywhere(path).open()
     }
 
     fn remove(&mut self, _path: &Path) -> Result<(), Error> {

@@ -85,4 +85,20 @@ plant_click_on_the_unseen() { sed -i '/pub fn item_at/,/^    }/s/if self.is_stal
 plant_opens_what_moved_there() { sed -i 's/ && self.cursor == Some(item);/ \&\& self.cursor.is_some();/' crates/view/src/shown.rs; }
 plant_layout_scrolls() { sed -i 's/self.position = self.anchored();/self.position = if self.anchored() < 0 { 0 } else { self.position.clamp(0, self.end()) };/' crates/view/src/shown.rs; }
 plant_run_from_elsewhere() { sed -i 's/entry.works_elsewhere()/entry != E::Run/' crates/logic/src/menu.rs; }
+plant_link_out_of_what_is_shared() { sed -i 's/Mode::empty(), limits)/Mode::empty(), limits \& ResolveFlags::BENEATH)/' crates/fs/src/reach.rs; }
+plant_shared_for_ever() { sed -i '/^impl Drop for Shared/,/^}/s/close_session(self.session)/close_session(self.session.wrapping_add(1))/' crates/peer/src/files.rs; }
+plant_all_that_begins_alike() { sed -i 's/if !inside.is_empty() \&\& !has_plain_names(inside)/if inside.len() > 4096/' crates/fs/src/reach.rs; }
+plant_leftovers_over_there() { sed -i "/trap 'rm -f/d" crates/client/src/install.rs; }
+plant_any_build_will_do() { sed -i 's/greeting.build != self.ssh.build/greeting.build.is_empty()/' crates/client/src/connection.rs; }
+plant_silence_is_fine() { sed -i 's/saturating_sub(heard.elapsed())/saturating_sub(heard.elapsed().min(Duration::ZERO))/' crates/client/src/connection.rs; }
+plant_sleep_unnoticed() { sed -i 's/if slept >= self.times.ping/if slept >= Duration::MAX/' crates/client/src/connection.rs; }
+plant_kept_for_ever() { sed -i 's/calls.uses == 0 \&\&/calls.uses == usize::MAX \&\&/' crates/peer/src/asker.rs; }
+plant_same_path_elsewhere() { sed -i 's/(place.host() == host.as_ref())/(place.host().is_some() || host.is_none())/' crates/client/src/job.rs; }
+plant_fetched_for_all_to_read() { sed -i 's/NewFile::create(here, 0o600)/NewFile::create(here, 0o644)/' crates/client/src/job.rs; }
+plant_leftover_stage() { sed -i 's/remove_dir_all(&self.0)/remove_dir(\&self.0)/' crates/client/src/job.rs; }
+plant_any_protocol() { sed -i 's/"=http,https"/"=http,https,file"/' crates/client/src/download.rs; }
+plant_record_from_elsewhere() { sed -i 's/met.hello.machine != record.machine/met.hello.machine.is_empty()/' crates/client/src/edits.rs; }
+plant_sent_half_saved() { sed -i 's/if is(was) \&\& !is(edit.failed)/if !is(edit.failed)/' crates/client/src/edits.rs; }
+plant_forgotten_when_unseen() { sed -i 's/Program::Unseen => windows/Program::Unseen => windows.or(Some(self.started))/' crates/client/src/edits.rs; }
+plant_lost_for_good() { sed -i 's/if matches!(scan, Scan::Chunk { is_last: true, .. })/if scan == Scan::Gone/' crates/client/src/live.rs; }
 plant_any_kernel() { sed -i 's/version >= OLDEST/version.0 >= OLDEST.0/' crates/serve/src/kernel.rs; }
