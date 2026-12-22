@@ -1694,7 +1694,7 @@ gbk_answerer_handle (GbkAnswerer *a, const GbkFrame *f)
         uint64_t session;
         char *path;
         uint32_t credit;
-        if (!gbk_proto_get_read (f, &session, &path, &credit) || f->channel == 0)
+        if (f->channel == 0 || !gbk_proto_get_read (f, &session, &path, &credit))
           return false;
         g_mutex_lock (&a->lock);
         bool used = g_hash_table_contains (a->reads, &f->channel);
