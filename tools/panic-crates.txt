@@ -2,3 +2,6 @@
 formats
 squashfs
 helper bin=quoin-appimage
+base
+fs
+# not listed: fs-driver, a program for the tests alone

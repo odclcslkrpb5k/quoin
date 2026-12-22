@@ -7,8 +7,13 @@ IFS=$'\n\t'
 
 cd "$(dirname "$0")/.."
 export QUOIN_APPIMAGE="$CARGO_TARGET_DIR/release/quoin-appimage"
+export FILEOPS_DRIVER="$CARGO_TARGET_DIR/release/fileops-driver"
 export PYTHONDONTWRITEBYTECODE=1
 python3 tests/programs/appimage.py
 python3 tests/programs/confined.py
+python3 tests/programs/fileops.py
+# Again as on NFS, which can't rename without replacing.
+FILEOPS_OPTIONS=--plain-rename python3 tests/programs/fileops.py
+python3 tests/programs/faults.py
 exit
 }

@@ -43,3 +43,12 @@ unlocked|panic sites|quoin_appimage::describe
 no_memory_limit|programs|not ok [0-9]+ confined
 forbidden_call|programs|not ok [0-9]+ icons
 lost_test|test floor|formats::appimage has 3 tests and a floor of 4
+silent_overwrite|tests|nothing_in_the_trash_is_replaced
+overwrite_on_nfs|tests|nor_where_renaming_can_only_replace
+failed_copy_as_first|programs|not ok [0-9]+ failed-copy-is-nobodys-first
+before_1970|programs|not ok [0-9]+ strange-times
+other_error_code|programs|not ok [0-9]+ error-codes
+half_a_listing|programs|failing getdents64 number [0-9]+: it failed without a word
+delete_through_a_link|programs|a folder opened through a link
+replaced_too_early|programs|replaced before the new contents were on the disk
+deleted_too_early|programs|deleted before the copy was on the disk

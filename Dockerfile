@@ -16,7 +16,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update --error-on=any \
  && apt-get install -y --no-install-recommends ca-certificates \
  && apt-get update --error-on=any --snapshot "$SNAPSHOT" \
- && apt-get install -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends --snapshot "$SNAPSHOT" \
       gcc libc6-dev meson ninja-build pkgconf \
       clang llvm libclang-rt-dev clang-tidy clang-format cppcheck \
       desktop-file-utils \
@@ -24,7 +24,7 @@ RUN apt-get update --error-on=any \
       xvfb xauth libxtst-dev dbus-daemon \
       openssh-client openssh-server libnss-wrapper \
       git curl \
-      zlib1g-dev libzstd-dev liblzma-dev squashfs-tools \
+      zlib1g-dev libzstd-dev liblzma-dev squashfs-tools strace \
       fonts-dejavu-core adwaita-icon-theme librsvg2-common \
  && rm -rf /var/lib/apt/lists/*
 

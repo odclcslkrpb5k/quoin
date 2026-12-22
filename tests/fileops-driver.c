@@ -8,6 +8,7 @@
  *     rename PATH NAME             create file|folder DIR NAME
  *     executable on|off PATH...    permissions OCTAL PATH
  *     info PATH                    free-name DIR NAME      numbered-name NAME N
+ *     errors                       each errno, with the kind of error it is
  *
  * --other-disk: moves act as if the destination were on another disk. --flush-fails: making
  * a copy durable fails (EIO). --step: also ask at every progress report.
@@ -289,6 +290,18 @@ run (const char *cmd, char **args, int n, const GbkOpsHooks *hooks, GError **err
     {
       g_autofree char *name = gbk_ops_numbered_name (args[0], (unsigned) v);
       value ("name", name);
+      return true;
+    }
+  if (g_str_equal (cmd, "errors") && n == 0)
+    {
+      for (int e = 1; e <= EHWPOISON; e++)
+        {
+          g_autoptr (GError) as
+              = g_error_new_literal (G_IO_ERROR, (int) g_io_error_from_errno (e), "");
+          g_autofree char *name = g_strdup_printf ("%d", e);
+          g_autofree char *kind = g_strdup_printf ("%d %s", as->code, code (as));
+          value (name, kind);
+        }
       return true;
     }
   bad ("arguments");

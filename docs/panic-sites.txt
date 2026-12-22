@@ -1,8 +1,10 @@
 # Every way a release build of the crates in tools/panic-crates.txt can end the program, reviewed
 # (AD-2). Why each kind is acceptable:
 #
-# All of it runs in quoin-appimage, a process of its own, confined, and Quoin then shows the file
-# without a name or an icon. A panic while decoding an icon costs the icon alone (main.rs).
+# formats, squashfs and the helper run in quoin-appimage, a process of its own, confined, and Quoin
+# then shows the file without a name or an icon. A panic while decoding an icon costs the icon alone
+# (main.rs). base and fs run on a job's worker thread: a panic there ends that job, not the program,
+# and deletes its temporary file (place.rs) on the way.
 #
 # raw_vec::handle_error, handle_alloc_error: memory ran out, or a size over isize::MAX. What is
 #   allocated is limited first (blocks of 1 MiB, files of 4 MiB, icons of 4096 pixels a side).
@@ -15,6 +17,28 @@
 # drop_glue, BTreeMap::insert and collect (unwrap_failed, llvm.trap, panic, slice_index_fail): std's
 #   own checks of its B-tree. In confine::filter it holds our short, constant list, before the file
 #   is read; in picture::drawn, taking apart an SVG, it costs the icon; in ruzstd's decoder it is always empty.
+# In fs: openat's and open's expect_failed: the kernel giving -1 as a new file's number. RawDir::next:
+#   the kernel saying that it wrote more of a listing than there was room for. write_all's
+#   slice_index_fail: the kernel saying that it wrote more than it was given. to_string's
+#   unwrap_failed: std's own messages and names, which can't fail to be written.
+base: <base::error::Error>::during -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+base: <base::error::Error>::from_errno -> core::panicking::panic_bounds_check (through <str>::split_once)
+
+base: <base::error::Error>::from_errno -> core::result::unwrap_failed (through <core::io::error::Error as alloc::string::ToString>::to_string)
+
+base: <base::error::Error>::from_errno -> core::str::slice_error_fail (through <str>::split_once)
+
+base: <base::error::Error>::new::<&str> -> alloc::raw_vec::handle_error (through <&str as core::convert::Into>::into)
+
+base: base::names::check_name -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+base: base::names::numbered_name -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
+
+base: base::names::numbered_name -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+base: base::names::numbered_name -> core::panicking::panic_const::panic_const_add_overflow (through <[&[u8]]>::concat)
+
 formats: formats::appimage::for_showing -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
 formats: formats::appimage::for_showing -> alloc::raw_vec::handle_error (through <core::iter::adapters::take::Take as core::iter::traits::iterator::Iterator>::collect)
 formats: formats::appstream::first_release -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
@@ -34,6 +58,128 @@ formats: formats::picture::premultiplied -> alloc::raw_vec::handle_error (throug
 formats: formats::picture::premultiplied -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
 formats: formats::picture::scaled -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
 formats: formats::picture::scaled -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+fs: <base::error::Error>::new::<&str> -> alloc::raw_vec::handle_error (through <&str as core::convert::Into>::into)
+
+fs: <fs::place::Temp>::file::{closure#0} -> core::option::expect_failed (through rustix::fs::abs::open)
+
+fs: <fs::remove::Removal>::all -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: <fs::run::Run>::all -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
+
+fs: <fs::run::Run>::copy_into -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
+
+fs: <fs::run::Run>::failed -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: <fs::run::Run>::move_into -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
+
+fs: <fs::run::Run>::pour -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::resize)
+
+fs: <fs::run::Run>::pour_through -> core::slice::index::slice_index_fail (through <&std::fs::File as core::io::write::Write>::write_all)
+
+fs: <fs::run::Run>::upload -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
+
+fs: <fs::run::Run>::upload -> core::option::expect_failed
+
+fs: <fs::source::Local as fs::source::Source>::list::{closure#0} -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+fs: <fs::source::Local as fs::source::Source>::list::{closure#0} -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
+
+fs: <fs::source::Local as fs::source::Source>::open -> alloc::alloc::handle_alloc_error (through <alloc::boxed::Box>::new)
+
+fs: <fs::source::Local as fs::source::Source>::open -> core::option::expect_failed (through rustix::fs::abs::open)
+
+fs: fs::copy::sized::<fs::copy::keep_attributes::{closure#0}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+
+fs: fs::copy::sized::<fs::copy::keep_attributes::{closure#1}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+
+fs: fs::copy::sized::<fs::copy::keep_attributes_at::{closure#0}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+
+fs: fs::copy::sized::<fs::copy::keep_attributes_at::{closure#1}> -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)
+
+fs: fs::mounts::fields -> alloc::raw_vec::handle_error (through <core::iter::adapters::filter::Filter as core::iter::traits::iterator::Iterator>::collect)
+
+fs: fs::mounts::unescape -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+
+fs: fs::mounts::unescape -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+
+fs: fs::place::rename_new::<&std::os::fd::owned::OwnedFd> -> core::option::expect_failed (through rustix::fs::at::openat)
+
+fs: fs::place::rename_new::<std::os::fd::owned::BorrowedFd> -> core::option::expect_failed (through rustix::fs::at::openat)
+
+fs: fs::place::temp_name -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::run::refusal -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::single::about -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::single::already_exists -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::single::create -> core::option::expect_failed (through rustix::fs::at::openat)
+
+fs: fs::single::set_executable::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::sys::each_name::<base::error::Error, <fs::source::Local as fs::source::Source>::list::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+
+fs: fs::sys::each_name::<base::error::Error, <fs::source::Local as fs::source::Source>::list::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
+
+fs: fs::sys::each_name::<base::error::Error, fs::trash::check_removable::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+
+fs: fs::sys::each_name::<base::error::Error, fs::trash::check_removable::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
+
+fs: fs::sys::each_name::<fs::remove::End, <fs::remove::Removal>::at::{closure#1}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+
+fs: fs::sys::each_name::<fs::remove::End, <fs::remove::Removal>::at::{closure#1}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
+
+fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::delete_at::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+
+fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::delete_at::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
+
+fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::merge::{closure#0}> -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)
+
+fs: fs::sys::each_name::<fs::run::Stop, <fs::run::Run>::merge::{closure#0}> -> core::slice::index::slice_index_fail (through <rustix::fs::raw_dir::RawDir>::next)
+
+fs: fs::sys::io_error -> core::result::unwrap_failed (through <core::io::error::Error as alloc::string::ToString>::to_string)
+
+fs: fs::sys::open_folder_at::<&std::os::fd::owned::OwnedFd, &core::ffi::c_str::CStr> -> core::option::expect_failed (through rustix::fs::at::openat)
+
+fs: fs::sys::open_folder_at::<std::os::fd::owned::BorrowedFd, &std::path::Path> -> core::option::expect_failed (through rustix::fs::at::openat)
+
+fs: fs::sys::open_parent -> core::option::expect_failed (through rustix::fs::abs::open)
+
+fs: fs::trash::check_removable::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::trash::check_removable::{closure#0}::{closure#0} -> core::result::unwrap_failed (through <std::ffi::os_str::Display as alloc::string::ToString>::to_string)
+
+fs: fs::trash::escaped -> alloc::raw_vec::handle_error (through <alloc::string::String as core::iter::traits::collect::Extend>::extend)
+
+fs: fs::trash::escaped -> alloc::raw_vec::handle_error (through <alloc::string::String>::push)
+
+fs: fs::trash::escaped -> alloc::raw_vec::handle_error (through <alloc::string::String>::with_capacity)
+
+fs: fs::trash::name_in_trash -> alloc::raw_vec::handle_error (through <[&[u8]]>::concat)
+
+fs: fs::trash::name_in_trash -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::trash::to_trash -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsString as core::clone::Clone>::clone)
+
+fs: fs::trash::to_trash -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsString>::push)
+
+fs: fs::trash::to_trash -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::trash::to_trash -> core::slice::index::slice_index_fail (through <std::fs::File as core::io::write::Write>::write_all)
+
+fs: fs::trash::to_trash::{closure#2} -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
+
+fs: fs::trash::trash_for::{closure#2} -> alloc::raw_vec::handle_error (through <u32 as alloc::string::ToString>::to_string)
+
+fs: fs::trash::trash_for::{closure#3} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::trash::wall_clock -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+
+fs: fs::trash::wall_clock::{closure#0} -> alloc::alloc::handle_alloc_error (through <tz::timezone::TimeZone>::utc)
+
+fs: fs::upload::take_over -> core::option::expect_failed (through rustix::fs::at::openat)
+
 helper bin=quoin-appimage: <formats::appimage::Error as alloc::string::SpecToString>::spec_to_string -> core::result::unwrap_failed (through <core::result::Result>::expect)
 helper bin=quoin-appimage: <quoin_appimage::Source as squashfs::ReadAt>::read_at -> core::slice::index::slice_index_fail (through <std::fs::File as std::os::unix::fs::FileExt>::read_exact_at)
 helper bin=quoin-appimage: <squashfs::Image<quoin_appimage::Source>>::contents -> alloc::raw_vec::handle_error (through alloc::vec::from_elem)

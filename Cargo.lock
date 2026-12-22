@@ -27,6 +27,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "base"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "proptest",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -181,6 +189,24 @@ dependencies = [
  "proptest",
  "resvg",
  "squashfs",
+]
+
+[[package]]
+name = "fs"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "proptest",
+ "rustix",
+ "tz-rs",
+]
+
+[[package]]
+name = "fs-driver"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "fs",
 ]
 
 [[package]]
@@ -519,6 +545,12 @@ dependencies = [
  "bytemuck",
  "strict-num",
 ]
+
+[[package]]
+name = "tz-rs"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fc6c929ffa10fb34f4a3c7e9a73620a83ef2e85e47f9ec3381b8289e6762f42"
 
 [[package]]
 name = "unarray"

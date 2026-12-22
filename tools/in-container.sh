@@ -19,11 +19,12 @@ setup() {  # setup <dir> <meson options...>
   mkdir -p out
   printf '%s\n' "$GBK_VERSION" > out/VERSION    # meson.build reads it as the project version
   rm -f "$dir/released"    # any rebuild voids the release stamp until the gate passes again
+  # Meson refuses a new option, and one that is gone, in a folder set up before: that folder's
+  # settings start afresh. What was compiled stays, and so does the fuzzing corpus.
+  if [[ meson.options -nt $dir/meson-private/coredata.dat ]]; then
+    rm -rf "$dir/meson-private" "$dir/meson-info" "$dir/build.ninja"
+  fi
   if [[ -d $dir/meson-private ]]; then
-    # Meson refuses a new option until it has read meson.options once without it.
-    if [[ meson.options -nt $dir/meson-private/coredata.dat ]]; then
-      meson setup --reconfigure "$dir" > /dev/null
-    fi
     meson setup --reconfigure "$dir" "$@" | tail -n 25
   else
     meson setup "$dir" "$@" | tail -n 25
@@ -158,14 +159,15 @@ check() {
   echo "== release (hardened) =="
   start_x
   # The Rust gate, which ran first, built and tested it; it must be of this very commit.
-  local rust_appimage=/src/out/rust/target/release/quoin-appimage
+  local rust=/src/out/rust/target/release
+  local rust_appimage=$rust/quoin-appimage
   if [[ $("$rust_appimage" --version) != "quoin-appimage $GBK_VERSION" ]]; then
     echo "check: $rust_appimage isn't of $GBK_VERSION" >&2
     exit 1
   fi
   # b_ndebug=false: assertions stay on in the shipped binary.
   setup out/release -Dbuildtype=debugoptimized -Db_ndebug=false -Dhardening=true \
-    -Dappimage_helper="$rust_appimage"
+    -Dported_programs="$rust"
   meson compile -C out/release
   tools/check-binary.sh out/release/src/quoin
   tools/check-binary.sh out/release/src/quoin-serve \

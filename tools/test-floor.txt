@@ -1,7 +1,12 @@
+base 0
+base::base 6
 formats 0
 formats::appimage 4
 formats::picture 7
 formats::texts 7
+fs 6
+fs-driver::bin/fileops-driver 0
+fs::trash 2
 helper::bin/quoin-appimage 2
 squashfs 0
 squashfs::images 7

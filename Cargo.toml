@@ -11,17 +11,22 @@ publish = false
 
 # Every version is an exact `=` pin (TC-3), and a member only inherits them: tools/rust-structure.
 [workspace.dependencies]
+base = { path = "crates/base" }
 formats = { path = "crates/formats" }
+fs = { path = "crates/fs" }
 squashfs = { path = "crates/squashfs" }
 # The same owner's decoders, no unsafe: one commit for all, the one Cartouche uses.
 paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
 paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
 # SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
 resvg = { version = "=0.51.0", default-features = false }
-# Confinement of the helper: limits, the system-call filter, and the numbers of system calls.
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "process", "thread"] }
+# System calls: file operations, and the helper's limits. The system-call filter, and the numbers of
+# system calls and errors.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs", "process", "thread"] }
 seccompiler = { version = "=0.5.0", default-features = false }
 libc = "=0.2.191"
+# The clock on the wall, for the date in the trash: no unsafe, no packages.
+tz-rs = { version = "=0.7.3", default-features = false, features = ["std"] }
 # Decompression for squashfs images, all pure Rust; reviewed in docs/dependencies.md.
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 xz4rust = { version = "=0.2.3", default-features = false, features = ["std", "no_unsafe"] }

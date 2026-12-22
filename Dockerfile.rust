@@ -5,7 +5,7 @@
 # The base is the C image's (Dockerfile): programs link against the glibc the host runs.
 FROM ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7 AS gate
 
-# See Dockerfile about the snapshot, the certificates and --error-on. squashfs-tools and python3
+# See Dockerfile about the snapshot, the certificates and --error-on. squashfs-tools, strace and python3
 # are for tests/programs, which judge the programs from outside.
 ARG SNAPSHOT=20261016T000000Z
 ENV DEBIAN_FRONTEND=noninteractive
@@ -13,7 +13,7 @@ RUN apt-get update --error-on=any \
  && apt-get install -y --no-install-recommends ca-certificates \
  && apt-get update --error-on=any --snapshot "$SNAPSHOT" \
  && apt-get install -y --no-install-recommends --snapshot "$SNAPSHOT" \
-      gcc libc6-dev curl git shellcheck python3 squashfs-tools \
+      gcc libc6-dev curl git shellcheck python3 squashfs-tools strace \
  && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH

@@ -17,10 +17,30 @@ typedef struct
   GHashTable *copied;     /* a move's copy: source path -> GbkListed; otherwise nullptr */
 } Ctx;
 
+#define NS_PER_S INT64_C (1000000000)
+
+/* Nanoseconds since 1970; a time too far away for that is the nearest there is. */
+static int64_t
+to_ns (int64_t s, int64_t ns)
+{
+  int64_t all;
+  if (ckd_mul (&all, s, NS_PER_S) || ckd_add (&all, all, ns))
+    return s < 0 ? INT64_MIN : INT64_MAX;
+  return all;
+}
+
 static int64_t
 timespec_ns (struct timespec ts)
 {
-  return (int64_t) ts.tv_sec * 1000000000 + ts.tv_nsec;
+  return to_ns (ts.tv_sec, ts.tv_nsec);
+}
+
+/* The nanoseconds of a timespec are never negative: before 1970, the second is the one before. */
+static struct timespec
+ns_timespec (int64_t ns)
+{
+  int64_t s = ns / NS_PER_S, rest = ns % NS_PER_S;
+  return rest < 0 ? (struct timespec) { s - 1, rest + NS_PER_S } : (struct timespec) { s, rest };
 }
 
 GbkFileToken
@@ -64,9 +84,9 @@ gbk_stat_entry_new (const char *name, const struct stat *st, const char *target)
   e->dev = st->st_dev;
   e->ino = st->st_ino;
   e->rdev = st->st_rdev;
-  e->atime_ns = (int64_t) st->st_atim.tv_sec * 1000000000 + st->st_atim.tv_nsec;
-  e->mtime_ns = (int64_t) st->st_mtim.tv_sec * 1000000000 + st->st_mtim.tv_nsec;
-  e->ctime_ns = (int64_t) st->st_ctim.tv_sec * 1000000000 + st->st_ctim.tv_nsec;
+  e->atime_ns = timespec_ns (st->st_atim);
+  e->mtime_ns = timespec_ns (st->st_mtim);
+  e->ctime_ns = timespec_ns (st->st_ctim);
   e->target = S_ISLNK (st->st_mode) ? g_strdup (target) : nullptr;
   return e;
 }
@@ -84,9 +104,9 @@ entry_stat (const GbkStatEntry *e, struct stat *st)
   st->st_dev = (dev_t) e->dev;
   st->st_ino = (ino_t) e->ino;
   st->st_rdev = (dev_t) e->rdev;
-  st->st_atim = (struct timespec) { e->atime_ns / 1000000000, e->atime_ns % 1000000000 };
-  st->st_mtim = (struct timespec) { e->mtime_ns / 1000000000, e->mtime_ns % 1000000000 };
-  st->st_ctim = (struct timespec) { e->ctime_ns / 1000000000, e->ctime_ns % 1000000000 };
+  st->st_atim = ns_timespec (e->atime_ns);
+  st->st_mtim = ns_timespec (e->mtime_ns);
+  st->st_ctim = ns_timespec (e->ctime_ns);
 }
 
 static void
@@ -158,8 +178,10 @@ local_list (GbkSource *s G_GNUC_UNUSED, const char *path, GError **error)
       return nullptr;
     }
   GPtrArray *out = g_ptr_array_new_with_free_func ((GDestroyNotify) gbk_stat_entry_free);
+  /* readdir says "the end" and "it failed" alike, but for errno: half a listing taken for a
+   * whole one would be half a copy that looks complete. */
   const struct dirent *de;
-  while ((de = readdir (d)) != nullptr)
+  while ((errno = 0, de = readdir (d)) != nullptr)
     {
       if (g_str_equal (de->d_name, ".") || g_str_equal (de->d_name, ".."))
         continue;
@@ -174,7 +196,14 @@ local_list (GbkSource *s G_GNUC_UNUSED, const char *path, GError **error)
         }
       g_ptr_array_add (out, entry);
     }
+  int err = errno;
   closedir (d);
+  if (err != 0)
+    {
+      g_ptr_array_unref (out);
+      set_errno_gerror (error, err);
+      return nullptr;
+    }
   return out;
 }
 
@@ -437,6 +466,15 @@ measure (Ctx *c, const char *path, const GbkStatEntry *known, bool bytes, int de
       g_autofree char *child = g_build_filename (path, k->name, nullptr);
       measure (c, child, k, bytes, depth + 1);
     }
+}
+
+/* Note `name`, made as `dst`, for the caller to select: not one that failed and was skipped. */
+static void
+note_created (GPtrArray *created, const char *dst, const char *name)
+{
+  struct stat st;
+  if (created != nullptr && lstat (dst, &st) == 0)
+    g_ptr_array_add (created, g_strdup (name));
 }
 
 /* Is `inner` the same as, or inside, `outer`? (After resolving both.) */
@@ -818,6 +856,8 @@ copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
   /* Hard links among what's being copied stay hard links (the copies share one inode). */
   g_autofree char *key = !S_ISDIR (st.st_mode) && st.st_nlink > 1 ? inode_key (&st) : nullptr;
   const char *first_copy = key != nullptr ? g_hash_table_lookup (c->links, key) : nullptr;
+  bool was_incomplete = c->incomplete;
+  c->incomplete = false;
   bool ok;
   if (first_copy != nullptr && !replace && link (first_copy, dst) == 0)
     {
@@ -832,11 +872,15 @@ copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
     ok = copy_file (c, src, dst, &st, replace);
   else
     ok = copy_special (c, src, dst, &st, replace);
-  if (ok && key != nullptr && first_copy == nullptr)
+  /* `ok` only says to carry on. A copy that failed and was skipped may have left another file
+   * of that name there: the next hard link mustn't become one to that. */
+  bool made = ok && !c->incomplete;
+  c->incomplete = c->incomplete || was_incomplete;
+  if (made && key != nullptr && first_copy == nullptr)
     g_hash_table_insert (c->links, g_steal_pointer (&key), g_strdup (dst));
 
-  if (ok && !cancelled (c) && created != nullptr)
-    g_ptr_array_add (created, g_strdup (final_name));
+  if (ok && !cancelled (c))
+    note_created (created, dst, final_name);
   return ok && !cancelled (c);
 }
 
@@ -968,15 +1012,18 @@ remove_at (Removal *r, int parent, const char *name, const char *path, int depth
     }
   const struct dirent *de;
   bool ok = true;
-  while (ok && (de = readdir (d)) != nullptr)
+  while (ok && (errno = 0, de = readdir (d)) != nullptr)
     {
       if (g_str_equal (de->d_name, ".") || g_str_equal (de->d_name, ".."))
         continue;
       g_autofree char *child = g_build_filename (path, de->d_name, nullptr);
       ok = remove_at (r, fd, de->d_name, child, depth + 1);
     }
+  int err = ok ? errno : 0;     /* of readdir, which says "the end" when it fails */
   closedir (d);
-  if (!ok)
+  if (err != 0)
+    set_errno_gerror (&r->error, err);
+  if (!ok || err != 0)
     return false;
   /* Not empty: something kept is inside (counted), or arrived since (it wasn't moved). */
   if (unlinkat (parent, name, AT_REMOVEDIR) == 0 || errno == ENOTEMPTY || errno == EEXIST)
@@ -1189,35 +1236,37 @@ move_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
                 return fail_errno (c, src, errno, "Can't read folder");
               bool ok = true;
               const struct dirent *de;
-              while (ok && (de = readdir (d)) != nullptr)
+              int err = 0; /* of readdir, which says "the end" when it fails */
+              while (ok && (errno = 0, de = readdir (d)) != nullptr)
                 {
                   if (g_str_equal (de->d_name, ".") || g_str_equal (de->d_name, ".."))
                     continue;
                   g_autofree char *cs = g_build_filename (src, de->d_name, nullptr);
                   ok = move_into (c, cs, dst, de->d_name, depth + 1, nullptr);
                 }
+              if (ok)
+                err = errno;
               closedir (d);
               if (!ok)
                 return false;
+              if (err != 0)
+                return fail_errno (c, src, err, "Can't read folder");
               rmdir (src); /* fails harmlessly if something was skipped */
-              if (created != nullptr)
-                g_ptr_array_add (created, g_strdup (final_name));
+              note_created (created, dst, final_name);
               return true;
             }
           /* File over file: rename(2) replaces atomically. */
           if (move_rename (src, dst, true) == 0)
             {
               c->done += (uint64_t) st.st_size;
-              if (created != nullptr)
-                g_ptr_array_add (created, g_strdup (final_name));
+              note_created (created, dst, final_name);
               return true;
             }
           if (errno != EXDEV)
             return fail_errno (c, src, errno, "Can't move");
           if (!move_by_copy (c, src, dst_dir, name, depth, true))
             return false;
-          if (created != nullptr)
-            g_ptr_array_add (created, g_strdup (final_name));
+          note_created (created, dst, final_name);
           return true;
         default: gbk_fatal ("bad choice %d", (int) ch);
         }
@@ -1236,8 +1285,7 @@ move_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
   else
     return fail_errno (c, src, errno, "Can't move");
 
-  if (created != nullptr)
-    g_ptr_array_add (created, g_strdup (final_name));
+  note_created (created, dst, final_name);
   return !cancelled (c);
 }
 
@@ -1730,7 +1778,7 @@ gbk_ops_set_permissions (const char *path, uint32_t rwx, GError **error)
 static int64_t
 ts_ns (const struct statx_timestamp *t)
 {
-  return t->tv_sec * INT64_C (1000000000) + t->tv_nsec;
+  return to_ns (t->tv_sec, t->tv_nsec);
 }
 
 /* User and group names (NSS: may consult the network, so worker only). */

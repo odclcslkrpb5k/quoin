@@ -801,7 +801,7 @@ for resampling (mean 1-2 of 255) and FreeCAD's icon, which C can't show (glycin 
 - `./build advisories` also refuses packages under a week old (tools/package-ages, standard TC-4). When it
   does: `cargo update -p X --precise OLDER` in the out/lock copy.
 SHIPPED FROM: out/rust/target/release (build: staged_release), checked by check-binary.sh ... rust; the
-release build's C tests run against it (meson -Dappimage_helper), debug's against the C one. Releases
+release build's C tests run against it (meson -Dported_programs), debug's against the C one. Releases
 carry third-party-licences.txt (tools/licences). The C helper stays, unshipped, as the referee until R5.
 FUZZING: `./build fuzz-rust [s]` (tools/rust-fuzz, fuzz/, its own Cargo.lock, image stage `fuzz` of
 Dockerfile.rust); check/release run it 20 s a target. Four targets, no crash yet; a planted panic is caught.
@@ -816,4 +816,20 @@ from, message), follows/belongs_to/modal, on_closed exactly once, keep_alive() g
 R4 no longer waits for the windows interface. Still to come there: selecting part of an entry, tabs, progress
 and information bars, touchpad, desktop font, then drag and drop (design comes to us for review).
 Losing X: edits are safe (copy + record on disk); run must return normally so our Drop cancels jobs.
+R2 STARTED (2026-12-22): crates/base (errors = GLib's numbers, Details/Token/Listed, names; pure), crates/fs
+(copy, moving, remove, trash, mounts, upload, single, source trait, place = Temp + rename_new), crates/fs-driver
+(bin fileops-driver, never shipped; same lines as the C one + --plain-rename = as on NFS). NOT in fs yet: owner and
+group NAMES and git status for Properties (gbk_ops_info has them): needed by peer's info answer.
+Judges, for both versions: tests/programs/fileops.py (26), faults.py (strace: each system call failing with EIO
+and killing in turn; also NOREPLACE, NOFOLLOW, fsync-before-replace from the log; ~18 s), same.py (C against Rust on
+random trees, 20 s; SEED=n repeats one; release build's meson only, -Dported_programs). tests/golden/errors.txt.
+Longer: FROM=n SECONDS_EACH=s same.py, four at once.
+C BUGS found by the port, all fixed in C too, with tests: skipped copy remembered as first hard link (wrong contents,
+silent); listing that fails half way taken as whole (copy lacks files, silent); files dated before 1970 or
+after 2262 couldn't be copied. NOT yet published.
+Known differences, wanted: trash notes 0600 (GLib 0644); a file without a note in the trash is never replaced
+(GLib does); NFS works (C: RENAME_NOREPLACE refused, copies probably fail; unfixed in C); C also names a failed
+replacement in `created`.
+Dockerfile's apt-get install lacked --snapshot, so the C image was never pinned: fixed.
+NEXT in R2: proto (golden files from C), then peer, serve; QUOIN_SERVE for the C suites; static binary.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

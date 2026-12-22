@@ -8,6 +8,8 @@ tree=crates/squashfs/src/tree.rs
 inflate=crates/squashfs/src/inflate.rs
 picture=crates/formats/src/picture.rs
 confine=crates/helper/src/confine.rs
+place=crates/fs/src/place.rs
+sys=crates/fs/src/sys.rs
 tests=crates/formats/tests/appimage.rs
 
 plant_unreviewed_tool() { sed -i -E 's/^(ARG PARANOID_TOOLS_REV=).*/\10000000000000000000000000000000000000000/' Dockerfile.rust; }
@@ -53,3 +55,12 @@ plant_unlocked() { sed -i 's/^    confine::lock(.*/    if std::hint::black_box(f
 plant_no_memory_limit() { sed -i 's/= 512 << 20;/= 5120 << 20;/' "$confine"; }
 plant_forbidden_call() { sed -i 's/^    let answer = answer(/    drop(File::open("\/dev\/null"));\n&/' crates/helper/src/main.rs; }
 plant_lost_test() { sed -i '/^fn a_file_that_ends/,/^}/d' "$tests"; sed -i 'N;/^#\[test\]\n$/d;P;D' "$tests"; }
+plant_silent_overwrite() { sed -i 's/RenameFlags::NOREPLACE)$/RenameFlags::empty())/' "$place"; }
+plant_overwrite_on_nfs() { sed -i 's/let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;/let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::NOFOLLOW;/' "$place"; }
+plant_failed_copy_as_first() { sed -i 's/linked.filter(|_| made \&\& is_first)/linked.filter(|_| is_first)/' crates/fs/src/copy.rs; }
+plant_before_1970() { sed -i 's/tv_sec: ns.div_euclid(NS_PER_S), tv_nsec: ns.rem_euclid(NS_PER_S)/tv_sec: ns \/ NS_PER_S, tv_nsec: ns % NS_PER_S/' "$sys"; }
+plant_other_error_code() { sed -i 's/libc::ETXTBSY | libc::EBUSY/libc::EBUSY/' crates/base/src/error.rs; }
+plant_half_a_listing() { sed -i 's/Err(errno) => return Err(Walk::Read(errno)),/Err(Errno::IO) => return Ok(()),\n            &/' "$sys"; }
+plant_delete_through_a_link() { sed -i 's/OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;/OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;/' "$sys"; }
+plant_replaced_too_early() { sed -i 's/if replace { rustix::fs::fsync(out) } else/if replace { Ok(()) } else/' crates/fs/src/copy.rs; }
+plant_deleted_too_early() { sed -i 's/target.and_then(rustix::fs::syncfs)/target.and_then(rustix::fs::fdatasync)/' crates/fs/src/moving.rs; }

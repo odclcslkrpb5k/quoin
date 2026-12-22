@@ -65,7 +65,9 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
 - **Claim:** when an operation can be done, skipped or stopped, return a type with those three cases. A
   boolean meaning "carry on" will be read as success by some caller.
 - **Evidence:** ready: the second loss above. The copy returned true after an error the user chose to
-  skip; its caller then deleted the original.
+  skip; its caller then deleted the original. And again, found by comparing the two versions on
+  random trees (12): a skipped copy was remembered as the first of a file's hard links, so the next
+  link became one to the old file it had failed to replace. Wrong contents, no error.
 
 ## 9. Prove that the safety net works inside the sandbox
 - **Rule:** new, near ER-7. SHOULD. Engineer.
@@ -88,3 +90,29 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   date (`pubtime` in the registry's index) of every version in `Cargo.lock`.
 - **Evidence:** ready: one exact pin, 15 days old, brought in packages published 1, 3, 5 and 7 days
   before. `tools/package-ages` refuses them.
+
+## 12. Let the two versions check each other, on random input
+- **Rule:** new. MUST where data can be lost. Engineer.
+- **Claim:** while both exist, run both on two copies of random input and compare everything: what they
+  ask, what they say, what is on the disk. Each is the other's judge, and a difference is a bug in one
+  of them. The chance ends when the old one is deleted.
+- **Evidence:** ready: about 1,500 random file operations took 75 seconds on four cores and found a
+  silent corruption in the released C (8) that sanitizers, fuzzing, 17 unit tests and a review had
+  not. `tests/programs/same.py`.
+
+## 13. Fail every system call once, and die at every one once
+- **Rule:** new. MUST for code that writes what users can't get back. Engineer.
+- **Claim:** `strace -e inject=CALL:error=EIO:when=N`, and `signal=KILL`, for every N that an operation
+  makes, with one invariant: nothing is lost, nothing is half there, no failure goes untold. It needs
+  no hooks in the program, whatever language it is in, and the same log proves what no result shows:
+  `RENAME_NOREPLACE`, `O_NOFOLLOW`, and `fsync` before `rename`.
+- **Evidence:** ready: 1,400 faults in 18 seconds. In the C it found that a folder listing that failed
+  half way was taken for a whole one (readdir says both the same way): a copy without some of its
+  files, reported as complete. `tests/programs/faults.py`.
+
+## 14. Rust can't tell that closing a file failed
+- **Rule:** new, near ER-2. SHOULD. Engineer.
+- **Claim:** dropping a `File` ignores the error of `close`, where NFS, SMB and sshfs report writes that
+  failed. The C checked it, so the port would have lost a check without a trace. Sync the file first
+  where the filesystem is of such a kind.
+- **Evidence:** ready: `settle` in `crates/fs/src/copy.rs`.

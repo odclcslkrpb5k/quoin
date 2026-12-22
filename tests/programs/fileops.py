@@ -15,6 +15,7 @@ import threading
 import time
 
 DRIVER = os.environ["FILEOPS_DRIVER"]
+ALWAYS = os.environ.get("FILEOPS_OPTIONS", "").split()       # for the driver, in every test
 SECONDS = 60
 SESSION = tempfile.mkdtemp(prefix="quoin-fileops-")
 DATA = os.path.join(SESSION, "data")
@@ -104,7 +105,7 @@ def drive(*args, conflict=None, error=None, untrashable=None, progress=None, upl
           other_disk=False, flush_fails=False):
     """Run the driver. Each question is answered by its argument: a word, or a function given the
     question's fields. A question nobody expected fails the test."""
-    options = (["--other-disk"] if other_disk else []) + (["--flush-fails"] if flush_fails else [])
+    options = ALWAYS + (["--other-disk"] if other_disk else []) + (["--flush-fails"] if flush_fails else [])
     options += ["--step"] if progress else []
     answers = {"conflict?": conflict, "error?": error, "untrashable?": untrashable,
                "progress?": progress, "upload?": upload}
@@ -393,10 +394,56 @@ def test_trash():
         check(f"Path={at('t/gone.txt')}\n" in f.read(), "where it came from isn't recorded")
 
 
+def test_no_trash():
+    """The system's own mounts have none: it asks before it deletes for good."""
+    if not os.access("/dev/shm", os.W_OK) or os.stat("/dev/shm").st_dev == os.stat(SESSION).st_dev:
+        print("# no other mount to try")
+        return
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as elsewhere:
+        path = os.path.join(elsewhere, "f")
+        for answer, there in (("keep", True), ("delete", False)):
+            make(path, "x")
+            same("asked", works("trash", path, untrashable=answer).asked, [("untrashable", path)])
+            same(answer, os.path.exists(path), there)
+
+
+def test_too_deep():
+    """A tree of 600 folders in each other is refused in words; one of 500 is copied and deleted."""
+    make("dst/")
+    for levels, error in ((500, None), (600, "skip")):
+        top = make(f"deep{levels}/")
+        here = os.open(top, os.O_RDONLY)
+        for _ in range(levels):
+            os.mkdir("d", dir_fd=here)
+            here, above = os.open("d", os.O_RDONLY, dir_fd=here), here
+            os.close(above)
+        os.close(here)
+        done = works("copy", at("dst"), top, error=error)
+        same("errors", done.count("error"), 1 if error else 0)
+        if not error:
+            works("delete", top)
+            check(not os.path.exists(top), "still there")
+        else:
+            check(works("delete", top, error=error).count("error") > 0, "deleted without a word")
+    shutil.rmtree(at("dst"))
+
+
+def test_error_codes():
+    """The numbers go between two machines, so every version must have the same."""
+    golden = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "golden", "errors.txt")
+    with open(golden, encoding="utf-8") as f:
+        want = dict(line.rstrip("\n").split(" ", 1) for line in f if not line.startswith("#"))
+    same("errors", works("errors").values, want)
+
+
 def test_errors_and_cancel():
     make("src/ok1", "1")
     make("src/ok2", "2")
     make("dst/")
+    make("src/secret", "s")
+    os.chmod(at("src/secret"), 0)
+    done = works("copy", at("dst"), at("src/secret"), error="skip")
+    same("said to be made, but failed", done.created, [])
     done = works("copy", at("dst"), at("src/missing"), at("src/ok1"), at("src/ok2"), error="skip")
     same("asked", [q[:3] for q in done.asked], [("error", at("src/missing"), "not-found")])
     holds({"dst/ok1": "1", "dst/ok2": "2"})
@@ -477,6 +524,36 @@ def test_copy_keeps_metadata():
         if xattrs:
             same("attribute", os.getxattr(at(there + "f.txt"), "user.gbk"), b"v1")
             same("folder's attribute", os.getxattr(at(there + "sub"), "user.gbk"), b"v2")
+
+
+def test_strange_times():
+    """Before 1970, with a fraction of a second; and later than 64 bits of nanoseconds can say."""
+    old = make("s/old", "old")
+    os.utime(old, ns=(-1_500_000_000, -2_000_000_001))
+    far = make("s/far", "far")
+    os.utime(far, (10_413_792_000, 10_413_792_000))
+    for kind in ("copy", "move"):
+        make(f"{kind}/")
+        same("made", works(kind, at(kind), old, far, other_disk=True).created, ["old", "far"])
+        there = os.stat(at(f"{kind}/old"))
+        same("times", (there.st_atime_ns, there.st_mtime_ns), (-1_500_000_000, -2_000_000_001))
+        check(os.stat(at(f"{kind}/far")).st_mtime > 9_000_000_000, "the far one isn't")
+
+
+def test_failed_copy_is_nobodys_first():
+    """Two names of one file that can't be read, the first of them over an old file: the second isn't
+    made from the first one's copy, because there is none, only the old file."""
+    for kind in ("copy", "move"):
+        x = make(f"{kind}/src/x", "new")
+        os.link(x, at(f"{kind}/src/y"))
+        make(f"{kind}/dst/x", "old")
+        os.chmod(x, 0)
+        done = works(kind, at(f"{kind}/dst"), x, at(f"{kind}/src/y"), conflict="replace", error="skip",
+                     other_disk=True)
+        same("errors", done.count("error"), 2)
+        os.chmod(x, 0o600)
+        holds({f"{kind}/dst/x": "old", f"{kind}/dst/y": None, f"{kind}/src/x": "new",
+               f"{kind}/src/y": "new"})
 
 
 def test_create():
