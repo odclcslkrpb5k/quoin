@@ -646,6 +646,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "view"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "logic",
+ "proptest",
+]
+
+[[package]]
 name = "watch"
 version = "0.0.0"
 dependencies = [

@@ -5,6 +5,7 @@ helper bin=quoin-appimage
 base
 fs
 logic
+view
 proto
 programs
 watch

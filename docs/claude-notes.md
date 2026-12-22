@@ -866,6 +866,13 @@ crates/logic (the plan's `core`: that name hides Rust's own) = paths, sorting, t
 clipboard text, items, menus. Referee: tests/programs/logic.py (both versions; golden/logic.txt from C with --write). Known,
 wanted differences: a leading "//" is tidied, brackets in a web address must hold an IPv6 one, a config with bytes that aren't
 UTF-8 (even in a comment), a blank before [Group] and keys for a language. Not in it yet: moving gbk-file.conf, XDG folders, reading files (client's).
+crates/view = Folder (rows, generation handles, order) + FileView (layout, selection, keys, mouse, search; owns the
+Folder; `layout` due while is_stale, and nothing can be clicked till then). Rows are made (type, sort key) on the watcher's
+thread. Measured with out/trial/speed (run.sh builds; toolkit at 6f712cc in ui/) against out/release/tests/bench-scan, 100k files,
+C/Rust: listing 350/260 ms, re-sort 63/38, toggle hidden 81/26, bytes per file 153/135, new file seen 11.2/10.6 ms; the window's
+thread busy 65-105 ms in all. Toolkit canvas 1200x800: frame 1.7 ms (worst 5), first layout 22-34 ms, new file to drawn 10 ms.
+Better than C on purpose: a click between a change and the next layout hits nothing; a double click opens only what the first
+click was on. Left to `client`: pending selection (browser.c), AppImage labels, git/edited names' sources.
 Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

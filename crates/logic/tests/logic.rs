@@ -13,8 +13,8 @@ use logic::{
     Address, Clip, Command, Config, Host, Item, ItemKind, KeyFile, MenuEntry, MenuOn, Opening,
     Pick, Place, Placeholder, SortBy, Start, TypeId, TypeTable, TypeTableBuilder, ViewKind, Views,
     clip_url, common_type, format_gnome, format_places, format_uri_list, menu_entries,
-    name_for_url, natural_compare, parse_gnome, parse_places, parse_selects, parse_uri_list,
-    pick_target, sort_key,
+    name_for_url, natural_compare, natural_start, parse_gnome, parse_places, parse_selects,
+    parse_uri_list, pick_target, sort_key,
 };
 use proptest::prelude::*;
 
@@ -53,6 +53,20 @@ fn names_sort_as_people_expect() {
 }
 
 proptest! {
+    #[test]
+    fn a_beginning_never_says_otherwise(
+        a in "[aé_]{0,16}(0{0,2}[0-9]{0,17}|1{250,260})[a1/~]{0,3}",
+        b in "[aé_]{0,16}(0{0,2}[0-9]{0,17}|1{250,260})[a1/~]{0,3}",
+    ) {
+        let [a, b] = [a, b].map(String::into_bytes);
+        let starts = natural_start(&a).cmp(&natural_start(&b));
+        prop_assert!(starts.is_eq() || starts == natural_compare(&a, &b));
+        // The same with one byte more.
+        let longer = [a.as_slice(), &b].concat();
+        let starts = natural_start(&a).cmp(&natural_start(&longer));
+        prop_assert!(starts.is_eq() || starts == natural_compare(&a, &longer));
+    }
+
     #[test]
     fn the_order_is_one(names in proptest::array::uniform3("[aAb01é.-]{0,6}")) {
         let [a, b, c] = &names;

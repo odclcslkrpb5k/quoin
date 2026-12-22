@@ -7,8 +7,8 @@ use std::path::Path;
 use libfuzzer_sys::fuzz_target;
 use logic::{
     Address, Command, Config, KeyFile, Place, Placeholder, TypeTableBuilder, Views, clip_url,
-    format_gnome, format_places, name_for_url, natural_compare, parse_gnome, parse_places,
-    parse_selects, sort_key,
+    format_gnome, format_places, name_for_url, natural_compare, natural_start, parse_gnome,
+    parse_places, parse_selects, sort_key,
 };
 
 const ALL: [Placeholder; 4] =
@@ -74,6 +74,8 @@ fuzz_target!(|data: &[u8]| {
                 let (a, b) = (sort_key(a), sort_key(b));
                 let order = natural_compare(a.as_bytes(), b.as_bytes());
                 assert_eq!(natural_compare(b.as_bytes(), a.as_bytes()), order.reverse());
+                let start = natural_start(a.as_bytes()).cmp(&natural_start(b.as_bytes()));
+                assert!(start.is_eq() || start == order);
             }
         }
     }

@@ -27,7 +27,7 @@ pub use key_file::KeyFile;
 pub use menu::{MenuEntry, MenuOn, common_type, menu_entries};
 pub use place::{Address, Host, Place, Start};
 pub use selects::{Select, parse_selects};
-pub use sort::{natural_compare, sort_key};
+pub use sort::{natural_compare, natural_start, sort_key};
 pub use types::{EXTENSION_MAX, TypeId, TypeTable, TypeTableBuilder};
 pub use views::{ViewKind, Views};
 pub use words::split_words;

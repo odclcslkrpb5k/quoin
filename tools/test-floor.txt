@@ -11,7 +11,7 @@ fs-driver::bin/proto-driver 0
 fs::trash 2
 helper::bin/quoin-appimage 2
 logic 0
-logic::logic 22
+logic::logic 23
 peer 0
 programs 0
 programs::programs 7
@@ -20,6 +20,9 @@ proto::proto 10
 serve::bin/quoin-serve 1
 squashfs 0
 squashfs::images 7
+view 1
+view::folder 11
+view::view 19
 watch 0
 watch::folders 15
 watch::git 11

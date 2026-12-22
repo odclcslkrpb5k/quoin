@@ -15,6 +15,7 @@ base = { path = "crates/base" }
 formats = { path = "crates/formats" }
 fs = { path = "crates/fs" }
 logic = { path = "crates/logic" }
+view = { path = "crates/view" }
 peer = { path = "crates/peer" }
 programs = { path = "crates/programs" }
 proto = { path = "crates/proto" }
