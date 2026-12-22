@@ -15,6 +15,7 @@ cargo-fuzz = true
 base = { path = "../crates/base" }
 formats = { path = "../crates/formats" }
 libfuzzer-sys = "=0.4.13"
+logic = { path = "../crates/logic" }
 proto = { path = "../crates/proto" }
 squashfs = { path = "../crates/squashfs" }
 watch = { path = "../crates/watch" }
@@ -29,6 +30,13 @@ bench = false
 [[bin]]
 name = "git"
 path = "fuzz_targets/git.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "logic"
+path = "fuzz_targets/logic.rs"
 test = false
 doc = false
 bench = false

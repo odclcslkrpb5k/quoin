@@ -14,6 +14,7 @@ publish = false
 base = { path = "crates/base" }
 formats = { path = "crates/formats" }
 fs = { path = "crates/fs" }
+logic = { path = "crates/logic" }
 peer = { path = "crates/peer" }
 programs = { path = "crates/programs" }
 proto = { path = "crates/proto" }
@@ -31,6 +32,8 @@ seccompiler = { version = "=0.5.0", default-features = false }
 libc = "=0.2.191"
 # The clock on the wall, for the date in the trash: no unsafe, no packages.
 tz-rs = { version = "=0.7.3", default-features = false, features = ["std"] }
+# Letters with accents, taken apart so that both spellings of a name sort together.
+unicode-normalization = { version = "=0.1.26", default-features = false, features = ["std"] }
 # Decompression for squashfs images, all pure Rust; reviewed in docs/dependencies.md.
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 xz4rust = { version = "=0.2.3", default-features = false, features = ["std", "no_unsafe"] }

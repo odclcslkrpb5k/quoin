@@ -62,6 +62,11 @@ if not get_option('fuzzing')
   test_env.set('PROTO_DRIVER', proto_driver.full_path())
   test('program-proto', find_program('python3'), env : test_env, protocol : 'tap',
     args : ['-B', files('programs/proto.py')], depends : proto_driver, timeout : 300)
+  logic_driver = executable('logic-driver', 'logic-driver.c', include_directories : test_inc,
+    link_with : test_libs, dependencies : deps + compress_deps)
+  test_env.set('LOGIC_DRIVER', logic_driver.full_path())
+  test('program-logic', find_program('python3'), env : test_env, protocol : 'tap',
+    args : ['-B', files('programs/logic.py')], depends : logic_driver, timeout : 300)
   # Every system call failing in turn, under strace. The sanitizers can't run under it.
   if get_option('b_sanitize') == 'none' and not get_option('analyzer')
     test('program-faults', find_program('python3'), env : test_env, protocol : 'tap',
@@ -80,6 +85,10 @@ if not get_option('fuzzing')
     same_env.set('PROTO_DRIVER', get_option('ported_programs') / 'proto-driver')
     test('program-same-proto', find_program('python3'), env : same_env, protocol : 'tap',
       args : ['-B', files('programs/proto.py')], depends : proto_driver, timeout : 300)
+    same_env.set('LOGIC_REFEREE', logic_driver.full_path())
+    same_env.set('LOGIC_DRIVER', get_option('ported_programs') / 'logic-driver')
+    test('program-same-logic', find_program('python3'), env : same_env, protocol : 'tap',
+      args : ['-B', files('programs/logic.py')], depends : logic_driver, timeout : 300)
   endif
   # Another application owning the clipboard (a picture), for /window/paste-large-again.
   clip_owner = executable('clip-owner', 'clip-owner.c', include_directories : test_inc,

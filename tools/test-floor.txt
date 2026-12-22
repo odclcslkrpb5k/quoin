@@ -6,9 +6,12 @@ formats::picture 7
 formats::texts 7
 fs 6
 fs-driver::bin/fileops-driver 0
+fs-driver::bin/logic-driver 0
 fs-driver::bin/proto-driver 0
 fs::trash 2
 helper::bin/quoin-appimage 2
+logic 0
+logic::logic 22
 peer 0
 programs 0
 programs::programs 7

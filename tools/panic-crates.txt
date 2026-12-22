@@ -4,6 +4,7 @@ squashfs
 helper bin=quoin-appimage
 base
 fs
+logic
 proto
 programs
 watch

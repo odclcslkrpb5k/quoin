@@ -11,6 +11,7 @@ change, looks up known vulnerabilities and refuses a release less than a week ol
 | `rustix` 1.1.6 | file operations; watching folders; running programs; the helper's limits | its purpose: system calls | `linux-raw-sys`, `bitflags`, `errno` | its interface; Jackstay and Cartouche use it |
 | `libc` 0.2.191 | system calls' numbers | not called | nothing | names only |
 | `tz-rs` 0.7.3 | the date in the trash, by the clock on the wall | none, forbidden | nothing | its interface; it reads `/etc/localtime` or what `TZ` names, in a job's thread |
+| `unicode-normalization` 0.1.26 | sorting names with accents | 4 places, all for Korean letters: taking them apart (which file names reach) and joining them (not called) | `tinyvec` (none, forbidden) | those 4 places: a number made into a letter after its range was checked |
 | `ruzstd` 0.9.1 | zstd in squashfs | 39 places, 37 of them in its ring buffer | nothing | how it limits memory, its one-call decoder, the ring buffer's `Drop` |
 | `xz4rust` 0.2.3 | xz in squashfs | none: feature `no_unsafe` denies it | nothing | its interface and how it limits the dictionary |
 | `libfuzzer-sys` 0.4.13 | fuzzing only | not shipped | 6 packages | nothing; the sister projects use it. The gate's licence check leaves it out |

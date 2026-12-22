@@ -61,5 +61,9 @@ more_than_allowed|programs|not ok [0-9]+ busy
 listed_twice|programs|not ok [0-9]+ lying-window
 jobs_left_behind|programs|not ok [0-9]+ goes-away
 waiting_without_limit|programs|not ok [0-9]+ slow-window
+path_of_another_machine|tests|the_same_path_on_two_machines_is_two_places
+option_as_a_machine|tests|an_address_is_read_as_scp_reads_it
+file_of_another_machine|tests|only_files_here_are_taken_from_others
+run_from_elsewhere|tests|nothing_from_another_machine_is_run_here
 any_kernel|tests|only_a_linux_that_reports_lost_writes_will_do
 needs_a_loader|static server|FAIL  loads no libraries

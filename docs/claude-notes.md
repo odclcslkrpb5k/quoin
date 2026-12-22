@@ -862,6 +862,10 @@ lines 17 px where Pango has 18. Untested: a real mouse wheel, other dpi. Next fr
 PARANOID UI at 85d798260e5e9b702cf0669d8a1a73ad7277b10e: sideways drift fixed (one way leads), lines 18 px, sizes are TextSize now. Not tried
 by us. Its docs/drag.md reviewed 2026-12-22; asked for: on_end also after the window closed; an end for "dropped, never heard of
 again" (keep the files if data was given). Next trial: ask the user whether a turn from down to sideways feels lossy.
-Drag and drop built there, not pushed yet. OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
+crates/logic (the plan's `core`: that name hides Rust's own) = paths, sorting, types, config, views.ini, commands, --select,
+clipboard text, items, menus. Referee: tests/programs/logic.py (both versions; golden/logic.txt from C with --write). Known,
+wanted differences: a leading "//" is tidied, brackets in a web address must hold an IPv6 one, a config with bytes that aren't
+UTF-8 (even in a comment), a blank before [Group] and keys for a language. Not in it yet: moving gbk-file.conf, XDG folders, reading files (client's).
+Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

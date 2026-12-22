@@ -150,6 +150,7 @@ test_errors (void)
   assert_errors ("[Action a]\nName=x\nCommand=x\nTypes=image/png*\n", "type/* pattern");
   assert_errors ("[Action a]\nName=x\nCommand=x %c\nTypes=*\n", "not allowed here");
   assert_errors ("[Action a]\nName=x\nCommand=x\nRemoteCommand=y %c\nTypes=*\n", "RemoteCommand");
+  assert_errors ("[Action a]\nName=x\nCommand=x\nTypes=\\*\nDirectories=true\n", "Types");
   assert_errors ("not a key file", "");
   /* A bad entry anywhere rejects everything, including valid parts. */
   assert_errors ("[General]\nShowHidden=true\n[Bogus]\n", "unknown section");

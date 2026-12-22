@@ -13,9 +13,14 @@ path = "src/main.rs"
 name = "proto-driver"
 path = "src/bin/proto-driver.rs"
 
+[[bin]]
+name = "logic-driver"
+path = "src/bin/logic-driver.rs"
+
 [dependencies]
 base.workspace = true
 fs.workspace = true
+logic.workspace = true
 proto.workspace = true
 
 [lints]

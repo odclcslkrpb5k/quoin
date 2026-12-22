@@ -162,3 +162,20 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
 - **Evidence:** ready: after the kernel dropped events, the C looked whether its folder was still there, then
   read the rest of the events, and forgot what those said: a folder deleted at that moment stayed on
   the screen (`src/scanner.c`, fixed).
+
+## 20. Tick the plan off when a milestone ends
+- **Rule:** new, near AD. SHOULD. Administer; Engineer where a test can state the promise.
+- **Claim:** a gate shows that what was written works, never that something promised was forgotten. Before
+  a release, read the plan's own list for it, item by item, and point at the test for each.
+- **Evidence:** ready: the plan said that the server refuses a Linux older than 5.8, where a failed write
+  can go unreported and a move then loses the file. It was published without that, every check green.
+
+## 21. Compare pure rules by asking both, with inputs that are nearly right
+- **Rule:** with 12 and 15. SHOULD. Engineer.
+- **Claim:** one small program per version that answers the same questions, and a script that makes them up.
+  Build the inputs from the pieces that the rules are about, then damage some. For letters, ask about
+  every one there is: 1.1 million take a second. What differs on purpose is left out in the script,
+  with the reason beside it.
+- **Evidence:** ready: `tests/programs/logic.py`. It found about ten ways in which the new code differed,
+  the old library's undocumented rules among them (what follows `?` in a `file:` address is dropped), and
+  one fault of the old code: a broken `Types=` passed over in a file that promises to refuse mistakes.

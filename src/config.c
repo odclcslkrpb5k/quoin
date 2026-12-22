@@ -347,7 +347,10 @@ load_action (Loader *l, const char *group)
   g_auto (GStrv) types = nullptr;
   if (g_key_file_has_key (l->kf, group, "Types", nullptr))
     {
-      types = g_key_file_get_string_list (l->kf, group, "Types", nullptr, nullptr);
+      g_autoptr (GError) error = nullptr;
+      types = g_key_file_get_string_list (l->kf, group, "Types", nullptr, &error);
+      if (error != nullptr)
+        fail (l, "[%s] Types: %s", group, error->message);
       for (size_t i = 0; types != nullptr && types[i] != nullptr; i++)
         if (!valid_type_pattern (types[i]))
           fail (l, "[%s] Types: \"%s\" is not a MIME type or type/* pattern", group, types[i]);

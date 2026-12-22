@@ -1,0 +1,3 @@
+50:application/x-compressed-tar:*.tar.gz
+60:text/x-c++src:*.C:cs
+application/gzip:package-x-generic
