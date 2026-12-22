@@ -734,3 +734,18 @@ Rules: never search from /; never -L outside a small tree; name the folders; pre
 that could be long with `timeout 20`; and a command that moves to the background is still mine:
 stop it once its answer isn't needed. (Administer. An Engineer control, a hook refusing such
 searches as Galley's guard-wait does, was offered to the user.)
+
+## Data loss in moves to another disk, fixed (2026-12-22, found red-teaming the Rust plan)
+Two bugs, in every release up to 3e01c654a2bb; local moves across filesystems only (same disk =
+rename; moves from another machine already had the check):
+- Source changed after it was copied (still being written, or files added): deleted anyway.
+- Replacing a file, copy FAILED, user chose Skip: copy_file returns true for "carry on", caller
+  took it for "copied" and deleted the source. Also: a link replacing a file was never copied.
+Fix: every local cross-disk move goes through move_by_copy (Ctx.copied records each item as
+listed), deletes only via remove_all + gbk_listed_unchanged, shared with peer.c's REMOVE.
+Inode number is NOT compared (FAT/exFAT renumber); ctime decides. Tests:
+/fileops/move-keeps-what-changed, move-failed-replace-keeps-both. Both failed before the fix.
+Lesson: a bool meaning "carry on" read as "it worked". In Rust: an enum (Done/Skipped/Stop).
+Known, not fixed: bytes written between the last check and unlink, or later through an open
+descriptor, are lost (no API closes that); copies onto NFS probably fail (RENAME_NOREPLACE).
+Gate: fuzz targets run five at a time (was one by one), same time each; a planted crash failed it.

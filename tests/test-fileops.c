@@ -17,6 +17,10 @@ typedef struct
   int uploads_asked;
   bool asked_linked;           /* the last upload question was about hard links */
   const char *touch_when_asked; /* changed at the first upload question */
+  const char *busy_dir;        /* another program writes here during the copy: busy_write */
+  char *busy_first;            /* the first file in it that was copied */
+  const char *busy_file;       /* or to this one, while it is being copied */
+  bool busy_done;
 } Script;
 
 static GbkChoice
@@ -44,11 +48,46 @@ on_untrashable (const char *path G_GNUC_UNUSED, void *data)
   return ((Script *) data)->delete_untrashable;
 }
 
+/* Once a second file of `busy_dir` is being copied, the first one has been: append to it,
+ * and add a file that wasn't there when the folder was listed. */
 static void
-on_progress (uint64_t done G_GNUC_UNUSED, uint64_t total G_GNUC_UNUSED,
-             const char *current G_GNUC_UNUSED, void *data)
+append_later (const char *path)
 {
-  ((Script *) data)->progress_calls++;
+  FILE *f = fopen (path, "ae");
+  if (f == nullptr || fputs ("+later", f) < 0 || fclose (f) != 0)
+    gbk_fatal ("can't append during the copy");
+}
+
+static void
+busy_write (Script *s, const char *current)
+{
+  if (s->busy_done || !g_str_has_prefix (current, s->busy_dir)
+      || !g_file_test (current, G_FILE_TEST_IS_REGULAR) || g_strcmp0 (s->busy_first, current) == 0)
+    return;
+  if (s->busy_first == nullptr)
+    {
+      s->busy_first = g_strdup (current);
+      return;
+    }
+  append_later (s->busy_first);
+  g_autofree char *late = g_build_filename (s->busy_dir, "late", nullptr);
+  g_assert_true (g_file_set_contents (late, "late", -1, nullptr));
+  s->busy_done = true;
+}
+
+static void
+on_progress (uint64_t done G_GNUC_UNUSED, uint64_t total G_GNUC_UNUSED, const char *current,
+             void *data)
+{
+  Script *s = data;
+  s->progress_calls++;
+  if (s->busy_dir != nullptr)
+    busy_write (s, current);
+  if (s->busy_file != nullptr && !s->busy_done && g_str_equal (current, s->busy_file))
+    {
+      append_later (current);
+      s->busy_done = true;
+    }
 }
 
 static GbkChoice
@@ -315,6 +354,112 @@ test_move_across_filesystems (void)
   assert_content ("dst/g.txt", "G");
   assert_content ("src/h.txt", "H");
   assert_content ("dst/h.txt", "H");
+}
+
+/* A program still writes to what is being moved to another disk: what was written after the
+ * copy was made exists only in the original, so that is kept, and said. What didn't change
+ * is moved. (Before 2026-12-22 the original was deleted whatever had happened to it.) */
+static void
+test_move_keeps_what_changed (void)
+{
+  mk ("dst/", "");
+  mk ("src/busy/a", "one");
+  mk ("src/busy/b", "two");
+  mk ("src/busy/sub/c", "three");
+  gbk_ops_force_exdev_for_test (true);
+  g_autofree char *busy = P ("src/busy");
+  g_autoptr (GPtrArray) src = paths ("src/busy", (char *) nullptr);
+  Script s = { .busy_dir = busy, .error_answer = GBK_CHOICE_SKIP };
+  g_assert_true (run (GBK_OP_MOVE, src, "dst", &s, nullptr));
+  g_assert_true (s.busy_done);
+  g_autofree char *kept = nullptr;
+  g_assert_true (g_file_get_contents (s.busy_first, &kept, nullptr, nullptr));
+  g_assert_true (g_str_has_suffix (kept, "+later"));
+  assert_content ("src/busy/late", "late");
+  g_assert_cmpint (s.errors, ==, 1);             /* said once, for the item moved */
+  /* Three files were copied; only the changed one is still here, beside the new one. */
+  g_assert_cmpint (exists ("src/busy/a") + exists ("src/busy/b") + exists ("src/busy/sub/c"), ==,
+                   1);
+  assert_content ("dst/busy/sub/c", "three");
+  g_free (s.busy_first);
+
+  /* One file over another, changed while it is being copied. */
+  mk ("src/r", "new");
+  mk ("dst/r", "old");
+  g_autofree char *r = P ("src/r");
+  g_autoptr (GPtrArray) one = paths ("src/r", (char *) nullptr);
+  Script over = { .busy_file = r, .answer = GBK_CHOICE_REPLACE, .error_answer = GBK_CHOICE_SKIP };
+  g_assert_true (run (GBK_OP_MOVE, one, "dst", &over, nullptr));
+  gbk_ops_force_exdev_for_test (false);
+  g_assert_true (over.busy_done);
+  assert_content ("src/r", "new+later");
+  g_assert_cmpint (over.errors, ==, 1);
+
+  /* The rule itself. A new inode number alone is not a change (FAT, exFAT); for a file with
+   * other links, whose change time may differ, it is. */
+  struct stat st
+      = { .st_mode = S_IFREG | 0644, .st_dev = 1, .st_ino = 2, .st_nlink = 1, .st_size = 3 };
+  GbkListed listed = { .mode = st.st_mode, .state = gbk_file_token_of (&st) };
+  g_assert_true (gbk_listed_unchanged (&listed, &st));
+  st.st_ino = 9;
+  g_assert_true (gbk_listed_unchanged (&listed, &st));
+  st.st_ctim.tv_nsec = 1;
+  g_assert_false (gbk_listed_unchanged (&listed, &st));
+  listed.state.nlink = 2;
+  g_assert_false (gbk_listed_unchanged (&listed, &st));
+  st.st_ino = 2;
+  g_assert_true (gbk_listed_unchanged (&listed, &st));
+  st.st_size = 4;
+  g_assert_false (gbk_listed_unchanged (&listed, &st));
+
+  /* Hard links to one file: taking the first away changes the other's times, not its
+   * contents, so both still go. */
+  mk ("src/pair/x", "same");
+  g_autofree char *x = P ("src/pair/x");
+  g_autofree char *y = P ("src/pair/y");
+  g_assert_cmpint (link (x, y), ==, 0);
+  gbk_ops_force_exdev_for_test (true);
+  g_autoptr (GPtrArray) pair = paths ("src/pair", (char *) nullptr);
+  Script links = { .answer = GBK_CHOICE_CANCEL };
+  g_assert_true (run (GBK_OP_MOVE, pair, "dst", &links, nullptr));
+  gbk_ops_force_exdev_for_test (false);
+  g_assert_cmpint (links.errors, ==, 0);
+  g_assert_false (exists ("src/pair"));
+}
+
+/* Replacing a file on another disk, and the copy fails: after "Skip" both files are as they
+ * were. (Before 2026-12-22 the original was deleted although nothing had been copied.) */
+static void
+test_move_failed_replace_keeps_both (void)
+{
+  mk ("src/secret", "only copy");
+  mk ("dst/secret", "old");
+  g_autofree char *secret = P ("src/secret");
+  g_assert_cmpint (chmod (secret, 0), ==, 0);     /* can't be read, so can't be copied */
+  gbk_ops_force_exdev_for_test (true);
+  g_autoptr (GPtrArray) src = paths ("src/secret", (char *) nullptr);
+  Script s = { .answer = GBK_CHOICE_REPLACE, .error_answer = GBK_CHOICE_SKIP };
+  g_assert_true (run (GBK_OP_MOVE, src, "dst", &s, nullptr));
+  g_assert_cmpint (s.errors, ==, 1);
+  g_assert_true (exists ("src/secret"));
+  g_assert_cmpint (chmod (secret, 0600), ==, 0);
+  assert_content ("src/secret", "only copy");
+  assert_content ("dst/secret", "old");
+
+  /* A link replacing a file is moved as a link. */
+  mk ("dst/l", "old");
+  g_autofree char *l = P ("src/l");
+  g_autofree char *moved = P ("dst/l");
+  g_assert_cmpint (symlink ("nowhere", l), ==, 0);
+  g_autoptr (GPtrArray) link_src = paths ("src/l", (char *) nullptr);
+  Script t = { .answer = GBK_CHOICE_REPLACE, .error_answer = GBK_CHOICE_SKIP };
+  g_assert_true (run (GBK_OP_MOVE, link_src, "dst", &t, nullptr));
+  gbk_ops_force_exdev_for_test (false);
+  g_assert_cmpint (t.errors, ==, 0);
+  g_assert_cmpint (t.conflicts, ==, 1);           /* asked once, not again by the copy */
+  g_assert_false (exists ("src/l"));
+  g_autofree char *target = g_file_read_link (moved, nullptr);
+  g_assert_cmpstr (target, ==, "nowhere");
 }
 
 static void
@@ -792,6 +937,8 @@ WRAP (test_copy_merge_and_apply_all)
 WRAP (test_copy_onto_itself_and_into_itself)
 WRAP (test_move)
 WRAP (test_move_across_filesystems)
+WRAP (test_move_keeps_what_changed)
+WRAP (test_move_failed_replace_keeps_both)
 WRAP (test_delete_does_not_follow_symlinks)
 WRAP (test_trash)
 WRAP (test_errors_and_cancel)
@@ -826,6 +973,8 @@ main (int argc, char **argv)
   ADD ("/fileops/onto-and-into-itself", test_copy_onto_itself_and_into_itself);
   ADD ("/fileops/move", test_move);
   ADD ("/fileops/move-across-filesystems", test_move_across_filesystems);
+  ADD ("/fileops/move-keeps-what-changed", test_move_keeps_what_changed);
+  ADD ("/fileops/move-failed-replace-keeps-both", test_move_failed_replace_keeps_both);
   ADD ("/fileops/delete-no-follow", test_delete_does_not_follow_symlinks);
   ADD ("/fileops/trash", test_trash);
   ADD ("/fileops/errors-and-cancel", test_errors_and_cancel);

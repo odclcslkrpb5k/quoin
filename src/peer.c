@@ -865,14 +865,6 @@ gbk_asker_run_job (GbkAsker *a, const GbkJobRequest *r, const GPtrArray *sources
 
 /* ---- answering ---- */
 
-/* A file as it was listed: what a move's REMOVE compares against. */
-typedef struct
-{
-  uint32_t mode;
-  uint64_t dev, ino, size, nlink;
-  int64_t mtime_ns, ctime_ns;
-} Token;
-
 /* A session's files on a third machine (GbkSource), shared by the session and its tasks. */
 typedef struct
 {
@@ -900,7 +892,7 @@ typedef struct
 {
   GPtrArray *roots;       /* restricted: what may be asked about (char*) */
   bool record;            /* REMOVE allowed (a move) */
-  GHashTable *tokens;     /* record, not via: path -> Token* */
+  GHashTable *tokens;     /* record, not via: path -> GbkListed* */
   Via *via;               /* the files are another machine's: asked of it (nullable) */
 } Session;
 
@@ -1094,17 +1086,17 @@ open_rel (const Task *t, const char *rel, int flags)
   return fd;
 }
 
-static Token *
-token_new (const GbkStatEntry *e)
+static GbkListed *
+listed_new (const GbkStatEntry *e)
 {
-  Token *k = g_new0 (Token, 1);
-  k->mode = e->mode;
-  k->dev = e->dev;
-  k->ino = e->ino;
-  k->size = e->size;
-  k->nlink = e->nlink;
-  k->mtime_ns = e->mtime_ns;
-  k->ctime_ns = e->ctime_ns;
+  GbkListed *k = g_new (GbkListed, 1);
+  *k = (GbkListed) { .mode = e->mode,
+                     .state = { .dev = e->dev,
+                                .ino = e->ino,
+                                .size = e->size,
+                                .nlink = e->nlink,
+                                .mtime_ns = e->mtime_ns,
+                                .ctime_ns = e->ctime_ns } };
   return k;
 }
 
@@ -1114,7 +1106,7 @@ keep_first (GHashTable *tokens, char *path, const GbkStatEntry *e)
   if (g_hash_table_contains (tokens, path))
     g_free (path);
   else
-    g_hash_table_insert (tokens, path, token_new (e));
+    g_hash_table_insert (tokens, path, listed_new (e));
 }
 
 /* Keep what was listed, for a move's REMOVE: entries of `dir` (nullptr: `one` is `path`).
@@ -1327,27 +1319,15 @@ run_read (Task *t)
   task_finish (t, b);
 }
 
-static int64_t
-ns (struct timespec ts)
-{
-  return (int64_t) ts.tv_sec * 1000000000 + ts.tv_nsec;
-}
-
-/* GbkUnchangedFn: is it as listed in the task's session? A folder only has to be the same
- * folder (taking its contents out changes its times), and a file with other links may have
- * a new change time (removing one of them, maybe by this move, changes it). */
+/* GbkUnchangedFn: is it as listed in the task's session? */
 static bool
 unchanged (const char *path, const struct stat *st, void *data)
 {
   const Task *t = data;
   g_mutex_lock (&t->a->lock);
   const Session *s = g_hash_table_lookup (t->a->sessions, &t->session);
-  const Token *k = s != nullptr ? g_hash_table_lookup (s->tokens, path) : nullptr;
-  bool same = k != nullptr && (k->mode & S_IFMT) == (st->st_mode & S_IFMT)
-              && k->dev == (uint64_t) st->st_dev && k->ino == (uint64_t) st->st_ino;
-  if (same && !S_ISDIR (st->st_mode))
-    same = k->size == (uint64_t) st->st_size && k->mtime_ns == ns (st->st_mtim)
-           && (k->ctime_ns == ns (st->st_ctim) || k->nlink > 1);
+  const GbkListed *k = s != nullptr ? g_hash_table_lookup (s->tokens, path) : nullptr;
+  bool same = k != nullptr && gbk_listed_unchanged (k, st);
   g_mutex_unlock (&t->a->lock);
   return same;
 }

@@ -14,6 +14,7 @@ typedef struct
   uint64_t done, total;
   GHashTable *links;      /* "dev:ino" -> first copy's path, for sources with nlink > 1 */
   GbkSource *src;         /* where sources are read */
+  GHashTable *copied;     /* a move's copy: source path -> GbkListed; otherwise nullptr */
 } Ctx;
 
 static int64_t
@@ -777,6 +778,13 @@ copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
     }
   struct stat st, dst_st;
   entry_stat (entry, &st);
+  if (c->copied != nullptr)
+    {
+      /* As listed, before it is read: a change from here on keeps the original. */
+      GbkListed *listed = g_new (GbkListed, 1);
+      *listed = (GbkListed) { .mode = st.st_mode, .state = gbk_file_token_of (&st) };
+      g_hash_table_insert (c->copied, g_strdup (src), listed);
+    }
 
   g_autofree char *final_name = g_strdup (name);
   g_autofree char *dst = g_build_filename (dst_dir, name, nullptr);
@@ -894,18 +902,39 @@ delete_path (Ctx *c, const char *path)
 
 /* ---- deleting what a move copied ---- */
 
+bool
+gbk_listed_unchanged (const GbkListed *listed, const struct stat *st)
+{
+  GbkFileToken now = gbk_file_token_of (st);
+  const GbkFileToken *was = &listed->state;
+  if ((listed->mode & S_IFMT) != (st->st_mode & S_IFMT) || was->dev != now.dev)
+    return false;
+  if (S_ISDIR (st->st_mode))
+    return true;
+  if (was->size != now.size || was->mtime_ns != now.mtime_ns)
+    return false;
+  return was->ctime_ns == now.ctime_ns || (was->nlink > 1 && was->ino == now.ino);
+}
+
 typedef struct
 {
   GbkUnchangedFn unchanged;
   void *data;
+  Ctx *job;       /* a local move: to report progress and stop when cancelled; or nullptr */
   unsigned kept;
   GError *error;
 } Removal;
 
-/* False to stop (an error: in r->error). */
+/* False to stop (an error: in r->error; cancelled: none). */
 static bool
 remove_at (Removal *r, int parent, const char *name, const char *path, int depth)
 {
+  if (r->job != nullptr)
+    {
+      if (cancelled (r->job))
+        return false;
+      progress (r->job, path);
+    }
   if (depth > GBK_OPS_MAX_DEPTH)
     {
       g_set_error_literal (&r->error, G_IO_ERROR, G_IO_ERROR_FAILED,
@@ -960,25 +989,34 @@ remove_at (Removal *r, int parent, const char *name, const char *path, int depth
   return false;
 }
 
+static bool
+remove_all (Removal *r, int dirfd, const char *name, const char *path, GError **error)
+{
+  if (!remove_at (r, dirfd, name, path, 0))
+    {
+      if (r->error != nullptr)
+        g_propagate_error (error, g_steal_pointer (&r->error));
+      else
+        g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled");
+      return false;
+    }
+  if (r->kept > 0)
+    {
+      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                   r->kept == 1 ? "%u item changed after it was copied"
+                                : "%u items changed after they were copied",
+                   r->kept);
+      return false;
+    }
+  return true;
+}
+
 bool
 gbk_ops_remove_unchanged (int dirfd, const char *name, const char *path, GbkUnchangedFn unchanged,
                           void *data, GError **error)
 {
   Removal r = { .unchanged = unchanged, .data = data };
-  if (!remove_at (&r, dirfd, name, path, 0))
-    {
-      g_propagate_error (error, r.error);
-      return false;
-    }
-  if (r.kept > 0)
-    {
-      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                   r.kept == 1 ? "%u item changed after it was copied"
-                               : "%u items changed after they were copied",
-                   r.kept);
-      return false;
-    }
-  return true;
+  return remove_all (&r, dirfd, name, path, error);
 }
 
 /* ---- moving ---- */
@@ -1044,20 +1082,62 @@ make_durable (Ctx *c, const char *dst_dir)
 static bool move_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int depth,
                        GPtrArray *created);
 
-/* Different filesystem: copy, and delete the source only if the copy was complete. */
+/* GbkUnchangedFn: is it as this move listed it? What wasn't listed wasn't copied. */
 static bool
-move_by_copy (Ctx *c, const char *src, const char *dst_dir, const char *name, int depth)
+copied_unchanged (const char *path, const struct stat *st, void *data)
+{
+  const Ctx *c = data;
+  const GbkListed *listed = g_hash_table_lookup (c->copied, path);
+  return listed != nullptr && gbk_listed_unchanged (listed, st);
+}
+
+/* Delete the original of a finished local copy: only what is as it was when listed. */
+static bool
+remove_copied (Ctx *c, const char *src)
+{
+  g_autofree char *dir = g_path_get_dirname (src);
+  g_autofree char *base = g_path_get_basename (src);
+  int parent = open (dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (parent < 0)
+    return fail_errno (c, src, errno, "Copied, but kept the original of");
+  Removal r = { .unchanged = copied_unchanged, .data = c, .job = c };
+  g_autoptr (GError) e = nullptr;
+  bool ok = remove_all (&r, parent, base, src, &e);
+  close (parent);
+  if (ok || c->cancelled)
+    return ok;
+  return fail_error (c, src, "Copied, but kept the original of", e);
+}
+
+/* Different filesystem: copy, and delete the source only if the copy was complete, is on
+ * disk, and the source hasn't changed since. The only way a move deletes anything here.
+ * `replace`: the user already agreed to replace the file of that name. */
+static bool
+move_by_copy (Ctx *c, const char *src, const char *dst_dir, const char *name, int depth,
+              bool replace)
 {
   bool was_incomplete = c->incomplete;
+  bool had_all = c->have_all;
+  GbkChoice all_choice = c->all_choice;
+  g_autoptr (GHashTable) copied = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
   c->incomplete = false;
+  c->copied = copied;
+  if (replace)
+    {
+      c->have_all = true;
+      c->all_choice = GBK_CHOICE_REPLACE;
+    }
   bool ok = copy_into (c, src, dst_dir, name, depth, nullptr, nullptr);
-  bool complete = ok && !c->incomplete;
+  if (replace)
+    {
+      c->have_all = had_all;
+      c->all_choice = all_choice;
+    }
+  if (ok && !c->incomplete)
+    ok = make_durable (c, dst_dir) ? remove_copied (c, src) : !c->cancelled;
+  c->copied = nullptr;
   c->incomplete = c->incomplete || was_incomplete;
-  if (!complete)
-    return ok;
-  if (!make_durable (c, dst_dir))
-    return !c->cancelled;
-  return delete_path (c, src);
+  return ok;
 }
 
 static bool
@@ -1127,13 +1207,11 @@ move_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
             }
           if (errno != EXDEV)
             return fail_errno (c, src, errno, "Can't move");
-          if (!copy_file (c, src, dst, &st, true))
+          if (!move_by_copy (c, src, dst_dir, name, depth, true))
             return false;
           if (created != nullptr)
             g_ptr_array_add (created, g_strdup (final_name));
-          if (!make_durable (c, dst_dir))
-            return !c->cancelled;
-          return delete_path (c, src);
+          return true;
         default: gbk_fatal ("bad choice %d", (int) ch);
         }
     }
@@ -1145,7 +1223,7 @@ move_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
     }
   else if (errno == EXDEV)
     {
-      if (!move_by_copy (c, src, dst_dir, final_name, depth))
+      if (!move_by_copy (c, src, dst_dir, final_name, depth, false))
         return false;
     }
   else

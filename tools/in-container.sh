@@ -68,21 +68,43 @@ fuzz() {
   CC=clang setup out/fuzz -Dbuildtype=debug -Dfuzzing=true \
     -Db_sanitize=address,undefined -Db_lundef=false
   meson compile -C out/fuzz
+  fuzz_run "$secs"
+}
+
+# One target. Leaves out/fuzz/<name>.ok only if it ran to the end without a crash.
+fuzz_one() {
+  local secs=$1 name=$2
+  local corpus=out/fuzz/corpus/$name
+  mkdir -p "$corpus"
+  if "out/fuzz/tests/fuzz-$name" -max_total_time="$secs" -timeout=10 -max_len=4096 \
+       -print_final_stats=1 -artifact_prefix="out/fuzz/crashes/$name-" \
+       "$corpus" "tests/fuzz/seeds/$name" 2>"out/fuzz/$name.log"; then
+    touch "out/fuzz/$name.ok"
+  fi
+}
+
+# Every target built, five at a time (each uses one core; the machine has eight).
+fuzz_run() {
+  local secs=$1 status=0 bin name
+  local names=()
   mkdir -p out/fuzz/crashes
-  local status=0
+  rm -f out/fuzz/*.ok
   for bin in out/fuzz/tests/fuzz-*; do
-    [[ -f $bin && -x $bin ]] || continue
-    local name=${bin##*/fuzz-}
-    local corpus=out/fuzz/corpus/$name
-    mkdir -p "$corpus"
+    [[ -f $bin && -x $bin ]] && names+=("${bin##*/fuzz-}")
+  done
+  if (( ${#names[@]} == 0 )); then
+    echo "   no fuzz targets were built" >&2
+    return 1
+  fi
+  export -f fuzz_one
+  printf '%s\n' "${names[@]}" | xargs -P 5 -I{} bash -c 'fuzz_one "$@"' _ "$secs" {} || status=1
+  for name in "${names[@]}"; do
     echo "-- $name"
-    if ! "$bin" -max_total_time="$secs" -timeout=10 -max_len=4096 -print_final_stats=1 \
-         -artifact_prefix="out/fuzz/crashes/$name-" "$corpus" "tests/fuzz/seeds/$name" \
-         2>"out/fuzz/$name.log"; then
+    if [[ ! -e out/fuzz/$name.ok ]]; then
       echo "   CRASH: see out/fuzz/$name.log and out/fuzz/crashes/" >&2
       status=1
     fi
-    grep -E "stat::number_of_executed_units|cov:" "out/fuzz/$name.log" | tail -2 | sed 's/^/   /'
+    grep -E "stat::number_of_executed_units|cov:" "out/fuzz/$name.log" | tail -2 | sed 's/^/   /' || true
   done
   return $status
 }

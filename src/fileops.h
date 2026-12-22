@@ -48,6 +48,20 @@ GbkFileToken gbk_file_token_of (const struct stat *st);
 /* The same file in the same state (nlink aside: other names come and go). */
 bool gbk_file_token_same (const GbkFileToken *a, const GbkFileToken *b);
 
+/* A file as it was listed for a move: only what is still like this may be deleted. */
+typedef struct
+{
+  uint32_t mode;
+  GbkFileToken state;
+} GbkListed;
+
+/* Is `st` still what was listed? Every write changes a file's change time, so that decides;
+ * the inode number doesn't, because FAT and exFAT may give a file a new one at any moment.
+ * A file with other links may have a new change time if it is still the same inode (removing
+ * one of them, maybe by this move, changes it). A folder only has to be a folder: what is in
+ * it is judged one by one, and only an empty one can be removed. */
+bool gbk_listed_unchanged (const GbkListed *listed, const struct stat *st);
+
 void gbk_stat_entry_free (GbkStatEntry *e);
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GbkStatEntry, gbk_stat_entry_free)
 /* From a struct stat (and the link's target, for a link). Owned copies. */
