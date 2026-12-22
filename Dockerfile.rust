@@ -46,9 +46,10 @@ RUN cargo install --locked --root /usr/local \
       panic-sites prove-checks rust-checks \
  && rm -rf /opt/cargo/registry /opt/cargo/git
 
-# What the tests of crates/desktop and crates/dbus ask the same questions: GIO, and a real bus.
+# What the tests of crates/desktop and crates/dbus ask the same questions: GIO, and a real bus. The
+# fonts are for those of crates/app: text must measure the same on every machine.
 RUN apt-get update --error-on=any --snapshot "$SNAPSHOT" \
- && apt-get install -y --no-install-recommends --snapshot "$SNAPSHOT" dbus-daemon libglib2.0-bin \
+ && apt-get install -y --no-install-recommends --snapshot "$SNAPSHOT" dbus-daemon libglib2.0-bin fonts-liberation \
  && rm -rf /var/lib/apt/lists/*
 
 # The packages Cargo.lock names, by their checksums there, kept in the image: the gate has no

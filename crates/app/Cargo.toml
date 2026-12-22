@@ -1,0 +1,24 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Beside the C version until the switch, when it becomes `quoin`.
+[[bin]]
+name = "quoin-next"
+path = "src/main.rs"
+
+[dependencies]
+base.workspace = true
+client.workspace = true
+desktop.workspace = true
+details.workspace = true
+logic.workspace = true
+paranoid-ui.workspace = true
+rustix.workspace = true
+view.workspace = true
+
+[lints]
+workspace = true

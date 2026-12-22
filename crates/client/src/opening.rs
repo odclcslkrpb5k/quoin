@@ -13,6 +13,9 @@ use programs::launch;
 
 use crate::ssh::Ssh;
 
+/// An application and what it is to open, all at once.
+pub type Together = (Arc<App>, Vec<Item>);
+
 /// Starts programs for the user.
 #[derive(Clone, Copy, Debug)]
 pub struct Starter<'a> {
@@ -68,13 +71,13 @@ impl Starter<'_> {
         })
     }
 
-    /// Opens each file with the application for its type: files of the same one together, so that
+    /// The files with the application for the type of each: files of the same one together, so that
     /// five pictures are one viewer and not five.
     ///
     /// # Errors
-    /// When one has no application: then none is opened. And as for [`Self::open_with`].
-    pub fn open(&self, items: &[Item]) -> Result<(), Error> {
-        let mut by_app: BTreeMap<String, (Arc<App>, Vec<Item>)> = BTreeMap::new();
+    /// When one has no application, or isn't on this machine.
+    pub fn by_app(&self, items: &[Item]) -> Result<Vec<Together>, Error> {
+        let mut by_app: BTreeMap<String, Together> = BTreeMap::new();
         for item in items {
             path_here(&item.place, &item.shown)?;
             let app = self.apps.default_for(&item.type_name).ok_or_else(|| {
@@ -85,7 +88,15 @@ impl Starter<'_> {
             let group = by_app.entry(app.id.clone()).or_insert_with(|| (app, Vec::new()));
             group.1.push(item.clone());
         }
-        by_app.values().try_for_each(|(app, items)| self.open_with(app, items))
+        Ok(by_app.into_values().collect())
+    }
+
+    /// Opens each file with the application for its type.
+    ///
+    /// # Errors
+    /// When one has no application: then none is opened. And as for [`Self::open_with`].
+    pub fn open(&self, items: &[Item]) -> Result<(), Error> {
+        self.by_app(items)?.iter().try_for_each(|(app, items)| self.open_with(app, items))
     }
 
     /// Runs a program or a script in `folder`.

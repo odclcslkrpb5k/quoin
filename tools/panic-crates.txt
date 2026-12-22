@@ -15,4 +15,5 @@ watch
 peer
 client
 serve bin=quoin-serve
+app bin=quoin-next
 # not listed: fs-driver, a program for the tests alone

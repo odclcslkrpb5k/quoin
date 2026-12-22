@@ -13,7 +13,7 @@ ignore = []
 
 [licenses]
 # A licence not listed here fails until someone has read it.
-allow = ["MIT", "Apache-2.0", "Unicode-3.0", "BSD-2-Clause", "BSD-3-Clause"]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib"]
 confidence-threshold = 0.93
 unused-allowed-license = "allow"
 
@@ -29,5 +29,8 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# The same owner's own decoders; tools/rust-structure wants a full commit.
-allow-git = ["https://github.com/odclcslkrpb5k/paranoid-codecs"]
+# The same owner's own decoders and toolkit; tools/rust-structure wants a full commit.
+allow-git = [
+  "https://github.com/odclcslkrpb5k/paranoid-codecs",
+  "https://github.com/odclcslkrpb5k/paranoid-ui",
+]

@@ -116,3 +116,9 @@ plant_answer_taken_on_trust() { sed -i 's/max(blue) <= alpha$/max(blue) <= alpha
 plant_nobody_asks_how_it_ended() { sed -i 's/drop(child.wait())/drop(child.try_wait())/' crates/programs/src/launch.rs; }
 plant_anybody_may_change_it() { sed -i 's/me == 0 || me == info.uid/me == 0 || me <= info.uid.max(5000)/' crates/details/src/permissions.rs; }
 plant_any_kernel() { sed -i 's/version >= OLDEST/version.0 >= OLDEST.0/' crates/serve/src/kernel.rs; }
+plant_news_of_another_folder() { sed -i 's/filter(|window| window.visit == visit)/filter(|window| window.visit >= visit)/' crates/app/src/quoin.rs; }
+plant_hidden_name_not_shown() { sed -i 's/config.shows_hidden || has_hidden;/config.shows_hidden || (has_hidden \&\& names.len() > 4096);/' crates/app/src/quoin.rs; }
+plant_lost_on_the_way_up() { sed -i 's/was.is_child_of(place).then(/(was == place).then(/' crates/app/src/quoin.rs; }
+plant_token_never_passed() { sed -i 's/("DESKTOP_STARTUP_ID", word)/("DESKTOP_STARTUP", word)/' crates/app/src/quoin.rs; }
+plant_stays_where_nothing_is() { sed -i 's/State::Gone => true,/State::Gone => self.visit > 4096,/' crates/app/src/window.rs; }
+plant_theme_anywhere() { sed -i 's|!name.contains('\''/'\'')|!name.contains('\''+'\'')|' crates/desktop/src/icons.rs; }

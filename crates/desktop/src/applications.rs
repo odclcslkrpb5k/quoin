@@ -26,6 +26,7 @@ const DEPTH_MAX: u32 = 8;
 
 /// One application.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a key of its file, yes or no")]
 pub struct App {
     /// The name of its file, such as "org.gimp.GIMP.desktop".
     pub id: String,
@@ -42,6 +43,8 @@ pub struct App {
     file: PathBuf,
     folder: Option<PathBuf>,
     needs_terminal: bool,
+    /// It tells the desktop when its window is there: `StartupNotify`.
+    pub is_announced: bool,
 }
 
 /// One start of an application.
@@ -114,6 +117,7 @@ impl App {
             file: file.to_owned(),
             folder: text("Path").filter(|path| !path.is_empty()).map(PathBuf::from),
             needs_terminal: is("Terminal"),
+            is_announced: is("StartupNotify"),
         })
     }
 

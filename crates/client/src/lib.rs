@@ -20,7 +20,7 @@ pub use edits::{EditNews, Edited, Edits, Notice, Opener, Patience, Saving, Settl
 pub use job::{Done, Fetched, Job, Pasted, Report, Task, Tools, are_on_one_machine};
 pub use live::{FolderNews, LiveFolder};
 pub use machines::Machines;
-pub use opening::Starter;
+pub use opening::{Starter, Together};
 pub use ssh::Ssh;
 
 /// What the system said, in Quoin's words.

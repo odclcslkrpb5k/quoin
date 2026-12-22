@@ -673,6 +673,12 @@ impl FileView {
         }
     }
 
+    /// The button is no longer down for us, and nothing comes of the press: a menu opened, or the
+    /// window lost the keyboard.
+    pub fn cancel_press(&mut self) {
+        self.press = None;
+    }
+
     /// The pointer moved far enough with the button down. Gives the item that it went down on, if
     /// what is selected is to be dragged. No `release` follows.
     pub fn drag(&mut self) -> Option<Handle> {

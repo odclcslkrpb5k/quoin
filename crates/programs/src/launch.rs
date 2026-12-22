@@ -12,6 +12,8 @@ use crate::group::shown;
 
 /// For a thread that only waits.
 const STACK: usize = 64 << 10;
+/// What brings a program's first window to the front, by the desktop's standards. Ours were for us.
+const TOKENS: [&str; 2] = ["DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN"];
 
 /// Starts `command`, a program and its arguments, in `folder`, with `environment` added to ours. It
 /// has nothing to read, and goes on when Quoin ends. What it prints goes where Quoin's own does.
@@ -28,6 +30,9 @@ pub fn launch(
     };
     let mut command = Command::new(program);
     command.args(arguments).current_dir(folder).stdin(Stdio::null());
+    for name in TOKENS {
+        command.env_remove(name);
+    }
     command.envs(environment.iter().copied());
     // Its own group: Ctrl+C in the terminal that Quoin was started from isn't meant for it.
     command.process_group(0);

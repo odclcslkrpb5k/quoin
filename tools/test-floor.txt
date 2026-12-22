@@ -1,3 +1,5 @@
+app 3
+app::window 13
 base 0
 base::base 8
 client 6
@@ -5,7 +7,7 @@ client::opening 4
 dbus 0
 dbus::dbus 4
 desktop 4
-desktop::applications 6
+desktop::applications 7
 desktop::services 10
 details 0
 details::details 4

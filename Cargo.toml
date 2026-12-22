@@ -11,6 +11,7 @@ publish = false
 
 # Every version is an exact `=` pin (TC-3), and a member only inherits them: tools/rust-structure.
 [workspace.dependencies]
+app = { path = "crates/app" }
 base = { path = "crates/base" }
 client = { path = "crates/client" }
 dbus = { path = "crates/dbus" }
@@ -25,9 +26,11 @@ programs = { path = "crates/programs" }
 proto = { path = "crates/proto" }
 squashfs = { path = "crates/squashfs" }
 watch = { path = "crates/watch" }
-# The same owner's decoders, no unsafe: one commit for all, the one Cartouche uses.
-paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
-paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
+# The same owner's decoders, no unsafe: one commit for all, the one the toolkit uses.
+paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "fe0a711ded7290005c263e65c4d8e7e34fd3dc1e" }
+paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "fe0a711ded7290005c263e65c4d8e7e34fd3dc1e" }
+# The same owner's toolkit: windows, widgets and text, no unsafe of its own. Only crates/app names it.
+paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "2701b44693f6e5eb50b7395b9a5a93d6a26508d3" }
 # SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
 resvg = { version = "=0.51.0", default-features = false }
 # System calls: file operations, and the helper's limits. The system-call filter, and the numbers of

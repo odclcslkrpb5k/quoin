@@ -911,3 +911,17 @@ It has NO ACCESSIBILITY interface: user told 2026-12-22, no answer yet; goes on 
 Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.
+
+## R4, the window: crates/app (from 2026-12-22)
+FIRST PART (browsing) written: bin `quoin-next` beside the C `quoin` until R5. Modules: files (toolkit View around view::FileView),
+window (widgets, status), quoin (App: all messages), menu, icons (own thread; the folder's thread prepares the first chunk's),
+shortcuts (one table, asked by view and window), status, history, look (git colours). Tests: crates/app/tests/window.rs drives the
+real Program without a display, real folders and threads; `QUOIN_PICTURES=dir` keeps what is drawn as PPM.
+Menu entries not done yet are shown disabled (`Act::Later`): paste, trash, delete, rename, create, executable, properties, tabs,
+other application, custom actions on remote folders. Also not yet: tabs, path bar, asking for remote connections, drives, drag and drop.
+Icon theme: GTK's settings.ini (IconTheme::chosen) until the toolkit's Desktop has Net/IconThemeName (asked 2026-12-22).
+MEASURING: tools/window-bench/run.sh in `./build shell` (own Xvfb, no window manager, so "max" = normal there).
+2026-12-22, private display, medians C/Rust: names visible, 1000 files 191/56 ms; own memory 11.9/6.4 MB (1000), 30/25 MB (100k);
+a wheel step answered in 12/1.3 ms; CPU a step 5.5/1.0 ms. Not yet measured on the user's own desktop.
+The toolkit's session can't be read from this one (trusted devices only): ask, then watch its commits (out/ref/paranoid-ui, git fetch).
+TO SETTLE before R5: a panic on the window's thread ends the program, copies included.

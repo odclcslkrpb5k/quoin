@@ -314,6 +314,23 @@ fn icons_come_from_the_nearest_size_and_theme() {
 }
 
 #[test]
+fn the_theme_is_the_one_that_gtk_was_told() {
+    let made = Made::new();
+    let chosen = || desktop::IconTheme::chosen(&made.folders());
+    assert_eq!(chosen(), None);
+    let settings = |name: &str| {
+        let text = format!("[Settings]\ngtk-icon-theme-name = {name}\n");
+        made.put("config/gtk-3.0/settings.ini", &text);
+    };
+    settings("Mine");
+    assert_eq!(chosen().as_deref(), Some("Mine"));
+    for wrong in ["", "..", "../out", "a/b"] {
+        settings(wrong);
+        assert_eq!(chosen(), None, "{wrong:?}");
+    }
+}
+
+#[test]
 fn quoins_own_files_are_read_and_written() {
     use logic::{Place, ViewKind};
     let made = Made::new();

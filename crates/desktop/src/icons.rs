@@ -88,6 +88,17 @@ fn is_plain(name: &str) -> bool {
 }
 
 impl IconTheme {
+    /// The name of the theme that the desktop has icons from, as far as a file says: GTK's own
+    /// settings, which desktops write for programs that ask nobody.
+    #[must_use]
+    pub fn chosen(folders: &Folders) -> Option<String> {
+        let file = text(&folders.config.join("gtk-3.0/settings.ini"))?;
+        let name = KeyFile::parse(&file).ok()?.text("Settings", "gtk-icon-theme-name")?.ok()?;
+        // It becomes part of paths.
+        let is_name = !name.is_empty() && !name.starts_with('.') && !name.contains('/');
+        is_name.then_some(name)
+    }
+
     /// The theme of this name, with those that it leads to. One that isn't there leaves the last
     /// resort.
     #[must_use]
