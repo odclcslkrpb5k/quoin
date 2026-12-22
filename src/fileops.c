@@ -920,7 +920,7 @@ typedef struct
 {
   GbkUnchangedFn unchanged;
   void *data;
-  Ctx *job;       /* a local move: to report progress and stop when cancelled; or nullptr */
+  bool (*step) (const char *path, void *data);   /* before each item: false stops; or nullptr */
   unsigned kept;
   GError *error;
 } Removal;
@@ -929,12 +929,8 @@ typedef struct
 static bool
 remove_at (Removal *r, int parent, const char *name, const char *path, int depth)
 {
-  if (r->job != nullptr)
-    {
-      if (cancelled (r->job))
-        return false;
-      progress (r->job, path);
-    }
+  if (r->step != nullptr && !r->step (path, r->data))
+    return false;
   if (depth > GBK_OPS_MAX_DEPTH)
     {
       g_set_error_literal (&r->error, G_IO_ERROR, G_IO_ERROR_FAILED,
@@ -1091,6 +1087,17 @@ copied_unchanged (const char *path, const struct stat *st, void *data)
   return listed != nullptr && gbk_listed_unchanged (listed, st);
 }
 
+/* Removal.step: report progress, and stop when cancelled. */
+static bool
+removing (const char *path, void *data)
+{
+  Ctx *c = data;
+  if (cancelled (c))
+    return false;
+  progress (c, path);
+  return true;
+}
+
 /* Delete the original of a finished local copy: only what is as it was when listed. */
 static bool
 remove_copied (Ctx *c, const char *src)
@@ -1100,7 +1107,7 @@ remove_copied (Ctx *c, const char *src)
   int parent = open (dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (parent < 0)
     return fail_errno (c, src, errno, "Copied, but kept the original of");
-  Removal r = { .unchanged = copied_unchanged, .data = c, .job = c };
+  Removal r = { .unchanged = copied_unchanged, .data = c, .step = removing };
   g_autoptr (GError) e = nullptr;
   bool ok = remove_all (&r, parent, base, src, &e);
   close (parent);
