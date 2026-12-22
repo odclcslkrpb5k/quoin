@@ -44,6 +44,11 @@ if not get_option('fuzzing')
   # The programs judged from outside, so that the same tests judge their Rust versions.
   test('program-appimage', find_program('python3'), env : test_env, protocol : 'tap',
     args : ['-B', files('programs/appimage.py')], depends : appimage_exe, timeout : 300)
+  fileops_driver = executable('fileops-driver', 'fileops-driver.c', include_directories : test_inc,
+    link_with : test_libs, dependencies : deps + compress_deps)
+  test_env.set('FILEOPS_DRIVER', fileops_driver.full_path())
+  test('program-fileops', find_program('python3'), env : test_env, protocol : 'tap',
+    args : ['-B', files('programs/fileops.py')], depends : fileops_driver, timeout : 300)
   # Another application owning the clipboard (a picture), for /window/paste-large-again.
   clip_owner = executable('clip-owner', 'clip-owner.c', include_directories : test_inc,
     dependencies : deps)

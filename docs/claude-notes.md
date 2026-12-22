@@ -768,3 +768,10 @@ tests/programs/appimage.py: black-box tests of $QUOIN_APPIMAGE (TAP, meson test 
 debug), pass on C; the R1 Rust helper must pass them unchanged. Checked by planting bugs in copies
 (out/plants.sh); a plant that doesn't build proves nothing, so look for BUILD FAILED.
 Not covered there: the memory/CPU limits and the 64 MiB decompression cap. NEXT: file-operations driver.
+tests/fileops-driver.c + tests/programs/fileops.py (program-fileops, 21 tests, ~2.4 s debug): file ops
+from outside; the driver waits at each question/progress step, so tests change files mid-operation.
+R2's Rust driver must speak the same lines. Planted bugs: out/plants2.py (19 planted, 16 caught).
+NOT visible from outside, so R2 needs another control for each (strace test or a type that can't be
+misused): RENAME_NOREPLACE on a move's rename; O_NOFOLLOW when delete opens a folder; fsync before
+replacing a file. test-fileops.c stays until R5 (it also tests gbk_listed_unchanged directly).
+NEXT in R0: Rust toolchain in the image, workspace.
