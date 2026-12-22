@@ -922,7 +922,10 @@ other application, custom actions on remote folders. Also not yet: tabs, path ba
 Icon theme: the desktop's setting (Program::desktop), followed live; without a settings daemon GTK's settings.ini (IconTheme::chosen).
 MEASURING: tools/window-bench/run.sh in `./build shell` (own Xvfb, no window manager, so "max" = normal there).
 2026-12-22, private display, medians C/Rust: names visible, 1000 files 191/56 ms; own memory 11.9/6.4 MB (1000), 30/25 MB (100k);
-a wheel step answered in 12/1.3 ms; CPU a step 5.5/1.0 ms. Not yet measured on the user's own desktop.
+a wheel step answered in 12/1.3 ms; CPU a step 5.5/1.0 ms. 2026-12-22, USER'S DESKTOP (out/trial/desk.sh, desk.txt), medians C/Rust: names, 1000 files 371/152 ms (Rust had 2 of 10 near 400);
+wheel step at 700x440 21/3.6 ms, maximised 45/14 ms; frames in the burst, maximised, 53/237, late 52/0; CPU a step 6.0/2.9, maximised 6.7/6.9 ms;
+own memory 1000 files 9.6/4.2 MB, 100k 27.5/23.1; MAXIMISED 9.6/10.6 (WORSE) and 100k 27.5/23.4-29.6. The difference is the size of the
+toolkit's canvas, kept at 4 bytes a pixel (1920x1015 = 7.8 MB). Shown to the user, as the plan asks.
 The toolkit's session can't be read from this one (trusted devices only): ask, then watch its commits (out/ref/paranoid-ui, git fetch).
 Toolkit at 1ab575b (2026-12-22, diffs read; its docs/panics.md reviews every panic, fonts contained): on_menu, set_icon, icon_theme, selectable labels, letters. Path bar: fold into "…" (its advice).
 A PANIC in update goes through `run`. PLAN for jobs: their threads' handles belong to main, not to Quoin (the App); run inside catch_unwind,
