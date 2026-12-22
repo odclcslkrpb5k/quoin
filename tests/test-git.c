@@ -438,6 +438,28 @@ test_stop_early (void)
   wait_workers_gone ();
 }
 
+/* git ends without a word (killed when memory runs out, say): an error to show, not a
+ * crash. (Until 2026-12-22 its missing last line was read through a null pointer.) */
+static void
+test_silent_failure (void)
+{
+  g_autofree char *top = make_repo ("silent");
+  g_autofree char *bin = g_build_filename (top, "bin", nullptr);
+  g_autofree char *git = g_build_filename (bin, "git", nullptr);
+  g_assert_cmpint (g_mkdir (bin, 0755), ==, 0);
+  g_assert_true (g_file_set_contents (git, "#!/bin/sh\nkill -9 $$\n", -1, nullptr));
+  g_assert_cmpint (g_chmod (git, 0755), ==, 0);
+  g_autofree char *path = g_strdup (g_getenv ("PATH"));
+  g_autofree char *with = g_strconcat (bin, ":", path, nullptr);
+  g_setenv ("PATH", with, true);
+  g_autoptr (GError) error = nullptr;
+  g_autoptr (GbkGitStatus) st = gbk_git_status (top, nullptr, -1, 10000, &error);
+  g_setenv ("PATH", path, true);
+  g_assert_null (st);
+  g_assert_error (error, G_IO_ERROR, G_IO_ERROR_FAILED);
+  g_assert_cmpstr (error->message, ==, "git failed");
+}
+
 /* No git program at all: nothing to show, not an error on every folder. */
 static void
 test_no_git (void)
@@ -497,6 +519,7 @@ main (int argc, char **argv)
   g_test_add_func ("/git/cancel-and-timeout", test_cancel_and_timeout);
   g_test_add_func ("/git/watch", test_watch);
   g_test_add_func ("/git/stop-early", test_stop_early);
+  g_test_add_func ("/git/silent-failure", test_silent_failure);
   g_test_add_func ("/git/no-git", test_no_git);
   int status = g_test_run ();
   rm_rf (tmp);

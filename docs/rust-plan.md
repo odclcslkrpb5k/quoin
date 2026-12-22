@@ -226,8 +226,9 @@ Each ends with `./build check` passing, a push, an updated findings log, and new
 - Workspace, gate, golden-file dumper, tool reviews. **[RT]** The gate finds its root from its own
   location (the scripts say `/src`, so `prove-checks` would test the wrong tree), and has a quick
   form per crate.
-- **[RT] The trial that could hold up the port, first:** 100,000 names in a Compact view on Paranoid UI,
-  on your desktop, in your font: frame time, memory, scrolling. A throwaway.
+- **[RT] The trial that could hold up the port: done, 2026-12-22** ([view-trial.md](view-trial.md)).
+  Speed passes easily; memory doesn't yet in large windows or with a fallback font, which is with
+  Paranoid UI. Nothing in it holds up R1 to R3.
 - **[RT]** The two sets of tests that run the programs, passing on C.
 - Quoin's requirements to Paranoid UI (below), including its window tests as a checklist.
 - The user-visible behaviours with no recorded decision, listed for you to confirm.

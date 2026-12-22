@@ -756,3 +756,7 @@ check. Run it bare (`./build release > log 2>&1`, exit status its own) and push 
 The gate now runs its seconds-long checks (format, source rules) before anything slow.
 Published with the data-loss fix: a01dd514d95b (2026-12-22). User decisions same day: no GTK
 fallback, no new features in C, RTL much later (rust-plan.md).
+Trial of PUI's view measured on the desktop (docs/view-trial.md). Harness: out/trial (probe.c, run.sh,
+bulk.sh, sum.py; the view is paranoid-ui/crates/trial): tidy it into tools/ in R0. Build crates only
+with that folder mounted. Screenshots: only the test's own window, never the root window.
+Fixed after a01dd514d95b, NOT yet published: crash when git ends silently (capture.c).

@@ -213,7 +213,8 @@ gbk_capture_ticking (const char *const *argv, const char *const *envp, const cha
 char *
 gbk_captured_last_line (const GbkCaptured *c)
 {
-  if (c->err_tail == nullptr)
+  /* Nothing said (it was killed, say): an empty GByteArray has no data at all, not "". */
+  if (c->err_tail == nullptr || c->err_tail->len == 0)
     return g_strdup ("");
   g_autofree char *text
       = g_utf8_make_valid ((const char *) c->err_tail->data, (gssize) c->err_tail->len);
