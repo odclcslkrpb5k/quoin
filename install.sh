@@ -63,7 +63,7 @@ Or build from source: see https://github.com/$repo#building"
     # shellcheck disable=SC2064 # now, on purpose: the variable is local, and gone by then
     trap "rm -rf '$src'" EXIT
     local f
-    for f in quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" SHA256SUMS; do
+    for f in quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" third-party-licences.txt SHA256SUMS; do
       curl -fsSL --proto '=https' --tlsv1.2 -o "$src/$f" "$base/$f" \
         || die "download failed: $base/$f"
     done

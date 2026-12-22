@@ -7,10 +7,13 @@
 # themselves are in the debug info: GCC records each compilation unit's options in
 # DW_AT_producer (-grecord-gcc-switches, on by default), so every unit must carry each one.
 #
-#   tools/check-binary.sh <elf> [needed]
+#   tools/check-binary.sh <elf> [needed [rust]]
 #
 # `needed`, if given, is an extended regex every NEEDED library must match: the libraries
 # the binary may load, and no others (quoin-serve: GLib and libc, never GTK).
+#
+# `rust`: a Rust program. It has the properties of the file; what the other checks look for is done
+# by GCC's flags in C, and by the language in Rust.
 set -uo pipefail
 bin=${1:?usage: check-binary.sh <elf> [needed]}
 allowed=${2:-}
@@ -41,7 +44,7 @@ check "immediate binding (-z now)" \
 check "read-only relocations (-z relro)" \
   grep -qE '^ *GNU_RELRO ' <<<"$segments"
 check "stack not executable (-z noexecstack)" \
-  grep -qE '^ *GNU_STACK .* RW +0x' <<<"$segments"
+  grep -qE '^ *GNU_STACK .* RW +(0x|0$)' <<<"$segments"
 if [[ -n $allowed ]]; then
   needed=$(sed -n 's/.*(NEEDED) *Shared library: \[\(.*\)\]/\1/p' <<<"$dynamic")
   # shellcheck disable=SC2016 # for the inner bash to expand
@@ -51,6 +54,7 @@ fi
 # shellcheck disable=SC2016 # for the inner bash to expand
 check "no text relocations" \
   bash -c '! grep -q TEXTREL <<<"$1"' _ "$dynamic"
+if [[ ${3:-} == rust ]]; then exit "$fail"; fi
 check "stack protector (-fstack-protector-strong)" \
   grep -qE '^__stack_chk_fail(@|$)' <<<"$imports"
 check "fortified calls (-D_FORTIFY_SOURCE=3)" \

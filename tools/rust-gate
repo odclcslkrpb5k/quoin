@@ -36,6 +36,7 @@ step "format" cargo fmt --all --check
 step "clippy" clippy
 step "dependencies" tools/rust-deny
 step "release build" cargo build --workspace --release --locked
+step "licences" tools/licences
 step "panic sites" panic-sites --check
 step "tests" cargo nextest run --workspace --locked --no-fail-fast
 step "programs" tools/program-tests

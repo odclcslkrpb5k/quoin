@@ -800,5 +800,8 @@ for resampling (mean 1-2 of 255) and FreeCAD's icon, which C can't show (glycin 
 - usvg's DEFAULT resolver opens files an SVG names; both resolvers are replaced (picture.rs).
 - `./build advisories` also refuses packages under a week old (tools/package-ages, standard TC-4). When it
   does: `cargo update -p X --precise OLDER` in the out/lock copy.
-NEXT in R1: ship it (release staging, check-binary `rust`, licence notices), then the cargo-fuzz target.
+SHIPPED FROM: out/rust/target/release (build: staged_release), checked by check-binary.sh ... rust; the
+release build's C tests run against it (meson -Dappimage_helper), debug's against the C one. Releases
+carry third-party-licences.txt (tools/licences). The C helper stays, unshipped, as the referee until R5.
+NEXT in R1: the cargo-fuzz target.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

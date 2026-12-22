@@ -20,6 +20,10 @@ setup() {  # setup <dir> <meson options...>
   printf '%s\n' "$GBK_VERSION" > out/VERSION    # meson.build reads it as the project version
   rm -f "$dir/released"    # any rebuild voids the release stamp until the gate passes again
   if [[ -d $dir/meson-private ]]; then
+    # Meson refuses a new option until it has read meson.options once without it.
+    if [[ meson.options -nt $dir/meson-private/coredata.dat ]]; then
+      meson setup --reconfigure "$dir" > /dev/null
+    fi
     meson setup --reconfigure "$dir" "$@" | tail -n 25
   else
     meson setup "$dir" "$@" | tail -n 25
@@ -153,14 +157,20 @@ check() {
   fuzz 20
   echo "== release (hardened) =="
   start_x
+  # The Rust gate, which ran first, built and tested it; it must be of this very commit.
+  local rust_appimage=/src/out/rust/target/release/quoin-appimage
+  if [[ $("$rust_appimage" --version) != "quoin-appimage $GBK_VERSION" ]]; then
+    echo "check: $rust_appimage isn't of $GBK_VERSION" >&2
+    exit 1
+  fi
   # b_ndebug=false: assertions stay on in the shipped binary.
-  setup out/release -Dbuildtype=debugoptimized -Db_ndebug=false -Dhardening=true
+  setup out/release -Dbuildtype=debugoptimized -Db_ndebug=false -Dhardening=true \
+    -Dappimage_helper="$rust_appimage"
   meson compile -C out/release
   tools/check-binary.sh out/release/src/quoin
   tools/check-binary.sh out/release/src/quoin-serve \
     '^(libglib-2\.0|libgobject-2\.0|libgio-2\.0|libc|libm|libgcc_s)\.so\.[0-9]+$'
-  tools/check-binary.sh out/release/src/quoin-appimage \
-    '^(libgdk_pixbuf-2\.0|libglib-2\.0|libgobject-2\.0|libgio-2\.0|libz|libzstd|liblzma|libc|libm|libgcc_s)\.so\.[0-9]+$'
+  tools/check-binary.sh "$rust_appimage" '^(libc|libm|libgcc_s|ld-linux-x86-64)\.so\.[0-9]+$' rust
   meson test -C out/release --print-errorlogs
   # The GUI suites again, several times: a test that reads state before the main loop has
   # delivered it passes or fails by timing, and the fast release build is where it shows.

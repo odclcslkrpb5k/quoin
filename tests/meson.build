@@ -20,7 +20,12 @@ test_env.set('XDG_DATA_HOME', '/nonexistent/data')
 test_env.set('GBK_SOURCE_ROOT', meson.project_source_root())
 test_env.set('GBK_ARTIFACTS', meson.project_source_root() / 'out' / 'artifacts')
 test_env.set('QUOIN_SERVE', serve_exe.full_path())
-test_env.set('QUOIN_APPIMAGE', appimage_exe.full_path())
+# The release build tests the one that ships, in Rust (crates/helper); the others, the C one.
+if get_option('appimage_helper') == ''
+  test_env.set('QUOIN_APPIMAGE', appimage_exe.full_path())
+else
+  test_env.set('QUOIN_APPIMAGE', get_option('appimage_helper'))
+endif
 
 test_libs = [core_lib, lifetime_lib, appimage_lib]
 gui_test_libs = [gui_lib, core_lib, lifetime_lib]

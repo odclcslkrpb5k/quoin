@@ -23,6 +23,7 @@ manifest_warning|clippy|unused manifest key: package.planted
 refused_licence|dependencies|license is not explicitly allowed
 dev_dependencies_unseen|dependencies|< proptest@
 debug_only|release build|planted: not in release
+notices_missing|licences|no licence file in .*resvg
 new_panic|panic sites|new: +formats: formats::appimage
 image_past_the_end|tests|a_file_that_ends_with_its_program_has_no_image
 mark_unchecked|tests|only_a_marked_little_endian_program_is_one

@@ -33,6 +33,7 @@ plant_refused_licence() { sed -i 's/^allow = \["MIT", "Apache-2.0", /allow = [/'
 plant_dev_dependencies_unseen() { sed -i '/dev-dependencies\\\]/d' tools/rust-deny; }
 plant_debug_only() { printf '\n#[cfg(not(debug_assertions))]\ncompile_error!("planted: not in release");\n' >> "$lib"; }
 # The compiler can see that `at` is never past the end, and drops the panic, unless it is hidden.
+plant_notices_missing() { sed -i 's/^NAMES = .*/NAMES = ("NOTICE",)/' tools/licences; }
 plant_new_panic() { sed -i 's/^    bytes.get(at..)?.first_chunk().copied()/    bytes.split_at(std::hint::black_box(at)).1.first_chunk().copied()/' "$appimage"; }
 plant_image_past_the_end() { sed -i 's/(end < size)/(end <= size)/' "$appimage"; }
 plant_mark_unchecked() { sed -i "s/_, _, b'A', b'I', 2, \.\./_, _, _, b'I', 2, ../" "$appimage"; }
