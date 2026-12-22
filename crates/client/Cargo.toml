@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 base.workspace = true
+desktop.workspace = true
 fs.workspace = true
 logic.workspace = true
 peer.workspace = true

@@ -875,15 +875,34 @@ crates/client = Machines (one Connection per host, ends itself when unused) > Co
 Job (all tasks, here or there), LiveFolder (retry 1 s doubling to 30 s), Edits + record.rs (same .ini files as C) + usage.rs
 (/proc). fs::Reach/Root = what another machine may open here (openat2). Tests: crates/serve/tests/client/ (end to end, in one
 binary; Desk and Machine in common.rs; fake-ssh). Differs from C: install script has no gzip or checksum (ssh guards it; a test
-cuts the script at ~200 places); sleep is seen by boottime - monotonic, no D-Bus, so no "network is up" signal either; what is
+cuts the script at ~200 places); sleep is also seen by boottime - monotonic, whatever D-Bus says; what is
 edited is judged on one thread; an unwatchable copy is always made read-only; Edits::drop waits for its thread.
 NOT PORTED on purpose: moving the pre-rename gbk-file.conf (the C version has done it on the only machine there is).
 FLOCK: unlock explicitly. Closing isn't enough while another thread starts a program (it has our files until exec).
 ./build takes out/.lock: a second one refuses. Before trusting a finished task, check that it is the one meant: a "failed" job of
 mine once went on to its own gate, beside the next one (2026-12-22).
 Better than C on purpose: a click between a change and the next layout hits nothing; a double click opens only what the first
-click was on. Pending selection is FileView::select_names. Next: crates/desktop (XDG folders, reading config/types/views.ini, applications,
-icon theme, devices, notifications), AppImage labels, `details`.
+click was on. Pending selection is FileView::select_names.
+crates/dbus = our own small client (blocking calls, signals by a function; 4 MiB a message; fuzzed; tested on a real dbus-daemon).
+Own because the libraries bring an async runtime and tens of packages for five calls. gdbus emit --address never says Hello: use --session.
+crates/desktop = Folders (XDG), Applications (default/recommended/choose), IconTheme (PNG), settings (config, types, views.ini),
+Devices, Notifier, SystemWatch (sleep, network up; R4 wires them to Machines::close_all and LiveFolder::retry), Labels (AppImages).
+APPLICATION RULES are GLib's, from gdesktopappinfo.c 2.88 (out/ref/glib): order = all config folders, then all data folders;
+mimeinfo.cache is one more "added" list of its folder; a type's other names are resolved in every list; desktop-specific lists and
+defaults.list may only have defaults; an id in an earlier data folder masks what later folders say of it; Hidden apps aren't
+recommended, but can still be the default; a broken .desktop falls through to the next folder's. Checked: 997 types of the user's
+machine and 1,500 made-up desktops, no difference from gio (tests/applications.rs, ROUNDS).
+DEVICES go through gvfs's volume service (org.gtk.vfs.UDisks2VolumeMonitor and the others in /usr/share/gvfs/remote-volume-monitors),
+what GTK itself asked: it decides what is shown and names it (snap's loop devices are hidden), tells of an unmount before it
+happens, asks for passwords by signal (MountOpAskPassword; answer in base64 with a NUL), and covers phones. The plan said UDisks2
+directly: that would have meant gvfs's rules a second time. Phones are mounted with `gio mount <address>` and found by ListMounts.
+NOT TRIED on real hardware: stick, encrypted stick, phone (R4, with the user).
+Own readers are waited for (2 s) by /proc/self/fd, not by asking each scanner.
+Labels keep the helper's answer whole in ~/.cache/quoin/labels/<hash of path> (C: shared thumbnails + .ini). The shared thumbnail
+cache comes with R6, for pictures and AppImages alike. Notifications go over D-Bus, not notify-send.
+client::Starter = opening, running, actions, terminals; an app with Terminal=true gets the user's TerminalRun.
+crates/details = Properties as data (Section, Field, Value; Permissions). fs::WallTime = local times.
+R3 DONE in code. Next: R4 with Paranoid UI; R0's leftovers below.
 Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

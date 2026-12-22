@@ -207,6 +207,11 @@ impl Connection {
         lock(&self.0.inner).state.clone()
     }
 
+    /// Ends it, whoever still uses it.
+    pub(crate) fn close(&self) {
+        self.0.stop.set();
+    }
+
     pub(crate) fn is_ready_to_use(&self) -> bool {
         self.0.asker.is_ready_to_use()
     }

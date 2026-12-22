@@ -28,6 +28,7 @@ mod source;
 mod sys;
 mod trash;
 mod upload;
+mod wall_time;
 
 pub use reach::{Reach, Root};
 pub use remove::remove_unchanged;
@@ -40,6 +41,7 @@ pub use source::{Item, Local, Source, SourceFile, list_in_parts};
 pub use sys::details;
 pub use trash::Home;
 pub use upload::{Upload, Written, upload};
+pub use wall_time::WallTime;
 
 /// Folders inside each other, at most: a deeper tree fails with a message, instead of running out of
 /// stack.

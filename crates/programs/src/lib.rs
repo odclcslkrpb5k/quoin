@@ -9,10 +9,12 @@
 mod capture;
 mod command;
 mod group;
+mod launch;
 mod talk;
 mod users;
 
 pub use capture::{Limits, Output, capture};
 pub use command::run;
+pub use launch::launch;
 pub use talk::{End, Talk};
 pub use users::{Account, account, group_name, user_name};

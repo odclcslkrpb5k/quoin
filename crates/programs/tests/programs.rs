@@ -1,12 +1,12 @@
 //! Programs run to their end, or stopped.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 use base::{Error, Kind};
-use programs::{Limits, Output, account, capture, group_name, run, user_name};
+use programs::{Limits, Output, account, capture, group_name, launch, run, user_name};
 
 /// Enough for all of them.
 const LIMITS: Limits = Limits { time: Duration::from_secs(20), bytes: 1 << 20 };
@@ -104,4 +104,34 @@ fn users_and_groups_have_names() {
     assert_eq!((root.name.as_str(), root.home.as_path()), ("root", Path::new("/root")));
     assert!(root.shell.is_absolute());
     assert_eq!(user_name(3_999_999_999), None);
+}
+
+#[test]
+fn a_launched_program_goes_on_by_itself() {
+    let mark = mark("launched");
+    let script = format!(
+        "printf '%s %s %s' \"$PWD\" \"$GREETING\" \"$(cat)\" > {0}.new; mv {0}.new {0}; sleep 0.1",
+        mark.display()
+    );
+    let command = ["sh", "-c", &script].map(OsString::from);
+    let hello = [("GREETING", OsStr::new("hello"))];
+    let id = launch(&command, Path::new("/tmp"), &hello).unwrap();
+    let process = PathBuf::from(format!("/proc/{id}"));
+    let about = std::fs::read_to_string(process.join("stat")).unwrap();
+    let group = about.rsplit(") ").next().unwrap().split(' ').nth(2).unwrap().to_owned();
+    assert_eq!(group, id.to_string(), "a group of its own");
+    let end = Instant::now() + Duration::from_secs(10);
+    // It ends by itself, and nothing of it stays.
+    while process.exists() {
+        assert!(Instant::now() < end, "it is still there");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(std::fs::read_to_string(&mark).unwrap(), "/tmp hello ", "nothing to read");
+    std::fs::remove_file(&mark).unwrap();
+
+    let none = launch(&[OsString::from("no-such-program")], Path::new("/"), &[]).unwrap_err();
+    assert_eq!(none.kind, Kind::NotFound);
+    assert!(none.text.starts_with("Couldn't start no-such-program: "), "{}", none.text);
+    assert!(launch(&command, Path::new("/no/such/folder"), &[]).is_err());
+    assert_eq!(launch(&[], Path::new("/"), &[]).unwrap_err().kind, Kind::InvalidArgument);
 }

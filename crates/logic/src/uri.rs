@@ -60,8 +60,22 @@ pub(crate) fn has_whole_escapes(text: &str) -> bool {
 }
 
 /// The `file:` URI of an absolute path.
-pub(crate) fn to_file_uri(path: &Path) -> String {
+#[must_use]
+pub fn to_file_uri(path: &Path) -> String {
     format!("file://{}", escape_but(path.as_os_str().as_bytes(), &[IN_FILE_PATH]))
+}
+
+/// The bytes that `text` stands for. None if an escape is broken or hides a NUL.
+#[must_use]
+pub fn unescape_all(text: &str) -> Option<Vec<u8>> {
+    unescape(text.as_bytes(), b"")
+}
+
+/// The path of a `file:` URI for something on this machine.
+#[must_use]
+pub fn file_path(uri: &str) -> Option<PathBuf> {
+    let (host, path) = from_file_uri(uri.as_bytes())?;
+    (host.is_empty() || host == b"localhost").then_some(path)
 }
 
 /// The path in a `file:` URI and the machine that it names, if any: never to be ignored, or

@@ -85,6 +85,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "dbus"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "rustix",
+]
+
+[[package]]
 name = "errno"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -364,6 +372,7 @@ name = "quoin-fuzz"
 version = "0.0.0"
 dependencies = [
  "base",
+ "dbus",
  "formats",
  "libfuzzer-sys",
  "logic",

@@ -101,4 +101,18 @@ plant_record_from_elsewhere() { sed -i 's/met.hello.machine != record.machine/me
 plant_sent_half_saved() { sed -i 's/replace(&mut edit.seen, current);/replace(\&mut edit.seen, current).and(current);/' crates/client/src/edits.rs; }
 plant_forgotten_when_unseen() { sed -i 's/Unseen => windows.is_some_and(/Unseen => windows.is_none_or(/' crates/client/src/edits.rs; }
 plant_never_quick_again() { sed -i 's/if matches!(scan, Scan::Chunk { is_last: true, .. })/if scan == Scan::Gone/' crates/client/src/live.rs; }
+plant_endless_message() { sed -i 's/(version == 1 \&\& whole <= MESSAGE_MAX)/(version == 1 \&\& whole > 0)/' crates/dbus/src/message.rs; }
+plant_another_folders_app() { sed -i 's/is_some_and(|found| found.first < at)/is_some_and(|found| found.first > at)/' crates/desktop/src/applications.rs; }
+plant_ejected_while_reading() { sed -i 's/while roots.iter().any(|root| is_held_by_us(root))/while roots.len() > 4096 \&\& roots.iter().any(|root| is_held_by_us(root))/' crates/desktop/src/devices.rs; }
+plant_only_its_own_folder_left() { sed -i 's/|| is_removal$/|| is_removal \&\& other.root == one.root/' crates/desktop/src/volumes.rs; }
+plant_the_user_was_told() { sed -i 's/const TOLD: &str = ".Code30"/const TOLD: \&str = ".Code31"/' crates/desktop/src/devices.rs; }
+plant_password_in_the_log() { sed -i 's/Self::Password { user, .. } => write!(f, "Password of {user:?}"),/Self::Password { password, .. } => write!(f, "Password {password:?}"),/' crates/desktop/src/devices.rs; }
+plant_text_as_markup() { sed -i 's/replace('\''<'\'', /replace('\''\\0'\'', /' crates/desktop/src/notifier.rs; }
+plant_awake_is_asleep() { sed -i 's/"PrepareForSleep", Value::Bool(true))/"PrepareForSleep", Value::Bool(_))/' crates/desktop/src/power.rs; }
+plant_connected_in_its_sleep() { sed -i '/pub(crate) fn close(&self) {/,/^    }/s/self.0.stop.set();/if lock(\&self.0.inner).watched.is_empty() {\n            self.0.stop.set();\n        }/' crates/client/src/connection.rs; }
+plant_label_of_an_older_file() { sed -i 's/head.extend(file.mtime_ns.to_le_bytes());/head.extend(file.mtime_ns.min(0).to_le_bytes());/' crates/desktop/src/labels.rs; }
+plant_stopped_and_given_up() { sed -i 's/if why.kind == Kind::Cancelled =>/if why.kind == Kind::TimedOut =>/' crates/desktop/src/labels.rs; }
+plant_answer_taken_on_trust() { sed -i 's/red.max(green).max(blue) <= alpha/red.max(green).max(blue) <= alpha.max(0xFE)/' crates/logic/src/app_image.rs; }
+plant_nobody_asks_how_it_ended() { sed -i 's/drop(child.wait())/drop(child.try_wait())/' crates/programs/src/launch.rs; }
+plant_anybody_may_change_it() { sed -i 's/me == 0 || me == info.uid/me == 0 || me <= info.uid.max(5000)/' crates/details/src/permissions.rs; }
 plant_any_kernel() { sed -i 's/version >= OLDEST/version.0 >= OLDEST.0/' crates/serve/src/kernel.rs; }

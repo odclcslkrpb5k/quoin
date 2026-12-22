@@ -13,6 +13,9 @@ publish = false
 [workspace.dependencies]
 base = { path = "crates/base" }
 client = { path = "crates/client" }
+dbus = { path = "crates/dbus" }
+desktop = { path = "crates/desktop" }
+details = { path = "crates/details" }
 formats = { path = "crates/formats" }
 fs = { path = "crates/fs" }
 logic = { path = "crates/logic" }

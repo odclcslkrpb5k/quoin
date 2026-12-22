@@ -70,6 +70,7 @@ crates/
   logic/     (called `core` elsewhere in this plan) paths, entries, natural sort, file types, config, commands, menus, clipboard text  (pure)
   view/      the file view's logic: geometry, selection, cursor, type-ahead, scrolling          (pure)
   proto/     the wire protocol                                              (no-panic, fuzzed)
+  dbus/      a small D-Bus client                                           (no-panic, fuzzed)
   fs/        scanner, inotify, file operations, trash, git status, running programs, downloads
   peer/      asking, answering, remote jobs        (shared by quoin and quoin-serve)
   serve/     bin quoin-serve
@@ -135,16 +136,16 @@ GTK and GIO also did work no widget toolkit will replace. Each gets a small modu
 |---|---|
 | Default apps, "Open With" | Our own reader of `mimeapps.list`, `mimeinfo.cache`, `.desktop` files **[RT]** and type inheritance (without it a C source opens in vim, not Mousepad). `.desktop` files only by name from the application folders, never the clicked file; arguments built without a shell. Compared with `gio mime` for every known type. Our own chooser window |
 | File icons | Our own icon theme lookup. Your theme (NsCDE) is PNG at fixed sizes, 48 px included, so `paranoid-png` is enough and no SVG parser is needed in the window |
-| Drives, ejecting, passwords | **[RT]** UDisks2 over D-Bus, not `gio`/`udisksctl`: their output is text for people and contains names a stranger's stick can choose. Learns of an unmount *before* it happens, so Quoin lets go of the folder as it does today (`mountinfo` tells only afterwards) |
-| Phones | `gio mount`, its text treated as hostile input. The least certain part |
-| Notifications | The `notify-send` program, keeping today's escaping and replacing |
+| Drives, ejecting, passwords | **Done in R3** over D-Bus, never through `gio`'s or `udisksctl`'s text, which contains names that a stranger's stick can choose. It asks gvfs's volume service, as GTK did, and not UDisks2 itself: the same devices with the same names, and the word of an unmount *before* it happens |
+| Phones | The same service lists them; `gio mount` opens one, and its text is only shown. Not tried with a phone yet |
+| Notifications | Over D-Bus, with today's escaping and replacing |
 | Reconnecting after sleep or network change | **[RT]** The same two D-Bus signals as today; the clock alone would reconnect up to 30 s later |
 | Trash | **[RT]** `gio trash` in R2 (where a server has no `gio`: refused with a reason, never an offer to delete). Our own only once it passes tests on separate mounts, read back by `gio trash --list` and `--restore`: a wrong error code there makes Quoin offer permanent deletion |
 | Fonts | Paranoid UI follows the desktop's font; Quoin reads no settings for it |
 
 **Risk:** the password prompt for encrypted drives came from GTK; it needs its own dialog. Phones are
 the least certain. Both are tried in R3, and I'll tell you if either can't match today.
-**[RT]** The D-Bus library is chosen in R3 by review and measured memory.
+**[RT]** The D-Bus client is our own (`crates/dbus`): the libraries bring tens of packages for five calls.
 
 ### File formats and the Properties window
 **A format module describes a file; it never draws anything.** It returns sections of typed fields,

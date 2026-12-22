@@ -61,6 +61,14 @@ impl Machines {
         Ok(connection)
     }
 
+    /// Ends every connection, as before the machine sleeps. Whoever still looks at a folder there
+    /// connects again.
+    pub fn close_all(&self) {
+        for connection in std::mem::take(&mut *lock(&self.open)).values() {
+            connection.close();
+        }
+    }
+
     /// Those that were connected to, or tried, by name.
     #[must_use]
     pub fn hosts(&self) -> Vec<String> {

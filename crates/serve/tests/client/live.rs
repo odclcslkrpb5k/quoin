@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use base::{GitState, Scan};
+use base::{GitState, Kind, Scan};
 use client::{FolderNews, LiveFolder};
 use logic::Place;
 
@@ -59,6 +59,19 @@ fn a_folder_is_followed_here_and_there() {
     }
     let (_folder, news) = look(&desk, &desk.there("nowhere"));
     hear(&news, |news| matches!(news, FolderNews::Scan(Scan::Failed(_))));
+}
+
+#[test]
+fn everything_is_closed_before_sleep() {
+    let desk = Desk::new();
+    desk.machine.put("f/a", "");
+    let (folder, news) = look(&desk, &desk.there("f"));
+    assert_eq!(listing(&news), ["a"]);
+    desk.tools.machines.close_all();
+    hear(&news, |news| matches!(news, FolderNews::Lost(ended) if ended.error.kind == Kind::Closed));
+    // As when there is a network again.
+    folder.retry();
+    assert_eq!(listing(&news), ["a"]);
 }
 
 #[test]

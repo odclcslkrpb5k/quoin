@@ -13,6 +13,7 @@ cargo-fuzz = true
 
 [dependencies]
 base = { path = "../crates/base" }
+dbus = { path = "../crates/dbus" }
 formats = { path = "../crates/formats" }
 libfuzzer-sys = "=0.4.13"
 logic = { path = "../crates/logic" }
@@ -23,6 +24,13 @@ watch = { path = "../crates/watch" }
 [[bin]]
 name = "appimage"
 path = "fuzz_targets/appimage.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dbus"
+path = "fuzz_targets/dbus.rs"
 test = false
 doc = false
 bench = false

@@ -14,6 +14,7 @@ use rustix::io::Errno;
 use crate::place::{Temp, rename_new};
 use crate::run::{Flow, Run};
 use crate::sys::{self, Walk};
+use crate::wall_time::WallTime;
 use crate::{DEPTH_MAX, mounts};
 
 /// What the note about a file in the trash is called: the file's name there, and this.
@@ -149,15 +150,10 @@ fn escaped(path: &OsStr) -> String {
 
 /// The time now by the clock on the wall, as the note has it.
 fn wall_clock() -> Option<String> {
-    let zone = match std::env::var("TZ") {
-        Ok(name) if !name.is_empty() => tz::TimeZone::from_posix_tz(&name),
-        _ => tz::TimeZone::local(),
-    };
-    let zone = zone.unwrap_or_else(|_unknown| tz::TimeZone::utc());
-    let now = tz::DateTime::now(zone.as_ref()).ok()?;
-    let (year, month, day) = (now.year(), now.month(), now.month_day());
-    let (hour, minute, second) = (now.hour(), now.minute(), now.second());
-    Some(format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}"))
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
+    let now = WallTime::at(i64::try_from(now.as_secs()).ok()?)?;
+    let (WallTime { year, month, day, .. }, time) = (now, now.time());
+    Some(format!("{year:04}-{month:02}-{day:02}T{time}"))
 }
 
 /// The n-th name to try: "a.txt", "a.2.txt", "a.3.txt". A long one loses its beginning, so that the

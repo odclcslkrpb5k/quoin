@@ -6,9 +6,9 @@ use std::path::Path;
 
 use libfuzzer_sys::fuzz_target;
 use logic::{
-    Address, Command, Config, KeyFile, Place, Placeholder, TypeTableBuilder, Views, clip_url,
-    format_gnome, format_places, name_for_url, natural_compare, natural_start, parse_gnome,
-    parse_places, parse_selects, sort_key,
+    Address, AppAbout, Command, Config, KeyFile, Place, Placeholder, TypeTableBuilder, Views,
+    clip_url, format_gnome, format_places, name_for_url, natural_compare, natural_start,
+    parse_gnome, parse_places, parse_selects, sort_key,
 };
 
 const ALL: [Placeholder; 4] =
@@ -17,7 +17,7 @@ const ALL: [Placeholder; 4] =
 fuzz_target!(|data: &[u8]| {
     let Some((what, data)) = data.split_first() else { return };
     let text = str::from_utf8(data);
-    match what % 8 {
+    match what % 9 {
         0 => {
             if let Ok(config) = Config::parse(data, Path::new("/home/me")) {
                 let _words = config.interpreter(OsStr::from_bytes(data));
@@ -62,6 +62,13 @@ fuzz_target!(|data: &[u8]| {
                     runs.iter().all(|run| run.first().is_some_and(|program| !program.is_empty()))
                 );
             }
+        }
+        8 => {
+            if let Some(icon) = AppAbout::parse(data).and_then(|about| about.icon) {
+                assert_eq!(icon.in_square(48).pixels.len(), 48 * 48);
+            }
+            let label = AppAbout { name: Some(String::new()), ..AppAbout::default() };
+            let _label = text.map(|text| label.label(text));
         }
         _ => {
             let Ok(text) = text else { return };

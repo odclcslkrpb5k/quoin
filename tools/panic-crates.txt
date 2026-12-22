@@ -8,6 +8,9 @@ logic
 view
 proto
 programs
+dbus
+desktop
+details
 watch
 peer
 client

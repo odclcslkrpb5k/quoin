@@ -193,3 +193,25 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
 - **Claim:** the build's entry point takes a lock on its output folder and refuses a second run. Two at once
   judge each other's half-built files, and either may say "passed".
 - **Evidence:** ready: `./build`. An agent took a background run for finished, and started the next one beside it.
+
+## 24. When a library is replaced, read its source; don't guess it from outside
+- **Rule:** with 12 and 21. MUST where users see the result. Administer, then Engineer by the comparison.
+- **Claim:** asking both versions finds that they differ, never why. After the second unexplained difference, stop
+  adjusting and read the code. Then compare again, with made-up inputs, until thousands agree.
+- **Evidence:** ready: which application opens a file (`crates/desktop/src/applications.rs`). Each round of guessing
+  repaired one case in some hundred and broke another. After reading GLib's own 5,000 lines the rules were
+  written once: 1,500 made-up desktops and 997 real types agree.
+
+## 25. Ask the service that the old toolkit asked
+- **Rule:** with 7. SHOULD. Substitute.
+- **Claim:** a toolkit's desktop features are often a thin client of a service that is there anyway. Speak to that
+  service, and its rules stay in one place. Going one layer deeper means writing them again.
+- **Evidence:** ready: drives. The plan was to ask UDisks2. What is shown, and as what, is decided above it, by gvfs:
+  some twenty rules, from hidden loop devices to other seats. Asking gvfs replaced them with a table of fields.
+
+## 26. A planted bug must reach the test that it is for
+- **Rule:** with TS. MUST. Engineer.
+- **Claim:** a plant that the compiler or linter refuses proves nothing about the test. Name the stage that has to
+  catch it, and fail when an earlier one does. A plant that nothing catches is a missing test, not a bad plant.
+- **Evidence:** ready: `tools/plants.txt` names the stage. For the client some were first caught too early, and
+  two by nothing: both were real gaps ("another build answers", "tried again quickly after success").
