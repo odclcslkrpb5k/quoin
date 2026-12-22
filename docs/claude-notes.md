@@ -850,7 +850,7 @@ MISSED in bc0b7147c8b8, which was published without it: at each milestone's end,
 fileops.py fail there in C too (relatime; trash on a bind mount). STILL NOT RUN on btrfs and FAT (needs mounting).
 Stricter than C, wanted: malformed answers and protocol errors stop jobs cleanly first; lists wait when > 4 MiB is unsent.
 Rust/C on 100k files (medians of 7): start 0.8/2.8 ms, watched 404/432 ms, memory 3.2/6.3 MiB, read 1190/1080 MB/s,
-copy 960/930 MB/s. bc0b7147c8b8 PUBLISHED 2026-12-22. NEXT: R3.
+copy 960/930 MB/s. bc0b7147c8b8 PUBLISHED 2026-12-22, then ba9163f0c9fb (kernel check). R3 STARTED: crates/core first.
 PARANOID UI 2026-12-22, commit "Tabs, progress, an information bar, touchpads, and the desktop's font": all that R4's first
 usable version needs is there by its account (not read by us yet). TabBar (TabId never reused), Progress, Panel::notice,
 fractional Wheel, desktop font followed (Options::font Option<FontChoice>, None = desktop; font_pixels gone),
@@ -859,4 +859,9 @@ TRIED on the user's desktop at aebeaa1b054ef461330f03c16e44ce578649de58 (2026-12
 out/trial/live): touchpad smoother than GTK, no step counted twice, font right and followed. USER DECISION: scrolling by
 another amount than GTK 3 Quoin is fine. Reported to them: sideways finger drift is added to Wheel and makes content step back;
 lines 17 px where Pango has 18. Untested: a real mouse wheel, other dpi. Next from them: drag-and-drop design for review.
+PARANOID UI at 85d798260e5e9b702cf0669d8a1a73ad7277b10e: sideways drift fixed (one way leads), lines 18 px, sizes are TextSize now. Not tried
+by us. Its docs/drag.md reviewed 2026-12-22; asked for: on_end also after the window closed; an end for "dropped, never heard of
+again" (keep the files if data was given). Next trial: ask the user whether a turn from down to sideways feels lossy.
+Drag and drop built there, not pushed yet. OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
+drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.
