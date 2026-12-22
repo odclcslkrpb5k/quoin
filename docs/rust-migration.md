@@ -6,11 +6,13 @@ a codebase between languages when it was started (`e7bbe77`, 2026-12-22). Entrie
 standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**, **landed** or
 **declined**.
 
-## 1. The old program's tests judge the new one, across a process boundary
+## 1. The old program's tests judge the new one only where they run it
 - **Rule:** new. SHOULD. Engineer.
-- **Claim:** port the parts that are already separate programs first. The old test suite runs against
-  the new binary unchanged, with no glue between the languages.
-- **Evidence:** open: to come from the first helper.
+- **Claim:** port the parts that are already separate programs first, but count which old tests really
+  cross the process boundary before relying on them. A test linked to the old code passes whatever the
+  new program does. Convert those to run the program, and prove them on the old one, before porting.
+- **Evidence:** ready: the first plan said six suites judged the new helpers unchanged. For one helper,
+  1 of its 7 tests ran the program; for file operations, the most dangerous code, none of 17 did.
 
 ## 2. A port turns accidents into intent
 - **Rule:** AG-17 (extends it).
@@ -48,3 +50,19 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   2,250 lines of the old view through it found four gaps that would have forced a redesign, among them
   that the old code fetched icons from inside its draw function, which the new one rightly forbade
   without offering another place.
+
+## 7. Review the old code as hard as the plan
+- **Rule:** new. SHOULD. Engineer.
+- **Claim:** "same results as the old program" makes the old program's bugs the specification. Have the
+  code that can lose data reviewed before it becomes the referee, and keep a reviewed list of intended
+  differences.
+- **Evidence:** ready: red-teaming the plan found two data losses in released, sanitizer-clean, fuzzed
+  C: a move between disks deleted a source that had changed since it was copied, and one whose copy had
+  failed. Both have tests that failed first.
+
+## 8. "Carry on" is not "it worked"
+- **Rule:** TS-5 (related). MUST. Eliminate.
+- **Claim:** when an operation can be done, skipped or stopped, return a type with those three cases. A
+  boolean meaning "carry on" will be read as success by some caller.
+- **Evidence:** ready: the second loss above. The copy returned true after an error the user chose to
+  skip; its caller then deleted the original.

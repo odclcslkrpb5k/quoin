@@ -1,11 +1,12 @@
 # Quoin: port from C and GTK 3 to Rust and Paranoid UI
 
-Approved by the user, 2026-12-22. Progress and lessons: `docs/claude-notes.md`,
+Approved by the user, 2026-12-22. Red-teamed the same day by four reviewers; what that changed is
+marked **[RT]** and listed at the end. Progress and lessons: `docs/claude-notes.md`,
 `docs/rust-migration.md`.
 
 ## Context
 
-Quoin works well as it is, but it is C (26,400 lines in `src/*.c`, 215 test functions), and you want
+Quoin works well as it is, but it is C (26,400 lines in `src/*.c`, about 240 test scenarios), and you want
 to build on `paranoid-codecs`, which is all Rust. The port also ends a class of risk: today, memory
 safety rests on sanitizers, fuzzing and analyzers rather than on the language.
 
@@ -28,9 +29,9 @@ and Paranoid UI has been since `c5a3465`, 2026-12-22.)
 
 | Yours | How it is judged |
 |---|---|
-| Same UI and CLI | Every C test scenario has a Rust counterpart (a checklist, compared by script). Same shortcuts, menus, layout, config file, `--select`, `host:folder`. The look is Paranoid UI's Classic style, compared side by side with today's. Every difference is listed for you. |
-| Performance as good or better | On your desktop, C and Rust runs interleaved: time to first frame, own memory per window (9–14 MB in your 5 open windows today), scrolling. In the container: 100k files (C: first data 5.7 ms, full listing 390 ms, 153 bytes per entry, new file shown in 11 ms). **If one is worse, I stop and show you the numbers.** |
-| Security better | No `unsafe` in our crates, checked by the gate. **No C library in any Quoin program except glibc:** GTK, GLib, Pango, Cairo, gdk-pixbuf, zlib, zstd and liblzma all go. Files from strangers are decoded in a process that can only read that file, write its answer and exit. |
+| Same UI and CLI | **[RT]** A checklist made from the source as well as the tests (tooltips, selectable text, tab reordering and more have no test today). Every row ends as same, changed or dropped, and dropped needs your yes. Every C test scenario has a Rust counterpart, proven by breaking the code under it. Same shortcuts, menus, layout, config file, `--select`, `host:folder`. The look is Paranoid UI's Classic style, compared side by side with today's. Every difference is listed for you. |
+| Performance as good or better | On your desktop, C and Rust runs interleaved: time to first frame, memory per window, scrolling. **[RT]** Memory counts private, swapped and shared-with-X memory, in fresh windows, at the usual size and maximised. "Worse" means the median of 20 interleaved pairs is worse by more than 5% or the C-against-C noise, whichever is larger. In the container: 100k files (C: first data 5.7 ms, full listing 390 ms, 153 bytes per entry, new file shown in 11 ms). **If one is worse, I stop and show you the numbers.** |
+| Security better | No `unsafe` in our crates, checked by the gate. **No C library in any Quoin program except glibc and the compiler's own `libgcc_s`** (Rust's panic handling needs it): GTK, GLib, Pango, Cairo, gdk-pixbuf, zlib, zstd and liblzma all go. Files from strangers are decoded in a confined process that can only read that file, write its answer and exit. **One exception:** icon-theme PNGs, installed by you or root, are decoded in the window, with size and work limits. |
 
 **What stays outside, honestly:** glibc; the X server; dependencies' own `unsafe`, listed and
 reviewed; and separate programs (`ssh`, `git`, `curl` as now, plus those under "Desktop services").
@@ -41,17 +42,27 @@ reviewed; and separate programs (`ssh`, `git`, `curl` as now, plus those under "
 already exist: separate programs, and files on disk.
 
 **The C version is the referee until it is deleted:**
-1. **Its tests judge the Rust helpers unchanged,** through `QUOIN_SERVE` and `QUOIN_APPIMAGE`
-   (`tests/meson.build`): `test-serve`, `test-conn`, `test-sshd`, `test-remote`, `test-remotewin`,
-   `test-appimage`.
+1. **[RT] Tests that run the programs, written before the Rust.** Only the connection suites
+   (`test-serve`, `test-conn`, `test-sshd`, `test-remote`, `test-remotewin`) judge a Rust helper
+   as they are. `test-fileops` (19 scenarios) and 6 of `test-appimage`'s 7 call the C functions
+   directly and would pass whatever the Rust did. So, before each helper is ported:
+   - **AppImages:** the 6 become runs of `$QUOIN_APPIMAGE`, comparing its output byte for byte.
+   - **File operations:** a driver with one command line, built in C and in Rust (operation, scripted
+     answers, injected faults). `test-fileops` moves onto it and passes on C first.
 2. **Golden files for the pure logic.** A small C program dumps results for the fuzz seeds and
    generated inputs (protocol, natural sort, clipboard formats, git parser, config, command
-   templates, menus, file types, squashfs). The Rust must match; the files outlive the C.
+   templates, menus, file types, squashfs, default applications, edit records, `views.ini`). The
+   Rust must match, **[RT]** except for a short list of reviewed differences: the C has bugs too.
 3. **Shared files on disk stay compatible both ways:** config, `views.ini`, edit records and locks,
-   the AppImage cache.
+   the AppImage cache, the clipboard format. **[RT]** Tested with both programs running: `flock` for
+   edit locks (nothing else conflicts with C's), unsent edits offered across, `views.ini` re-read
+   under a lock before writing. No new key in `quoin.conf` until C is gone: C drops the whole file
+   over one key it doesn't know.
 
 **C is frozen to bug fixes** until the switch. A fix lands in both, with its test. You keep using it
 as today, with Rust helpers underneath, so nothing forces the toolkit to be rushed.
+**[RT] Proposed, your call:** freeze each part only when its replacement starts (AppImages at R1, file
+operations at R2, the window at R4), so small features aren't blocked for the whole port.
 
 ### Layout
 
@@ -105,25 +116,34 @@ dialogs, several windows and drag and drop in M3.
 - **Themable since `9219dca`** (2026-12-22): a theme is a value that can change while the program runs,
   with Classic the default. Quoin never hard-codes a colour or a measure: it reads `ui.theme()`, and
   asks for a field where one is missing.
+- **View built to that review** (its `475326f`, 2026-12-22), with font fallback. Still to ask for
+  **[RT]**: smooth touchpad scrolling (wheel deltas come only from whole wheel clicks on X11),
+  tooltips, selectable text, tab reordering, the desktop's font and its changes, startup notification,
+  and fallback fonts not held whole in memory (17 MB for one Chinese name).
 - **Pinned to a full commit,** each update reviewed and recorded before adoption.
 - **Gaps go to the toolkit, not around it.** I won't draw private widgets in Quoin to get by. If
   something essential is stuck, I bring you the choice.
+- **[RT] Proposed fallback, your call:** a GTK 3 window on the same Rust core, as Jackstay has; only
+  `app` names the toolkit. It comes up if the R0 trial misses its limits, or if what R4 needs isn't
+  there when R3 is done.
 
 ### Desktop services
 GTK and GIO also did work no widget toolkit will replace. Each gets a small module in `desktop/`:
 
 | Today | In Rust |
 |---|---|
-| Default apps, "Open With" | Our own reader of `mimeapps.list` and `.desktop` files; our own chooser window |
+| Default apps, "Open With" | Our own reader of `mimeapps.list`, `mimeinfo.cache`, `.desktop` files **[RT]** and type inheritance (without it a C source opens in vim, not Mousepad). `.desktop` files only by name from the application folders, never the clicked file; arguments built without a shell. Compared with `gio mime` for every known type. Our own chooser window |
 | File icons | Our own icon theme lookup. Your theme (NsCDE) is PNG at fixed sizes, 48 px included, so `paranoid-png` is enough and no SVG parser is needed in the window |
-| Devices, phones, ejecting | The `gio` and `udisksctl` programs, run as we run `git` today; mounts watched through `/proc/self/mountinfo` |
-| Notifications | The `notify-send` program |
-| Reconnecting after sleep or network change | The clock jump after sleep, plus today's retry timer |
-| Trash | Our own, by the freedesktop spec, checked against GIO's |
+| Drives, ejecting, passwords | **[RT]** UDisks2 over D-Bus, not `gio`/`udisksctl`: their output is text for people and contains names a stranger's stick can choose. Learns of an unmount *before* it happens, so Quoin lets go of the folder as it does today (`mountinfo` tells only afterwards) |
+| Phones | `gio mount`, its text treated as hostile input. The least certain part |
+| Notifications | The `notify-send` program, keeping today's escaping and replacing |
+| Reconnecting after sleep or network change | **[RT]** The same two D-Bus signals as today; the clock alone would reconnect up to 30 s later |
+| Trash | **[RT]** `gio trash` in R2 (where a server has no `gio`: refused with a reason, never an offer to delete). Our own only once it passes tests on separate mounts, read back by `gio trash --list` and `--restore`: a wrong error code there makes Quoin offer permanent deletion |
 | Fonts | `fc-match`, as Paranoid UI does |
 
 **Risk:** the password prompt for encrypted drives came from GTK; it needs its own dialog. Phones are
 the least certain. Both are tried in R3, and I'll tell you if either can't match today.
+**[RT]** The D-Bus library is chosen in R3 by review and measured memory.
 
 ### File formats and the Properties window
 **A format module describes a file; it never draws anything.** It returns sections of typed fields,
@@ -145,8 +165,11 @@ enum Value { Text, Number, Bytes, Dimensions, Duration, Time, Fraction, Position
 - **A fixed list compiled in, no plugins.**
 - **One module gives details and thumbnail,** so audio can later offer cover art and a 3D model a
   rendered view through the same door.
-- **Confined:** the helper gets the open file read-only and can seek in it (audio tags sit at the end;
-  3D files are huge), and nothing else. The window checks the answer: capped sections, fields and
+- **Confined:** the helper opens the file itself, read-only and without blocking, **[RT]** so a dead
+  network folder hangs the helper, which has a time limit, and not the window. Then it gives up
+  everything but reading and seeking in it (audio tags sit at the end; 3D files are huge), before
+  the first byte is read. The answer's text goes out before any picture is decoded, so a bad icon
+  costs only the icon. Cached thumbnails, which other programs write, are decoded there too. The window checks the answer: capped sections, fields and
   text, with hidden or direction-changing characters shown as escapes, since a photo's caption is a
   stranger's text.
 - **Never in the way:** the General page appears at once. A format's tab says "Reading…" until its
@@ -176,6 +199,20 @@ start of every milestone. Rust starts at the full level, with no baseline of tol
   clean container from the files to be uploaded (DE-9; nothing in the build tests it today).
 - **Dependencies:** `paranoid-ui`, `paranoid-codecs`, `rustix` (≥ 1.1.6), `seccompiler`; pure-Rust
   zstd and xz for AppImages; `resvg` for AppImages' SVG icons, only in the confined helper.
+- **[RT] Dependencies' build code can't touch the repo.** Crates run code while they are compiled, and
+  today's container can write to `.git` and `./build`, which then run outside it. So: source mounted
+  read-only, only `out/` writable; crates fetched when the image is built, from the lockfile; every
+  crate with build code listed, and a new one fails the gate. In place before the first `cargo build`.
+- **[RT] A panic is a failed job, never a silent one:** a worker's panic becomes an error in its window
+  and its temporary file is removed. "Carry on", "done" and "failed" are different types: mixing them
+  up is how the C lost files.
+- **[RT] Two things need `unsafe` or a program:** names of users and groups (`getent`), and detaching
+  children from the terminal (a tiny mode of our own binary). Decided in R0.
+- **[RT] `check-binary.sh` gets Rust rules:** position-independent, read-only relocations, no
+  executable stack, allowed libraries only. Lost with stable Rust, and accepted: stack protector and
+  CET, which guard against the memory errors safe Rust rules out, but not those in dependencies.
+- **[RT] Also needed:** SHA-256, MD5 (thumbnail names), gzip and PNG writing, XML, Unicode
+  normalisation and time zones. Each goes through the dependency review.
 - **Unchanged:** `./build check`, `publish`, `install`; everything in Docker; no CI and no git hooks.
 
 ## Milestones
@@ -184,7 +221,12 @@ Each ends with `./build check` passing, a push, an updated findings log, and new
 **R0. Baseline, foundation, requirements**
 - Measurement harness and the C baseline on your desktop, with Paranoid UI's gallery measured beside
   it. It flashes windows, so I'll ask for a quiet moment.
-- Workspace, gate, golden-file dumper, tool reviews.
+- Workspace, gate, golden-file dumper, tool reviews. **[RT]** The gate finds its root from its own
+  location (the scripts say `/src`, so `prove-checks` would test the wrong tree), and has a quick
+  form per crate.
+- **[RT] The trial that could stop the port, first:** 100,000 names in a Compact view on Paranoid UI,
+  on your desktop, in your font: frame time, memory, scrolling. A throwaway.
+- **[RT]** The two sets of tests that run the programs, passing on C.
 - Quoin's requirements to Paranoid UI (below), including its window tests as a checklist.
 - The user-visible behaviours with no recorded decision, listed for you to confirm.
 
@@ -193,9 +235,16 @@ change. → *Published; you use it.*
 
 **R2. `quoin-serve`** (`core`, `proto`, `fs`, `peer`, `serve`).
 - File operations are where a bug could lose data, so they get the most: every C test, random
-  operations compared between C and Rust on identical trees (contents, owners, times, xattrs, hard
-  links), and fault injection.
-- With no GLib, I'll try a fully static binary, which would run on any x86-64 Linux machine.
+  operations compared between C and Rust on identical trees (contents, modes, owners, times, xattrs,
+  hard links, and what was left behind after an error), and fault injection.
+- **[RT] What a comparison of results can't see:** the order of writes, flushes and deletions, checked
+  from a system-call trace; and killing it at each step, after which every file exists whole in at
+  least one place. Run on ext4, btrfs and FAT, not only in the container.
+- With no GLib, I'll try a fully static binary. **[RT]** It would start on old systems nothing was
+  tested on, and before Linux 5.8 a failed write can go unreported just before a move deletes the
+  original. So the server checks for a minimum kernel and refuses below it.
+- **[RT]** The build string says which implementation answers, or a test could pass by talking to a C
+  server left on the other machine.
 
 → *Published; your ssh folders use it.*
 
@@ -206,17 +255,25 @@ off-screen canvas with 100k files, so its speed is known before the window exist
 **R4. The window** (`app`), following the toolkit:
 - *After its M2:* one window with the file view (Compact, Icons, git colours), scrolling, keys, menus,
   clipboard. You can try it as a viewer.
-- *After its M2.5:* several windows and dialogs: the first `quoin-next` you can use for real.
-- *After its M3:* tabs, path bar, status bar, dialogs and jobs, Properties (showing what it shows
-  today), drag and drop, devices, remote folders, editing.
+- *After its M2.5:* several windows and dialogs. **[RT]** Still a trial for browsing: no path, progress
+  or tabs yet.
+- *After its M3, first half:* tabs, path bar, status bar, jobs, Properties (showing what it shows
+  today). The first `quoin-next` you can use for real.
+- *Second half:* drag and drop, devices, remote folders, editing.
 - The GUI tests are ported scenario by scenario, with real X input, a real window manager, and a
   separate clipboard owner for big pastes.
 
 **R5. The switch**
 - Installed beside the C version as `quoin-next`, sharing your config, for as long as you want.
+  **[RT]** In its own folder with its own helpers: sharing one `quoin-serve` would break remote
+  folders for whichever program was installed first.
 - Independent review of file operations, remote access and the helpers; performance and parity tables.
 - **On your yes:** `quoin` becomes the Rust build, `quoin-appimage` becomes `quoin-inspect`, the C
   sources and tools are deleted, and it's published. The last C release stays available.
+- **[RT] Going back must work:** the installer takes its file list from the release (today it asks for
+  fixed names, which the renamed helper breaks). Tested: install Rust, go back to C, run both.
+- **[RT]** The Rust benchmark, its limits and the golden files are in the gate before the C goes, or
+  nothing would guard R6.
 
 **R6. File formats: pictures and AppImages**
 - **Pass conditions:** *security:* `paranoid-codecs` only (newest reviewed commit), inside the
@@ -245,8 +302,9 @@ off-screen canvas with 100k files, so its speed is known before the window exist
 
 **R7. Hand over the lessons** and retire the C notes.
 
-**Effort:** roughly 10–15 hours of my own time, over half of it gate runs. Two things set the calendar
-instead: Paranoid UI's M2 and M3, and your trial in R5.
+**Effort: [RT]** more than the 10–15 hours first written here, mostly in gate runs, and unmeasured until
+R0 has timed the combined C and Rust gate and one mutation run; I'll give you a figure then. Paranoid
+UI's M2 and M3, and your trial in R5, set the calendar.
 
 ## Quoin's requirements for Paranoid UI
 Sent 2026-12-22, with the theme roles the file view needs.
@@ -288,7 +346,7 @@ milestone; the standard reproduces each claim and decides.
 - **Also counted:** which C controls the language made unnecessary, which still need a Rust
   equivalent, and which defects the port finds in the C.
 - **First entries, from planning:**
-  - The old program's tests judge the new one unchanged wherever a process boundary separates them.
+  - The old program's tests judge the new one only where they run the program; count them first.
   - A port turns every accident of the old code into apparent intent: find each policy's decision, or
     ask again (AG-17).
   - A toolkit also supplied desktop services (default apps, devices, notifications, icons). List them
@@ -312,9 +370,22 @@ milestone; the standard reproduces each claim and decides.
 ## Verification
 - **Every milestone:** `./build check` from a clean tree, `prove-checks` for new controls, and a
   mutation run with the misses read.
-- **R1, R2:** the unchanged C suites pass with the Rust helpers; golden files match; C and Rust
-  file-operation results are identical; a real sshd; your `~/Applications` and a real ssh folder.
+- **R1, R2:** the suites that run the programs pass with the C and the Rust helpers; golden files
+  match; file-operation results are identical except for reviewed differences; a real sshd; your
+  `~/Applications` and a real ssh folder.
 - **R3–R5:** the scenario checklist is complete; screenshots compared; the performance table from
   your desktop; a memory stick, a phone and an encrypted drive; your own use of `quoin-next`.
 - **R6:** hostile and truncated pictures, decompression bombs, hostile captions, a helper that
   crashes or hangs (the window never waits); EXIF compared with `exiftool`.
+
+## Red team, 2026-12-22
+Four reviewers (tests, data loss, security, parity and speed), told to break the plan; main claims
+checked against the code. **It holds in outline:** separate programs first, the order of milestones,
+the locks, and version checks between client and server. What didn't hold is marked **[RT]** above.
+
+**Found in the C itself, and fixed there first:** two ways a move to another disk deleted a file that
+hadn't been copied (`docs/claude-notes.md`). "Results identical to C" would have carried both into the
+Rust.
+
+**Still to test, from reading only:** copying onto an NFS folder may always fail (the C asks for a
+rename mode NFS refuses); trash on btrfs subvolumes; hung network folders; an encrypted drive.
