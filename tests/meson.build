@@ -19,11 +19,12 @@ test_env.set('XDG_CONFIG_HOME', '/nonexistent/config')
 test_env.set('XDG_DATA_HOME', '/nonexistent/data')
 test_env.set('GBK_SOURCE_ROOT', meson.project_source_root())
 test_env.set('GBK_ARTIFACTS', meson.project_source_root() / 'out' / 'artifacts')
-test_env.set('QUOIN_SERVE', serve_exe.full_path())
-# The release build tests the one that ships, in Rust (crates/helper); the others, the C one.
+# The release build tests those that ship, in Rust (crates/serve, crates/helper); the others, the C ones.
 if get_option('ported_programs') == ''
+  test_env.set('QUOIN_SERVE', serve_exe.full_path())
   test_env.set('QUOIN_APPIMAGE', appimage_exe.full_path())
 else
+  test_env.set('QUOIN_SERVE', get_option('ported_programs') / '../x86_64-unknown-linux-gnu/release/quoin-serve')
   test_env.set('QUOIN_APPIMAGE', get_option('ported_programs') / 'quoin-appimage')
 endif
 
@@ -49,6 +50,8 @@ if not get_option('fuzzing')
   # The programs judged from outside, so that the same tests judge their Rust versions.
   test('program-appimage', find_program('python3'), env : test_env, protocol : 'tap',
     args : ['-B', files('programs/appimage.py')], depends : appimage_exe, timeout : 300)
+  test('program-serve', find_program('python3'), env : test_env, protocol : 'tap',
+    args : ['-B', files('programs/serve.py')], depends : serve_exe, timeout : 300)
   fileops_driver = executable('fileops-driver', 'fileops-driver.c', include_directories : test_inc,
     link_with : test_libs, dependencies : deps + compress_deps)
   test_env.set('FILEOPS_DRIVER', fileops_driver.full_path())
@@ -70,6 +73,9 @@ if not get_option('fuzzing')
     same_env.set('FILEOPS_DRIVER', get_option('ported_programs') / 'fileops-driver')
     test('program-same', find_program('python3'), env : same_env, protocol : 'tap',
       args : ['-B', files('programs/same.py')], depends : fileops_driver, timeout : 300)
+    same_env.set('SERVE_REFEREE', serve_exe.full_path())
+    test('program-same-serve', find_program('python3'), env : same_env, protocol : 'tap',
+      args : ['-B', files('programs/serve.py'), 'same-answers', 'same-git'], depends : serve_exe, timeout : 300)
     same_env.set('PROTO_REFEREE', proto_driver.full_path())
     same_env.set('PROTO_DRIVER', get_option('ported_programs') / 'proto-driver')
     test('program-same-proto', find_program('python3'), env : same_env, protocol : 'tap',

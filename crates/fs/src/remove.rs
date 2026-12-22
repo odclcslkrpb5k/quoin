@@ -2,7 +2,7 @@
 //! other only what is still as it was when a move copied it.
 
 use std::ffi::{CStr, CString, OsStr};
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
@@ -166,18 +166,14 @@ impl<'a> Removal<'a> {
     }
 }
 
-/// Deletes `name` in the folder `parent`, listed as `path`, and everything in it, but only what
-/// `unchanged` vouches for. For a move from another machine, on the one that holds the original.
+/// Deletes `path` and everything in it, but only what `unchanged` vouches for. For a move from another
+/// machine, on the one that holds the original.
 ///
 /// # Errors
 /// When anything was kept: it says how many.
-pub fn remove_unchanged(
-    parent: impl AsFd,
-    name: &OsStr,
-    path: &Path,
-    unchanged: Unchanged<'_>,
-) -> Result<(), Error> {
-    let parent = rustix::io::fcntl_dupfd_cloexec(parent, 0).map_err(sys::error)?;
+pub fn remove_unchanged(path: &Path, unchanged: Unchanged<'_>) -> Result<(), Error> {
+    let (folder, name) = sys::split(path);
+    let parent = sys::open_parent(folder).map_err(sys::error)?;
     match Removal::new(unchanged, &mut |_| Ok(())).all(&parent, name, path) {
         Removed::All => Ok(()),
         Removed::Stopped => Err(Error::cancelled()),

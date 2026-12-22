@@ -12,6 +12,8 @@
 # `needed`, if given, is an extended regex every NEEDED library must match: the libraries
 # the binary may load, and no others (quoin-serve: GLib and libc, never GTK).
 #
+# `none` for it: a static program, which loads nothing.
+#
 # `rust`: a Rust program. It has the properties of the file; what the other checks look for is done
 # by GCC's flags in C, and by the language in Rust.
 set -uo pipefail
@@ -45,7 +47,11 @@ check "read-only relocations (-z relro)" \
   grep -qE '^ *GNU_RELRO ' <<<"$segments"
 check "stack not executable (-z noexecstack)" \
   grep -qE '^ *GNU_STACK .* RW +(0x|0$)' <<<"$segments"
-if [[ -n $allowed ]]; then
+if [[ $allowed == none ]]; then
+  # shellcheck disable=SC2016 # for the inner bash to expand
+  check "loads no libraries, and no loader" \
+    bash -c '! grep -q "(NEEDED)" <<<"$1" && ! grep -qE "^ *INTERP " <<<"$2"' _ "$dynamic" "$segments"
+elif [[ -n $allowed ]]; then
   needed=$(sed -n 's/.*(NEEDED) *Shared library: \[\(.*\)\]/\1/p' <<<"$dynamic")
   # shellcheck disable=SC2016 # for the inner bash to expand
   check "loads only $allowed ($(wc -w <<<"$needed") libraries)" \

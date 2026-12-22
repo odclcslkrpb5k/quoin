@@ -9,7 +9,15 @@ fs-driver::bin/fileops-driver 0
 fs-driver::bin/proto-driver 0
 fs::trash 2
 helper::bin/quoin-appimage 2
+peer 0
+programs 0
+programs::programs 7
 proto 0
 proto::proto 10
+serve::bin/quoin-serve 0
 squashfs 0
 squashfs::images 7
+watch 0
+watch::folders 15
+watch::git 11
+watch::status 6

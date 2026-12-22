@@ -11,6 +11,7 @@ confine=crates/helper/src/confine.rs
 place=crates/fs/src/place.rs
 sys=crates/fs/src/sys.rs
 decode=crates/proto/src/decode.rs
+files=crates/peer/src/files.rs
 tests=crates/formats/tests/appimage.rs
 
 plant_unreviewed_tool() { sed -i -E 's/^(ARG PARANOID_TOOLS_REV=).*/\10000000000000000000000000000000000000000/' Dockerfile.rust; }
@@ -68,3 +69,10 @@ plant_deleted_too_early() { sed -i 's/target.and_then(rustix::fs::syncfs)/target
 plant_way_out_of_a_folder() { sed -i 's/if check_name(&name).is_ok() { Ok(name) } else { Err(Malformed) }/if name.is_empty() { Err(Malformed) } else { Ok(name) }/' "$decode"; }
 plant_leftovers_accepted() { sed -i 's/if r.left.is_empty() { Ok(message) } else { Err(Malformed) }/Ok(message)/' "$decode"; }
 plant_rename_in_two_steps() { sed -i 's/if more_gone.is_empty() {/if more_gone.is_empty() \&\& gone.is_empty() {/' crates/proto/src/encode.rs; }
+plant_name_no_file_can_have() { sed -i 's/check_name(OsStr::from_bytes(name)).is_ok()/(name.is_empty() || check_name(OsStr::from_bytes(b"a")).is_ok())/' crates/watch/src/git/status.rs; }
+plant_removed_though_changed() { sed -i 's/is_some_and(|was| was.is_unchanged(now))/is_some_and(|_| now.size > 0)/' "$files"; }
+plant_more_than_allowed() { sed -i 's/unwrap_or(DATA_MAX).min(DATA_MAX);/unwrap_or(DATA_MAX).clamp(1000, DATA_MAX);/' "$files"; }
+plant_listed_twice() { sed -i 's/if !names.insert(name.clone()) {/if !names.insert(name.clone()) \&\& items.is_empty() {/' crates/peer/src/asker.rs; }
+plant_jobs_left_behind() { sed -i 's/^        self.jobs.end(JOBS_PATIENCE);/        self.jobs.end(JOBS_PATIENCE.min(Duration::ZERO));/' crates/serve/src/server.rs; }
+plant_waiting_without_limit() { sed -i 's/while waiting.left() >= FULL {/while waiting.left() >= FULL * 1000 {/' crates/peer/src/outbox.rs; }
+plant_needs_a_loader() { sed -i 's/-C target-feature=+crt-static //' tools/static-server; }

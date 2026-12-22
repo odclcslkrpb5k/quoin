@@ -5,4 +5,8 @@ helper bin=quoin-appimage
 base
 fs
 proto
+programs
+watch
+peer
+serve bin=quoin-serve
 # not listed: fs-driver, a program for the tests alone

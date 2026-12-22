@@ -130,3 +130,35 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   fault was a file name of `..`, so a decoder that let it pass went unnoticed until that bug was
   planted. Put each bad value in each place on purpose, and check that the frame is accepted with a
   good value there: otherwise it may be refused for another reason.
+
+## 16. A static program may not ask the system who a user is
+- **Rule:** new, near BD. SHOULD. Eliminate.
+- **Claim:** `getpwuid` and its like load the machine's own NSS modules, which a static glibc program
+  can't do safely, and `std::env::home_dir` calls it when `HOME` is unset. Read `/etc/passwd`, then ask the
+  `getent` program, for the users that come from elsewhere.
+- **Evidence:** ready: `crates/programs/src/users.rs`. In return `quoin-serve` needs nothing of the machine
+  it is sent to, starts in 0.8 ms rather than 2.8, and holds half the memory (3.2 MiB for 6.3 with
+  100,000 files watched).
+
+## 17. Give the old and the new server the same window
+- **Rule:** with 12. SHOULD. Engineer.
+- **Claim:** where the programs speak a protocol, write the other end once more, in a third language, from
+  its description. It asks both the same, lies to both, goes away in the middle, and needs no hooks in
+  them. A program that they run (`git`) can be replaced by a script that says invented things.
+- **Evidence:** ready: `tests/programs/serve.py`; 8,000 invented answers of git, read the same by both.
+
+## 18. An unusual value must cost only itself
+- **Rule:** TS-16, addition. SHOULD. Engineer.
+- **Claim:** a list in which one item can't be passed on must lose that item, not the list. Let a fuzz target
+  check that what a parser gives is something the next step takes, rather than only that it doesn't panic.
+- **Evidence:** ready: a repository can hold a file name of over 255 bytes, from another filesystem. It couldn't
+  be sent, so the whole folder would have been without its git status. Found by the target's own check
+  within seconds; 8,000 comparisons with the C hadn't.
+
+## 19. Look for what one version does that the other forgot
+- **Rule:** with 12. SHOULD. Engineer.
+- **Claim:** while porting a loop, write down what each of its steps relies on. The old code's order of
+  steps is a claim to be checked, not a recipe.
+- **Evidence:** ready: after the kernel dropped events, the C looked whether its folder was still there, then
+  read the rest of the events, and forgot what those said: a folder deleted at that moment stayed on
+  the screen (`src/scanner.c`, fixed).

@@ -1,0 +1,16 @@
+[package]
+name = "peer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+base.workspace = true
+fs.workspace = true
+programs.workspace = true
+proto.workspace = true
+watch.workspace = true
+
+[lints]
+workspace = true

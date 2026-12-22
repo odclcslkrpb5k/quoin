@@ -33,7 +33,7 @@ pub use run::{Answer, Hooks, Job, Outcome, Settings, Trial, run};
 pub use single::{
     NewItem, create, free_name, info, rename, set_executable, set_executable_each, set_permissions,
 };
-pub use source::{Item, Local, Source, SourceFile};
+pub use source::{Item, Local, Source, SourceFile, list_in_parts};
 pub use sys::details;
 pub use trash::Home;
 pub use upload::{Upload, Written, upload};

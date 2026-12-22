@@ -161,6 +161,11 @@ check() {
   # The Rust gate, which ran first, built and tested it; it must be of this very commit.
   local rust=/src/out/rust/target/release
   local rust_appimage=$rust/quoin-appimage
+  local rust_serve=$rust/../x86_64-unknown-linux-gnu/release/quoin-serve
+  if [[ $("$rust_serve" --version) != "quoin-serve $GBK_VERSION "* ]]; then
+    echo "check: $rust_serve isn't of $GBK_VERSION" >&2
+    exit 1
+  fi
   if [[ $("$rust_appimage" --version) != "quoin-appimage $GBK_VERSION" ]]; then
     echo "check: $rust_appimage isn't of $GBK_VERSION" >&2
     exit 1
@@ -172,6 +177,7 @@ check() {
   tools/check-binary.sh out/release/src/quoin
   tools/check-binary.sh out/release/src/quoin-serve \
     '^(libglib-2\.0|libgobject-2\.0|libgio-2\.0|libc|libm|libgcc_s)\.so\.[0-9]+$'
+  tools/check-binary.sh "$rust_serve" none rust
   tools/check-binary.sh "$rust_appimage" '^(libc|libm|libgcc_s|ld-linux-x86-64)\.so\.[0-9]+$' rust
   meson test -C out/release --print-errorlogs
   # The GUI suites again, several times: a test that reads state before the main loop has

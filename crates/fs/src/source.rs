@@ -74,6 +74,37 @@ pub trait SourceFile {
     fn state(&self) -> Option<Token>;
 }
 
+/// What is in a folder of this machine, with all details, handed to `each` in parts of `size` at most.
+///
+/// # Errors
+/// When it can't be read to its end, or the details of something in it can't be: what `each` got is
+/// worth nothing then, because whoever moves a folder deletes what they were told of.
+pub fn list_in_parts(
+    path: &Path,
+    size: usize,
+    each: &mut dyn FnMut(Vec<(OsString, Details)>),
+) -> Result<(), Error> {
+    let folder = sys::open_folder_at(CWD, path).map_err(sys::error)?;
+    let mut part = Vec::new();
+    let read = sys::each_name(&folder, |name| {
+        match sys::details_at(&folder, name) {
+            Err(Errno::NOENT) => return Ok(()), // gone meanwhile
+            details => part.push((sys::name_of(name).to_owned(), details?)),
+        }
+        if part.len() >= size {
+            each(std::mem::take(&mut part));
+        }
+        Ok(())
+    });
+    match read {
+        Ok(()) => {
+            each(part);
+            Ok(())
+        }
+        Err(Walk::Read(errno) | Walk::Ended(errno)) => Err(sys::error(errno)),
+    }
+}
+
 /// This machine.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Local;

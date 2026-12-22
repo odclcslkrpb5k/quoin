@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 base.workspace = true
+programs.workspace = true
 rustix.workspace = true
 tz-rs.workspace = true
 

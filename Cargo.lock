@@ -196,6 +196,7 @@ name = "fs"
 version = "0.0.0"
 dependencies = [
  "base",
+ "programs",
  "proptest",
  "rustix",
  "tz-rs",
@@ -324,6 +325,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "peer"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "fs",
+ "programs",
+ "proto",
+ "watch",
+]
+
+[[package]]
 name = "pico-args"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -349,6 +361,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
 dependencies = [
  "arrayvec",
+]
+
+[[package]]
+name = "programs"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "rustix",
 ]
 
 [[package]]
@@ -474,6 +494,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "serve"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "fs",
+ "peer",
+ "programs",
+ "proto",
+ "rustix",
+ "watch",
+]
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -585,6 +618,16 @@ dependencies = [
  "strict-num",
  "svgtypes",
  "tiny-skia-path",
+]
+
+[[package]]
+name = "watch"
+version = "0.0.0"
+dependencies = [
+ "base",
+ "programs",
+ "proptest",
+ "rustix",
 ]
 
 [[package]]

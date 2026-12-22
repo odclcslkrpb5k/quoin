@@ -826,7 +826,7 @@ random trees, 20 s; SEED=n repeats one; release build's meson only, -Dported_pro
 Longer: FROM=n SECONDS_EACH=s same.py, four at once.
 C BUGS found by the port, all fixed in C too, with tests: skipped copy remembered as first hard link (wrong contents,
 silent); listing that fails half way taken as whole (copy lacks files, silent); files dated before 1970 or
-after 2262 couldn't be copied. NOT yet published.
+after 2262 couldn't be copied. PUBLISHED 86d8eaa7621f (2026-12-22), installed.
 Known differences, wanted: trash notes 0600 (GLib 0644); a file without a note in the trash is never replaced
 (GLib does); NFS works (C: RENAME_NOREPLACE refused, copies probably fail; unfixed in C); C also names a failed
 replacement in `created`.
@@ -838,5 +838,13 @@ the C, `--write`; random inputs against $PROTO_REFEREE; `--seeds DIR` for the fu
 The C fuzz target's JOB check was out of date (aborted at a valid upload), so fuzzing had never got there: fixed + seeds.
 Meson: options may not start with rust_; a changed meson.options needs a fresh build dir (in-container.sh does it).
 prove-checks looks for the FIRST failing step: a plant must be formatted and pass clippy to reach the tests.
-NEXT in R2: scanner + inotify + git in fs, then peer, serve; QUOIN_SERVE for the C suites; static binary.
+SERVER DONE (2026-12-22): crates/programs (process groups, capture, run, user names WITHOUT NSS), crates/watch (hub,
+folder, git), crates/peer (Outbox, Asker, Files, Jobs), crates/serve (bin quoin-serve). Ships STATIC, from
+out/rust/target/x86_64-unknown-linux-gnu/release (tools/static-server); glibc's LGPL: docs/dependencies.md.
+Judges: all C suites through QUOIN_SERVE (release build), tests/programs/serve.py (the window's end in Python; SERVE_REFEREE
+compares with the C; ONLY_RUST=1 adds memory limits); fuzz target git. Not in peer yet, for R3: restricted
+answerer, "via" a third machine, own sessions, run_job.
+Stricter than C, wanted: malformed answers and protocol errors stop jobs cleanly first; lists wait when > 4 MiB is unsent.
+Rust/C on 100k files (medians of 7): start 0.8/2.8 ms, watched 404/432 ms, memory 3.2/6.3 MiB, read 1190/1080 MB/s,
+copy 960/930 MB/s. NEXT: R2 published (the user's word), then R3.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

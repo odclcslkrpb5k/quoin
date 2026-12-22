@@ -37,6 +37,7 @@ step "format of the fuzz targets" cargo fmt --manifest-path fuzz/Cargo.toml --ch
 step "clippy" clippy
 step "dependencies" tools/rust-deny
 step "release build" cargo build --workspace --release --locked
+step "static server" tools/static-server
 step "licences" tools/licences
 step "panic sites" panic-sites --check
 step "tests" cargo nextest run --workspace --locked --no-fail-fast

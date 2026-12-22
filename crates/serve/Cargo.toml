@@ -1,0 +1,22 @@
+[package]
+name = "serve"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "quoin-serve"
+path = "src/main.rs"
+
+[dependencies]
+base.workspace = true
+fs.workspace = true
+peer.workspace = true
+programs.workspace = true
+proto.workspace = true
+rustix.workspace = true
+watch.workspace = true
+
+[lints]
+workspace = true

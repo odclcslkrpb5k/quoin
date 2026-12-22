@@ -14,8 +14,11 @@ publish = false
 base = { path = "crates/base" }
 formats = { path = "crates/formats" }
 fs = { path = "crates/fs" }
+peer = { path = "crates/peer" }
+programs = { path = "crates/programs" }
 proto = { path = "crates/proto" }
 squashfs = { path = "crates/squashfs" }
+watch = { path = "crates/watch" }
 # The same owner's decoders, no unsafe: one commit for all, the one Cartouche uses.
 paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
 paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "6422739006f6c2428d51e533886250abd1c7216d" }
@@ -23,7 +26,7 @@ paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev =
 resvg = { version = "=0.51.0", default-features = false }
 # System calls: file operations, and the helper's limits. The system-call filter, and the numbers of
 # system calls and errors.
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs", "process", "thread"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "event", "fs", "process", "thread"] }
 seccompiler = { version = "=0.5.0", default-features = false }
 libc = "=0.2.191"
 # The clock on the wall, for the date in the trash: no unsafe, no packages.

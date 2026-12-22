@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Builds the quoin-serve that ships: with everything it needs in it, C library included, as it runs on
+# other people's machines, whatever Linux they have. In a folder of its own ($STATIC below), as
+# these flags are for all of a build.
+{
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(dirname "$0")/.."
+target=x86_64-unknown-linux-gnu
+# Without --target, the flags would reach build scripts too.
+RUSTFLAGS='-C target-feature=+crt-static -C strip=symbols' \
+  cargo build --package serve --release --locked --target "$target"
+tools/check-binary.sh "$CARGO_TARGET_DIR/$target/release/quoin-serve" none rust
+exit
+}

@@ -48,8 +48,9 @@ staged_release() {
     echo "$cmd: working tree is dirty; commit first so the hash means something." >&2
     exit 1
   fi
-  local hash bin=$root/out/release/src/quoin serve=$root/out/release/src/quoin-serve
-  local helper=$root/out/rust/target/release/quoin-appimage notices=$root/out/rust/licences.txt
+  local hash bin=$root/out/release/src/quoin rust=$root/out/rust/target
+  local serve=$rust/x86_64-unknown-linux-gnu/release/quoin-serve
+  local helper=$rust/release/quoin-appimage notices=$root/out/rust/licences.txt
   local stamp=$root/out/release/released
   hash=$(git -C "$root" rev-parse --short=12 HEAD)
   if [[ ! -f $stamp || $(<"$stamp") != "$hash" ]]; then

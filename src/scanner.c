@@ -392,6 +392,10 @@ watch_loop (GbkScanner *s, GbkInotifySub *sub, int self_wd, int parent_wd, int d
       /* While anyone holds the directory open (we do), deleting it doesn't free the inode,
        * so IN_DELETE_SELF is deferred and nothing arrives on our own watch. The parent's
        * watch does see our name deleted or moved away: confirm, then report GONE. */
+      if (p.overflow)
+        /* The rescan supersedes everything queued so far. Events arriving after this are picked
+         * up by the next iteration; before the check below, as they may include our deletion. */
+        drain_inotify (sub, &p);
       if (p.maybe_gone)
         {
           p.maybe_gone = false;
@@ -406,16 +410,8 @@ watch_loop (GbkScanner *s, GbkInotifySub *sub, int self_wd, int parent_wd, int d
         }
       if (p.overflow)
         {
-          /* Drop everything queued so far; the rescan supersedes it. Events arriving after
-           * this drain are picked up by the next loop iteration. */
-          drain_inotify (sub, &p);
           p.overflow = false;
           g_hash_table_remove_all (p.names);
-          if (p.gone)
-            {
-              push_error (s, GBK_SCAN_GONE, 0);
-              break;
-            }
           g_atomic_int_inc (&rescans);
           if (!full_scan (s, dirfd, true))
             break;

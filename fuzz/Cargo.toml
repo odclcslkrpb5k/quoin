@@ -12,14 +12,23 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+base = { path = "../crates/base" }
 formats = { path = "../crates/formats" }
 libfuzzer-sys = "=0.4.13"
 proto = { path = "../crates/proto" }
 squashfs = { path = "../crates/squashfs" }
+watch = { path = "../crates/watch" }
 
 [[bin]]
 name = "appimage"
 path = "fuzz_targets/appimage.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "git"
+path = "fuzz_targets/git.rs"
 test = false
 doc = false
 bench = false

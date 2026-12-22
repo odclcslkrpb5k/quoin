@@ -33,10 +33,14 @@ pub struct Home {
 }
 
 impl Home {
-    /// As the environment has it.
+    /// As the environment has it, or else the system's list of users.
     #[must_use]
     pub fn from_env() -> Self {
-        let folder = std::env::home_dir().unwrap_or_default();
+        let folder = std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute());
+        let folder = folder.unwrap_or_else(|| {
+            let account = programs::account(rustix::process::getuid().as_raw());
+            account.map(|account| account.home).unwrap_or_default()
+        });
         let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
         let data = data.filter(|data| data.is_absolute());
         let data = data.unwrap_or_else(|| folder.join(".local/share"));

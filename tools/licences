@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Writes .cache/licences.txt: the notices of every package in quoin-appimage, which their licences
-want passed on with it. Fails for a package that comes without any."""
+"""Writes .cache/licences.txt: the notices of every package in quoin-appimage and quoin-serve, which their
+licences want passed on with them, and those of the C library that quoin-serve contains. Fails for a
+package that comes without any."""
 
 import json
 import pathlib
@@ -17,10 +18,13 @@ def cargo(*args):
 
 packages = {(p["name"], p["version"]): p
             for p in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]}
-tree = cargo("tree", "--locked", "-p", "helper", "-e", "normal", "--prefix", "none", "--no-dedupe",
+tree = cargo("tree", "--locked", "-p", "helper", "-p", "serve", "-e", "normal", "--prefix", "none", "--no-dedupe",
              "--format", "{p}")
-shipped = sorted({(line.split()[0], line.split()[1].removeprefix("v")) for line in tree.splitlines()})
-parts = ["quoin-appimage contains the Rust standard library (MIT or Apache-2.0) and these packages.\n"]
+shipped = sorted({(line.split()[0], line.split()[1].removeprefix("v")) for line in tree.splitlines() if line})
+parts = ["quoin-appimage and quoin-serve contain the Rust standard library (MIT or Apache-2.0) and packages\n"
+         "from the list below. quoin-serve also contains the GNU C library, whose licences come last: it is\n"
+         "Ubuntu 26.04's, unchanged. To use another, install that and build quoin-serve again, from the\n"
+         "source: https://github.com/odclcslkrpb5k/quoin, tools/static-server.\n"]
 bare = []
 for key in shipped:
     package = packages[key]
@@ -32,7 +36,9 @@ for key in shipped:
         bare.append(" ".join(key))
     parts.append(f"\n======== {' '.join(key)}: {package['license']}\n")
     parts += [f"\n---- {f.name}\n\n{f.read_text(encoding='utf-8', errors='replace')}" for f in files]
-if bare or len(parts) < 2:
+for path in ("/usr/share/doc/libc6/copyright", "/usr/share/common-licenses/LGPL-2.1"):
+    parts.append(f"\n======== GNU C library: {path}\n\n{pathlib.Path(path).read_text(encoding='utf-8')}")
+if bare or len(parts) < 4:
     sys.exit(f"licences: no licence file in {', '.join(bare) or 'anything: no packages found'}")
 pathlib.Path(".cache/licences.txt").write_text("".join(parts), encoding="utf-8")
 print("notices written:", ", ".join(" ".join(key) for key in shipped))

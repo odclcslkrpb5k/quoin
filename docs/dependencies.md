@@ -8,7 +8,7 @@ change, looks up known vulnerabilities and refuses a release less than a week ol
 | `paranoid-png`, `paranoid-inflate` (one commit) | PNG icons; gzip in squashfs | none, forbidden | `paranoid-pixels` | their interfaces; the user's own, to the same standard |
 | `resvg` 0.51.0 | SVG icons | none itself; `tiny-skia` 151 places, `fearless_simd` 105, `bytemuck` 318 | 29 packages | what it can load: files named in the SVG, by default, so both its resolvers are replaced |
 | `seccompiler` 0.5.0 | the helper's system-call filter | 4 places | nothing | its interface; Jackstay uses it |
-| `rustix` 1.1.6 | file operations; the helper's limits | its purpose: system calls | `linux-raw-sys`, `bitflags`, `errno` | its interface; Jackstay and Cartouche use it |
+| `rustix` 1.1.6 | file operations; watching folders; running programs; the helper's limits | its purpose: system calls | `linux-raw-sys`, `bitflags`, `errno` | its interface; Jackstay and Cartouche use it |
 | `libc` 0.2.191 | system calls' numbers | not called | nothing | names only |
 | `tz-rs` 0.7.3 | the date in the trash, by the clock on the wall | none, forbidden | nothing | its interface; it reads `/etc/localtime` or what `TZ` names, in a job's thread |
 | `ruzstd` 0.9.1 | zstd in squashfs | 39 places, 37 of them in its ring buffer | nothing | how it limits memory, its one-call decoder, the ring buffer's `Drop` |
@@ -28,3 +28,6 @@ history and 64 MiB of output.
 - **SVG text isn't drawn:** `resvg`'s `text` feature needs the system's fonts, which the helper can't
   open, and 6 more packages.
 - **Licences:** all permissive (`deny.toml`), and all want their notices passed on with a release.
+- **glibc is inside `quoin-serve`** (`tools/static-server`), as that runs on other machines with other
+  versions of it, or none. Its LGPL lets a program do that if whoever has it can put in another glibc:
+  the public source and that script do, and `third-party-licences.txt` says so and has the licence.
