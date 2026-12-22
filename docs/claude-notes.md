@@ -902,7 +902,12 @@ Labels keep the helper's answer whole in ~/.cache/quoin/labels/<hash of path> (C
 cache comes with R6, for pictures and AppImages alike. Notifications go over D-Bus, not notify-send.
 client::Starter = opening, running, actions, terminals; an app with Terminal=true gets the user's TerminalRun.
 crates/details = Properties as data (Section, Field, Value; Permissions). fs::WallTime = local times.
-R3 DONE in code. Next: R4 with Paranoid UI; R0's leftovers below.
+R3 DONE, gate passed (d2301d037a36). Next: R4 with Paranoid UI; R0's leftovers below.
+DECIDED (user, 2026-12-22): crates/dbus becomes a repository of its own, paranoid-dbus, once Jackstay starts its move to Paranoid UI;
+not before. Jackstay's tray needs two things it lacks: answering calls (it ignores them) and owning a name (~100-200 lines, a guess).
+FOR R4, from the toolkit (2701b44, not yet read or tried by us): launch tokens, one for each application started (App must learn
+StartupNotify; client::Starter has one environment for all launches, which has to change); set_tip/set_tab_tip; Label::shortened.
+It has NO ACCESSIBILITY interface: user told 2026-12-22, no answer yet; goes on the list of differences for approval.
 Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.
