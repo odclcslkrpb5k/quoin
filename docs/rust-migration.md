@@ -38,3 +38,13 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   (GTK 4 is `gtk4`), so a sister project was taken for GTK 4 by both its owner and the agent. And the
   GTK 3 bindings' "unmaintained" advisories (RUSTSEC-2024-0415 and others) had been withdrawn.
 - **Evidence:** ready: `gtk = "=0.19.0"` with feature `v3_24`; `withdrawn = "2026-08-14"`.
+
+## 6. Check a new interface by walking the old code through it
+- **Rule:** new. SHOULD. Administer.
+- **Claim:** before building on a new library's interface, take the old program's code for the same job
+  and follow each path through the proposal. Reading the proposal alone finds what is wrong in it; the
+  old code finds what is missing from it.
+- **Evidence:** ready: a proposed interface for an application-drawn view read as complete. Walking
+  2,250 lines of the old view through it found four gaps that would have forced a redesign, among them
+  that the old code fetched icons from inside its draw function, which the new one rightly forbade
+  without offering another place.

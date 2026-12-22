@@ -97,6 +97,11 @@ dialogs, several windows and drag and drop in M3.
   `Proxy` will belong to the program, not a window; font fallback is in M2; several windows and
   dialogs become an M2.5, enough for a first trial. Quoin scales its own images, keeps the git tints
   (choosing by `Theme::is_dark()`), and calls the toolkit's width function instead of keeping a table.
+- **Its view interface reviewed** (its `docs/view.md` at `04279c4`, 2026-12-22). Asked for before it's
+  built: messages from `layout` (visible range, pruned selection); several ordered messages per
+  event; `update_view` saying what changed instead of always laying out; a font generation number, so
+  cached widths survive a resize. X11 now, Wayland later: no screen positions or X event times in its
+  interface, so none in Quoin's `view` either.
 - **Themable since `9219dca`** (2026-12-22): a theme is a value that can change while the program runs,
   with Classic the default. Quoin never hard-codes a colour or a measure: it reads `ui.theme()`, and
   asks for a field where one is missing.
