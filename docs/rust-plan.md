@@ -92,6 +92,11 @@ dialogs, several windows and drag and drop in M3.
 - **I shape it with evidence, not patches:** Quoin's requirements (below), Quoin's window tests as its
   acceptance list, early trial builds, and measurements on your real desktop, which it has never run
   on. That repository belongs to its own session; I send proposals and leave its code alone.
+- **Agreed with its session (2026-12-22, `2f32b0b`; its record is its `docs/quoin.md`):** the
+  app-drawn widget has the shape of Quoin's `view`, and I review the trait before it's built on;
+  `Proxy` will belong to the program, not a window; font fallback is in M2; several windows and
+  dialogs become an M2.5, enough for a first trial. Quoin scales its own images, keeps the git tints
+  (choosing by `Theme::is_dark()`), and calls the toolkit's width function instead of keeping a table.
 - **Themable since `9219dca`** (2026-12-22): a theme is a value that can change while the program runs,
   with Classic the default. Quoin never hard-codes a colour or a measure: it reads `ui.theme()`, and
   asks for a field where one is missing.
@@ -196,6 +201,7 @@ off-screen canvas with 100k files, so its speed is known before the window exist
 **R4. The window** (`app`), following the toolkit:
 - *After its M2:* one window with the file view (Compact, Icons, git colours), scrolling, keys, menus,
   clipboard. You can try it as a viewer.
+- *After its M2.5:* several windows and dialogs: the first `quoin-next` you can use for real.
 - *After its M3:* tabs, path bar, status bar, dialogs and jobs, Properties (showing what it shows
   today), drag and drop, devices, remote folders, editing.
 - The GUI tests are ported scenario by scenario, with real X input, a real window manager, and a
