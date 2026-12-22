@@ -15,6 +15,7 @@ secret|secrets|AKIA
 unquoted_variable|shell scripts|SC2086
 script_not_executable|shell scripts|tools/rust-deny: not committed executable
 stale_plant|plants still apply|unformatted +the plant changed nothing
+inexact_fuzz_pin|structure|fuzz/Cargo.toml:[0-9]+: not an exact pin: libfuzzer-sys
 unformatted|format|^Diff in .*/formats/src/appimage.rs
 unwrap|clippy|used `unwrap\(\)` on
 unsafe_block|clippy|usage of an `unsafe` block

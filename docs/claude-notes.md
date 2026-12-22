@@ -803,5 +803,8 @@ for resampling (mean 1-2 of 255) and FreeCAD's icon, which C can't show (glycin 
 SHIPPED FROM: out/rust/target/release (build: staged_release), checked by check-binary.sh ... rust; the
 release build's C tests run against it (meson -Dappimage_helper), debug's against the C one. Releases
 carry third-party-licences.txt (tools/licences). The C helper stays, unshipped, as the referee until R5.
-NEXT in R1: the cargo-fuzz target.
+FUZZING: `./build fuzz-rust [s]` (tools/rust-fuzz, fuzz/, its own Cargo.lock, image stage `fuzz` of
+Dockerfile.rust); check/release run it 20 s a target. Four targets, no crash yet; a planted panic is caught.
+Changing Cargo.lock means changing fuzz/Cargo.lock too (copy it there, then `cargo metadata`).
+R1 IS DONE but for publishing (the user's word) and a long fuzz run.
 R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.

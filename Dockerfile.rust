@@ -3,7 +3,7 @@
 # once the image is built.
 #
 # The base is the C image's (Dockerfile): programs link against the glibc the host runs.
-FROM ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7
+FROM ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7 AS gate
 
 # See Dockerfile about the snapshot, the certificates and --error-on. squashfs-tools and python3
 # are for tests/programs, which judge the programs from outside.
@@ -60,3 +60,27 @@ RUN cd /tmp/manifests \
 ENV CARGO_NET_OFFLINE=true
 WORKDIR /src
 ENTRYPOINT ["/src/tools/rust-container.sh"]
+
+# Fuzzing: a nightly compiler, as libFuzzer needs its -Z flags, and the packages fuzz/Cargo.lock names.
+FROM gate AS fuzz
+ARG FUZZ_NIGHTLY=nightly-2026-10-15
+ARG SNAPSHOT=20261016T000000Z
+RUN apt-get update --error-on=any --snapshot "$SNAPSHOT" \
+ && apt-get install -y --no-install-recommends --snapshot "$SNAPSHOT" g++ \
+ && rm -rf /var/lib/apt/lists/*
+RUN rm /opt/cargo/config.toml \
+ && export CARGO_NET_OFFLINE=false \
+ && rustup toolchain install "$FUZZ_NIGHTLY" --profile minimal \
+ && cargo install --locked --root /usr/local cargo-fuzz@0.13.2
+COPY Cargo.toml Cargo.lock /tmp/manifests/
+COPY crates/ /tmp/manifests/crates/
+COPY fuzz/ /tmp/manifests/fuzz/
+RUN cd /tmp/manifests/fuzz \
+ && export CARGO_NET_OFFLINE=false \
+ && for m in ../crates/*/; do mkdir -p "$m/src" && touch "$m/src/lib.rs"; done \
+ && mkdir fuzz_targets && for t in $(sed -n 's/^path = "\(.*\)"$/\1/p' Cargo.toml); do touch "$t"; done \
+ && cargo vendor --locked --versioned-dirs /opt/vendor-fuzz > /tmp/config.toml \
+ && mv /tmp/config.toml /opt/cargo/config.toml \
+ && rm -rf /tmp/manifests /opt/cargo/registry /opt/cargo/git \
+ && chmod -R a+rX /opt
+ENV FUZZ_NIGHTLY=$FUZZ_NIGHTLY

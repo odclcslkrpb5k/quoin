@@ -12,6 +12,7 @@ change, looks up known vulnerabilities and refuses a release less than a week ol
 | `libc` 0.2.191 | system calls' numbers | not called | nothing | names only |
 | `ruzstd` 0.9.1 | zstd in squashfs | 39 places, 37 of them in its ring buffer | nothing | how it limits memory, its one-call decoder, the ring buffer's `Drop` |
 | `xz4rust` 0.2.3 | xz in squashfs | none: feature `no_unsafe` denies it | nothing | its interface and how it limits the dictionary |
+| `libfuzzer-sys` 0.4.13 | fuzzing only | not shipped | 6 packages | nothing; the sister projects use it. The gate's licence check leaves it out |
 | `proptest` 1.12.0 | tests only | not shipped | 11 packages | the standard's starter uses it |
 
 **None of other people's has been read in full.** They decode strangers' files, so they run only in

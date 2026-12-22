@@ -1,0 +1,48 @@
+# Fuzz targets (TS-16): `./build fuzz-rust`. A workspace of their own, as they are built by a nightly
+# compiler and by packages that ship in nothing. Seeds: fuzz/seeds/TARGET.
+[workspace]
+
+[package]
+name = "quoin-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+formats = { path = "../crates/formats" }
+libfuzzer-sys = "=0.4.13"
+squashfs = { path = "../crates/squashfs" }
+
+[[bin]]
+name = "appimage"
+path = "fuzz_targets/appimage.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "picture"
+path = "fuzz_targets/picture.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "squashfs"
+path = "fuzz_targets/squashfs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "texts"
+path = "fuzz_targets/texts.rs"
+test = false
+doc = false
+bench = false
+
+[lints.rust]
+unsafe_code = "forbid"

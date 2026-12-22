@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE c [<!ENTITY a "b">]>
+<component type="x"><!-- c --><![CDATA[d]]><releases><release version="2.&#51;&amp;" date='1'/></releases></component>

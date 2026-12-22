@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Runs every fuzz target of fuzz/ at once, for `$1` seconds each (default 60), in the image that has
+# the nightly compiler. The corpus stays in .cache/fuzz/corpus. An input that crashes one fails the
+# run, and is kept in .cache/fuzz/crashes: make it small, and a test or a seed of it.
+{
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(dirname "$0")/.."
+seconds=${1:-60}
+work=$PWD/.cache/fuzz
+export CARGO_TARGET_DIR=$work/target
+mkdir -p "$work/crashes"
+cargo "+$FUZZ_NIGHTLY" fuzz build --release
+
+pids=() names=()
+for source in fuzz/fuzz_targets/*.rs; do
+  name=$(basename "$source" .rs)
+  mkdir -p "$work/corpus/$name"
+  # An icon may take the helper's 10 s; nothing here comes near it. 2 GiB is libFuzzer's own share.
+  "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release/$name" -max_total_time="$seconds" -timeout=10 \
+    -rss_limit_mb=2048 -max_len=65536 -print_final_stats=1 -artifact_prefix="$work/crashes/$name-" \
+    "$work/corpus/$name" "fuzz/seeds/$name" 2> "$work/$name.log" &
+  pids+=("$!") names+=("$name")
+done
+bad=0
+for i in "${!pids[@]}"; do
+  if wait "${pids[$i]}"; then
+    runs=$(sed -n 's/^stat::number_of_executed_units: *//p' "$work/${names[$i]}.log")
+    printf 'ok    %-10s %s inputs\n' "${names[$i]}" "$runs"
+  else
+    printf 'CRASH %-10s .cache/fuzz/%s.log, .cache/fuzz/crashes/\n' "${names[$i]}" "${names[$i]}"
+    tail -25 "$work/${names[$i]}.log"
+    bad=1
+  fi
+done
+exit "$bad"
+}

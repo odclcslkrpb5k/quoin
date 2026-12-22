@@ -27,12 +27,13 @@ step "tool reviews" rust-checks tool-reviews Dockerfile.rust 'PARANOID_TOOLS_REV
 step "structure" tools/rust-structure
 step "workspace lints" rust-checks workspace-lints
 # Fuzzing's seeds are bytes that programs must survive, not text for a reader.
-step "hidden characters" rust-checks hidden-chars --binary '*.png' ':!tests/fuzz/seeds'
+step "hidden characters" rust-checks hidden-chars --binary '*.png' ':!tests/fuzz/seeds' ':!fuzz/seeds'
 step "constants" rust-checks constants
 step "secrets" tools/secrets
 step "shell scripts" tools/shell-scripts
 step "plants still apply" prove-checks --applies-only
 step "format" cargo fmt --all --check
+step "format of the fuzz targets" cargo fmt --manifest-path fuzz/Cargo.toml --check
 step "clippy" clippy
 step "dependencies" tools/rust-deny
 step "release build" cargo build --workspace --release --locked

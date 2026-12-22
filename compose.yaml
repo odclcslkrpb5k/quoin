@@ -31,6 +31,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.rust
+      target: gate
     image: quoin-rust:compose
     init: true
     network_mode: none
@@ -42,12 +43,21 @@ services:
       - .:/src:ro
       - ./out/rust:/src/.cache
     command: ["tools/rust-gate"]
+  # Fuzzes the readers of strangers' files. An image on top of the other one.
+  rust-fuzz:
+    <<: *rust
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+      target: fuzz
+    image: quoin-rust-fuzz:compose
+    command: ["tools/rust-fuzz"]
   # Runs rustfmt and nothing else: no package's code.
   rust-format:
     <<: *rust
     volumes:
       - .:/src
-    command: ["cargo", "fmt", "--all"]
+    command: ["bash", "-c", "cargo fmt --all && cargo fmt --manifest-path fuzz/Cargo.toml"]
   # Known vulnerabilities and withdrawn versions, looked up now: the one with the network.
   rust-advisories:
     <<: *rust

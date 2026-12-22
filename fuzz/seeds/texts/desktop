@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Test\sApp
+Name[de]=X
+Icon=app
+# c
+[Desktop Action new]
+Name=New

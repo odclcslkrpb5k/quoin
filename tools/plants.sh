@@ -23,6 +23,7 @@ plant_secret() { printf '// %s%s\n' AKIA ABCDEFGHIJKLMNOP >> "$lib"; }
 plant_unquoted_variable() { sed -i 's|^copy=.*|copy=$PWD/.cache/deny; ls $copy|' tools/rust-deny; }
 plant_script_not_executable() { chmod -x tools/rust-deny; }
 plant_stale_plant() { sed -i 's|let count = u64|let absent = u64|' tools/plants.sh; }
+plant_inexact_fuzz_pin() { sed -i 's/^libfuzzer-sys = "=/libfuzzer-sys = "/' fuzz/Cargo.toml; }
 plant_unformatted() { sed -i 's|^    let count = u64|    let  count = u64|' "$appimage"; }
 plant_unwrap() { sed -i 's/field(header, length)?/field(header, length).unwrap()/' "$appimage"; }
 plant_unsafe_block() { printf '\n/// Planted.\npub fn planted() {\n    unsafe { std::hint::unreachable_unchecked() }\n}\n' >> "$lib"; }

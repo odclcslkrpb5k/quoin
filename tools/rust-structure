@@ -28,6 +28,13 @@ awk '
     printf "%s:%d: not inherited from the workspace: %s\n", FILENAME, FNR, $0; bad = 1
   }
   END { exit bad }' crates/*/Cargo.toml || bad=1
+# The fuzz targets have a workspace of their own, and pin their packages themselves.
+awk '
+  /^\[/ { deps = ($0 ~ /dependencies\]$/) }
+  deps && /^[A-Za-z0-9_-]/ && !/= *"=[0-9]/ && !/[{,] *path *=/ {
+    printf "%s:%d: not an exact pin: %s\n", FILENAME, FNR, $0; bad = 1
+  }
+  END { exit bad }' fuzz/Cargo.toml || bad=1
 for manifest in crates/*/Cargo.toml; do
   name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest")
   if ! grep -qE "^(# not listed: )?$name( |\$)" tools/panic-crates.txt; then

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refuses any package in Cargo.lock published less than a week ago (TC-4): a hijacked release is
+# Refuses any package in the Cargo.lock files published less than a week ago (TC-4): a hijacked release is
 # mostly found and withdrawn within days. Needs the network, so `./build advisories` runs it, which
 # is part of changing Cargo.lock; the gate can't.
 {
@@ -27,7 +27,7 @@ while IFS=' ' read -r name version; do
   fi
   seen=$((seen + 1))
 done < <(awk '/^name = /{gsub(/"/, "", $3); name = $3} /^version = /{gsub(/"/, "", $3); version = $3}
-  /^source = "registry/{print name, version}' Cargo.lock)
+  /^source = "registry/{print name, version}' Cargo.lock fuzz/Cargo.lock | sort -u)
 if ((young || !seen)); then exit 1; fi
 printf 'all %d packages are at least a week old\n' "$seen"
 exit
