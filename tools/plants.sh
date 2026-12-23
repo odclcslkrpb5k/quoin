@@ -140,4 +140,4 @@ plant_moves_what_was_to_be_copied() { sed -i 's/^        let what = what.to_vec(
 plant_dropped_into_itself() { sed -i 's/self.view.drop_on(on.at.x, on.at.y, self.is_dragged)/self.view.drop_on(on.at.x, on.at.y, false)/' crates/app/src/files.rs; }
 plant_asks_while_dragging() { sed -i 's/job.is_quiet = true;/job.is_quiet = job.count > 4096;/' crates/app/src/jobs.rs; }
 plant_unwanted_copies_stay() { sed -i 's/remove_dir_all(folder)/remove_dir(folder)/' crates/app/src/dragging.rs; }
-plant_only_files_are_taken() { sed -i 's/find_map(clip_url).map(at_url);/find_map(clip_url).filter(|url| url.is_empty()).map(at_url);/' crates/app/src/pasting.rs; }
+plant_only_files_are_taken() { sed -i 's/find_map(clip_url).map(at_url);/skip(9).find_map(clip_url).map(at_url);/' crates/app/src/pasting.rs; }
