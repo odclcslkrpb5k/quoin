@@ -38,7 +38,7 @@ squashfs::images 7
 view 1
 view::folder 11
 view::view 20
-watch 0
+watch 1
 watch::folders 15
-watch::git 11
+watch::git 12
 watch::status 6

@@ -346,6 +346,7 @@ impl Edits {
             app: opener.name,
             base: of.was_read,
             synced: fs::details(&of.here).ok()?.token(),
+            is_declined: false,
         };
         // Only a folder of ours: what is in there is deleted some day.
         if self.store.copy(&record) != of.here {
@@ -658,6 +659,7 @@ impl Watcher {
                 Settle::Discard => {
                     if let Some(now) = self.store.changed(&record) {
                         record.synced = now;
+                        record.is_declined = true;
                         // Else it is offered once more.
                         drop(self.store.save(&record));
                     }
@@ -725,18 +727,21 @@ impl Watcher {
         (self.tell)(EditNews::Saving(edit.edited.clone(), how));
     }
 
+    fn wait(&self, edit: &mut Edit, now: Instant) {
+        let last = edit.retry.map_or(Duration::ZERO, |(_, last)| last.saturating_mul(2));
+        let wait = last.max(self.patience.retry).min(self.patience.retry_max);
+        edit.retry = Some((now.checked_add(wait).unwrap_or(now), wait));
+        self.says(edit, Saving::Waits);
+    }
+
     fn send(&self, edit: &mut Edit, current: Token, now: Instant) {
         let record = &edit.record;
         let connection = record.real.host().map(|host| self.tools.machines.connect(host));
         let Some(Ok(State::Ready(met))) = connection.map(|of| of.map(|of| of.state())) else {
             // It connects meanwhile, or tries to.
-            let last = edit.retry.map_or(Duration::ZERO, |(_, last)| last.saturating_mul(2));
-            let wait = last.max(self.patience.retry).min(self.patience.retry_max);
-            edit.retry = Some((now.checked_add(wait).unwrap_or(now), wait));
-            self.says(edit, Saving::Waits);
+            self.wait(edit, now);
             return;
         };
-        edit.retry = None;
         if met.hello.machine != record.machine || met.hello.uid != record.uid {
             edit.is_refused = true;
             self.says(edit, Saving::Refused(met));
@@ -775,13 +780,20 @@ impl Watcher {
         if let Err(why) = result
             && why.kind != Kind::Cancelled
         {
+            // The connection's end says nothing about the file.
+            if why.kind == Kind::Closed {
+                self.wait(edit, Instant::now());
+                return;
+            }
             edit.failed = Some(sent);
             self.says(edit, Saving::Failed(why));
             return;
         }
         // Sent, or not wanted: either way this state of it is dealt with.
         edit.failed = None;
+        edit.retry = None;
         edit.record.synced = sent;
+        edit.record.is_declined = done.uploaded.is_none();
         let mut how = Saving::Declined;
         if let Some(now) = done.uploaded {
             edit.record.base = now;

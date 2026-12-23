@@ -15,6 +15,7 @@ import threading
 import time
 
 DRIVER = os.environ["FILEOPS_DRIVER"]
+ONLY_RUST = "ONLY_RUST" in os.environ       # with what the C version doesn't do any more
 ALWAYS = os.environ.get("FILEOPS_OPTIONS", "").split()       # for the driver, in every test
 SECONDS = 60
 SESSION = tempfile.mkdtemp(prefix="quoin-fileops-")
@@ -556,6 +557,97 @@ def test_failed_copy_is_nobodys_first():
                f"{kind}/src/y": "new"})
 
 
+def test_a_link_never_replaces_its_file():
+    for kind, elsewhere in (("copy", False), ("move", False), ("move", True)):
+        top = f"{kind}{elsewhere}/"
+        make(top + "d/f", "X")
+        make(top + "d/other", "O")
+        os.symlink("d/f", at(top + "f"))
+        done = works(kind, at(top + "d"), at(top + "f"), conflict="replace", error="skip",
+                     other_disk=elsewhere)
+        same("errors", done.count("error"), 1)
+        # In a folder that is merged, with one answer for all.
+        make(top + "tree/d/")
+        os.symlink("../../d/f", at(top + "tree/d/f"))
+        make(top + "tree/d/new", "N")
+        done = works(kind, at(top), at(top + "tree/d"), conflict="all replace", error="skip",
+                     other_disk=elsewhere)
+        same("errors", done.count("error"), 1)
+        check(not os.path.islink(at(top + "d/f")), "the file is a link")
+        check(os.path.islink(at(top + "f")) and os.path.islink(at(top + "tree/d/f")), "a link is gone")
+        holds({top + "d/f": "X", top + "d/new": "N"})
+        # A link to something else may.
+        os.symlink("d/other", at(top + "g"))
+        make(top + "d/g", "old")
+        works(kind, at(top + "d"), at(top + "g"), conflict="replace", other_disk=elsewhere)
+        same("the link", os.readlink(at(top + "d/g")), "d/other")
+
+
+def test_a_replaced_copy_is_nobodys_first():
+    """d1/a and d1/b are one file. The copy of d1/a is replaced by d2/a, so b isn't made from it."""
+    for elsewhere in (False, True):
+        top = f"r{elsewhere}/"
+        a = make(top + "d1/a", "A")
+        for name in ("b", "c"):
+            os.link(a, at(top + "d1/" + name))
+        make(top + "d2/a", "B")
+        make(top + "t/")
+        sources = [at(top + rel) for rel in ("d1/a", "d2/a", "d1/b", "d1/c")]
+        works("move" if elsewhere else "copy", at(top + "t"), *sources, conflict="replace",
+              other_disk=elsewhere)
+        holds({top + "t/a": "B", top + "t/b": "A", top + "t/c": "A"})
+        if not elsewhere:       # there each original goes before the next, and the last has one name
+            same("still one file", os.stat(at(top + "t/b")).st_ino, os.stat(at(top + "t/c")).st_ino)
+
+
+def test_a_file_is_not_its_other_name():
+    if not ONLY_RUST:
+        return
+    a = make("h/a", "A")
+    os.link(a, at("h/b"))
+    make("h/sub/")
+    os.link(a, at("h/sub/a"))
+    fails("exists", "rename", a, "b")
+    same("errors", works("move", at("h/sub"), a, error="skip").count("error"), 1)
+    same("already there", works("move", at("h"), a).asked, [])
+    holds({"h/a": "A", "h/b": "A", "h/sub/a": "A"})
+
+
+def test_what_is_mounted():
+    """In a mount namespace of our own: a folder seen in two places, and a disk in a folder."""
+    if not ONLY_RUST:
+        return
+    if "QUOIN_MOUNTED" not in os.environ:
+        env = {**os.environ, "QUOIN_MOUNTED": "1"}
+        run = subprocess.run(["unshare", "-rm", sys.executable, "-B", __file__, "what-is-mounted"], env=env, check=False,
+                             capture_output=True, text=True)
+        if "unshare failed" in run.stderr or "unshare: " in run.stderr:
+            print("# no mount namespace here: not checked")
+            return
+        check(run.returncode == 0, run.stdout, run.stderr)
+        return
+    make("data/A/f", "F")
+    make("data/A/sub/")
+    make("bind/")
+    make("work/mnt/")
+    make("work/x", "x")
+    subprocess.run(["mount", "--bind", at("data"), at("bind")], check=True)
+    subprocess.run(["mount", "-t", "tmpfs", "none", at("work/mnt")], check=True)
+    make("work/mnt/precious", "P")
+    for kind in ("copy", "move"):
+        fails(None, kind, at("bind/A/sub"), at("data/A"), other_disk=True)
+    same("inside", os.listdir(at("data/A/sub")), [])
+    # A part of the source, mounted elsewhere: no path to it names the source.
+    make("part/")
+    subprocess.run(["mount", "--bind", at("data/A/sub"), at("part")], check=True)
+    same("errors", works("copy", at("part"), at("data/A"), error="skip").count("error"), 1)
+    same("once", content("data/A/sub/A/f"), "F")
+    check(not os.path.exists(at("data/A/sub/A/sub/A")), "copied into itself")
+    done = works("delete", at("work"), error="skip")
+    check(done.count("error") >= 1, "nothing was said")
+    holds({"work/mnt/precious": "P"})
+
+
 def test_create():
     mask = os.umask(0o022)
     os.umask(mask)
@@ -665,7 +757,7 @@ def test_upload():
 def main():
     global root
     # Root ignores permissions, which would make several of these tests pass for nothing.
-    check(os.geteuid() != 0, "run as root")
+    check(os.geteuid() != 0 or "QUOIN_MOUNTED" in os.environ, "run as root")
     os.umask(0o022)
     os.mkdir(DATA, 0o700)
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]

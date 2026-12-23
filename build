@@ -26,6 +26,7 @@
 # The environment is Dockerfile + compose.yaml; every command rebuilds the image first
 # (cached), so a run never uses an image older than the Dockerfile.
 set -euo pipefail
+shopt -s inherit_errexit    # else what fails inside $(...) is passed over
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 icon=io.github.odclcslkrpb5k.Quoin.svg
@@ -39,6 +40,16 @@ compose=(docker compose --project-directory "$root" -f "$root/compose.yaml")
 
 build_image() {
   "${compose[@]}" build build
+}
+
+# Nobody else builds here from now on. Once more in the same process does no harm.
+lock_out() {
+  mkdir -p "$root/out"
+  exec 9> "$root/out/.lock"
+  if ! flock -n 9; then
+    echo "build: another ./build is running here; wait for it to end." >&2
+    exit 1
+  fi
 }
 
 # Host side: a release build that passed the whole gate for exactly HEAD, staged with
@@ -55,7 +66,13 @@ staged_release() {
   hash=$(git -C "$root" rev-parse --short=12 HEAD)
   if [[ ! -f $stamp || $(<"$stamp") != "$hash" ]]; then
     echo "$cmd: no passing release for $hash yet; running ./build release" >&2
-    "$0" release >&2
+    "$0" release >&2 || exit 1
+  fi
+  # From here on nothing may build here: what is checked must be what is copied.
+  lock_out
+  if [[ $(<"$stamp") != "$hash" || $(git -C "$root" rev-parse --short=12 HEAD) != "$hash" ]]; then
+    echo "$cmd: the release gate hasn't passed for $hash" >&2
+    exit 1
   fi
   # Belt and braces: the binary itself must say it is this commit.
   if [[ $("$bin" --version) != "quoin $hash" ]]; then
@@ -82,14 +99,14 @@ staged_release() {
 # The one command that writes outside the repo. Same installer as the curl one-liner.
 install_release() {
   local dist
-  dist=$(staged_release)
+  dist=$(staged_release) || exit 1
   QUOIN_FROM=$dist QUOIN_PREFIX=${1:-$HOME/.local} "$root/install.sh"
 }
 
 # A GitHub release named after the hash, marked latest: what install.sh downloads.
 publish_release() {
   local dist hash full
-  dist=$(staged_release)
+  dist=$(staged_release) || exit 1
   hash=$(git -C "$root" rev-parse --short=12 HEAD)
   full=$(git -C "$root" rev-parse HEAD)
   git -C "$root" fetch -q origin
@@ -139,12 +156,7 @@ esac
 # One run at a time: they share out/, so two at once would judge each other's half-built files. The
 # lock goes with this process and what it becomes. Shells are free: they are for looking.
 if [[ $cmd != *shell ]]; then
-  mkdir -p "$root/out"
-  exec 9> "$root/out/.lock"
-  if ! flock -n 9; then
-    echo "build: another ./build is running here; wait for it to end." >&2
-    exit 1
-  fi
+  lock_out
 fi
 
 version=$(git -C "$root" rev-parse --short=12 HEAD)

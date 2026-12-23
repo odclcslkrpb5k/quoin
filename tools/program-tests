@@ -17,9 +17,9 @@ python3 tests/programs/confined.py
 python3 tests/programs/proto.py
 python3 tests/programs/logic.py
 ONLY_RUST=1 python3 tests/programs/serve.py
-python3 tests/programs/fileops.py
+ONLY_RUST=1 python3 tests/programs/fileops.py
 # Again as on NFS, which can't rename without replacing.
-FILEOPS_OPTIONS=--plain-rename python3 tests/programs/fileops.py
+ONLY_RUST=1 FILEOPS_OPTIONS=--plain-rename python3 tests/programs/fileops.py
 python3 tests/programs/faults.py
 exit
 }

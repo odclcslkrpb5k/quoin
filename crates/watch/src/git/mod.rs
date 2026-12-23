@@ -5,6 +5,7 @@
 //! programs for git to run, so one on a memory stick, a network drive or in somebody else's folder is
 //! left alone.
 
+mod filters;
 mod place;
 mod run;
 mod status;

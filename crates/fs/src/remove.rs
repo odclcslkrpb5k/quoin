@@ -39,7 +39,11 @@ impl Run<'_> {
         let deleted = match sys::state_at(parent, name) {
             Err(Errno::NOENT) => return Ok(()),
             Err(errno) => Err(errno),
-            Ok(details) if details.is_folder() => match sys::open_folder_at(parent, name) {
+            Ok(details) if details.is_folder() => match sys::open_same_disk(parent, name) {
+                Err(Errno::XDEV) => {
+                    let text = format!("Another disk is mounted at {}", path.display());
+                    return self.failed_with(path, &Error::new(Kind::Failed, text));
+                }
                 Err(errno) => Err(errno),
                 Ok(folder) => {
                     let walked = sys::each_name(&folder, |child| {

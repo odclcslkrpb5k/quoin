@@ -966,3 +966,15 @@ The toolkit's session can't be read from this one (trusted devices only): ask, t
 Toolkit at 1ab575b (2026-12-22, diffs read; its docs/panics.md reviews every panic, fonts contained): on_menu, set_icon, icon_theme, selectable labels, letters. Path bar: fold into "…" (its advice).
 A PANIC in update goes through `run`: main catches it, Underway::leave_alone (what asks a question is cancelled), Sorry, then waits for the jobs.
 No Drop of Quoin may stop a copy.
+
+## R5, before the switch (from 2026-12-23)
+Independent review of file operations, remote access and helpers: findings in out/r5/findings.md (untracked until all are fixed).
+FIXED in C and Rust (both had them; comparing the two could not show them):
+- git status ran programs that the repository's own settings name (filters, submodules' filters, a partial clone's lazy fetch). Now
+  the repository's filters are overridden with the user's own or nothing (watch/src/git/filters.rs; defused_filters in git.c).
+- Replace with a link that leads to the replaced file destroyed the file. Refused.
+- The hard-link memory of a copy could point to a file that was replaced since. Checked before linking.
+- "Your copy stays here" was deleted after 7 days. Now `Declined` in the edit record, never deleted by age.
+Only in Rust: rename/move onto another name of the same file says so; copy into itself through a bind mount; permanent delete
+stays on one disk; no setuid when the owner couldn't be kept; an upload cut off by a lost connection is tried again.
+./build: `x=$(staged_release)` went on after a failed gate (bash drops -e in $(...)). inherit_errexit, `|| exit 1`, lock while staging.

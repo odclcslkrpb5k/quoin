@@ -11,7 +11,7 @@ use rustix::fs::{AtFlags, CWD, FileType, Gid, Mode, Uid, XattrFlags};
 use rustix::io::Errno;
 
 use crate::place::{Temp, is_free, rename_new};
-use crate::run::{Flow, Run, Stop, chosen_name};
+use crate::run::{Flow, Run, Stop, chosen_name, inside_itself};
 use crate::source::SourceFile;
 use crate::{DEPTH_MAX, sys};
 
@@ -21,6 +21,9 @@ const COPY_CHUNK: usize = 4 << 20;
 const BUFFER: usize = 1 << 20;
 /// The permissions that mean the same on every machine: not setuid, setgid and sticky.
 const PORTABLE_BITS: u32 = 0o777;
+
+/// The permissions that run a program as its owner, or as its group.
+const AS_ANOTHER: u32 = 0o6000;
 
 /// Filesystems on the network, by their number in `statfs`: AFS, NFS, SMB (two), Ceph and 9P. They may
 /// report a failed write only when the file is closed, and Rust has no way to hear that.
@@ -51,20 +54,26 @@ pub(crate) fn settle(out: &File) -> Result<(), Errno> {
     if tells_late(filesystem, dev) { rustix::fs::fsync(out) } else { Ok(()) }
 }
 
-/// Owner and group; if that isn't allowed, the group alone; if that isn't either, nothing.
-pub(crate) fn keep_owner(out: impl AsFd, of: &Details) {
-    let (uid, gid) = (Uid::from_raw(of.uid), Gid::from_raw(of.gid));
-    if rustix::fs::fchown(&out, Some(uid), Some(gid)).is_err() {
-        sys::may_fail(rustix::fs::fchown(&out, None, Some(gid)));
-    }
+/// Owner and group; if that isn't allowed, the group alone; if that isn't either, nothing. Gives the
+/// permissions that are right then: a program that runs as its owner mustn't run as another one.
+pub(crate) fn keep_owner(out: impl AsFd, of: &Details) -> u32 {
+    keep_owner_by(of, |uid, gid| rustix::fs::fchown(&out, uid, Some(gid)))
 }
 
 /// The same by path.
-fn keep_owner_at(path: &Path, of: &Details) {
+fn keep_owner_at(path: &Path, of: &Details) -> u32 {
+    keep_owner_by(of, |uid, gid| {
+        rustix::fs::chownat(CWD, path, uid, Some(gid), AtFlags::SYMLINK_NOFOLLOW)
+    })
+}
+
+fn keep_owner_by(of: &Details, chown: impl Fn(Option<Uid>, Gid) -> Result<(), Errno>) -> u32 {
     let (uid, gid) = (Uid::from_raw(of.uid), Gid::from_raw(of.gid));
-    let chown = |uid| rustix::fs::chownat(CWD, path, uid, Some(gid), AtFlags::SYMLINK_NOFOLLOW);
-    if chown(Some(uid)).is_err() {
-        sys::may_fail(chown(None));
+    if chown(Some(uid), gid).is_ok() {
+        of.permissions()
+    } else {
+        sys::may_fail(chown(None, gid));
+        of.permissions() & !AS_ANOTHER
     }
 }
 
@@ -114,22 +123,22 @@ fn keep_attributes_at(from: &Path, to: &Path) {
 }
 
 impl Run<'_> {
-    /// The permissions a copy gets.
-    fn kept_mode(&self, of: &Details) -> Mode {
-        let bits = of.permissions();
-        Mode::from_raw_mode(if self.source.is_local() { bits } else { bits & PORTABLE_BITS })
-    }
-
     /// Owner, attributes, permissions and times of a folder, link or special file. The permissions
     /// come after the owner, because changing that clears setuid and setgid.
     fn keep_metadata(&self, from: &Path, to: &Path, of: &Details) {
+        let mut mode = of.permissions() & PORTABLE_BITS;
         if self.source.is_local() {
-            keep_owner_at(to, of);
+            mode = keep_owner_at(to, of);
             keep_attributes_at(from, to);
         }
         // A link has no permissions of its own.
         if of.kind() != Type::Link {
-            sys::may_fail(rustix::fs::chmodat(CWD, to, self.kept_mode(of), AtFlags::empty()));
+            sys::may_fail(rustix::fs::chmodat(
+                CWD,
+                to,
+                Mode::from_raw_mode(mode),
+                AtFlags::empty(),
+            ));
         }
         sys::may_fail(rustix::fs::utimensat(CWD, to, &sys::times(of), AtFlags::SYMLINK_NOFOLLOW));
     }
@@ -200,13 +209,14 @@ impl Run<'_> {
         replace: bool,
     ) -> Result<(), Broken> {
         self.pour(file, out, from)?;
+        let mut mode = of.permissions() & PORTABLE_BITS;
         if self.source.is_local() {
-            keep_owner(out, of);
+            mode = keep_owner(out, of);
             if let Some(fd) = file.fd() {
                 keep_attributes(fd, out.as_fd());
             }
         }
-        rustix::fs::fchmod(out, self.kept_mode(of)).map_err(writing)?;
+        rustix::fs::fchmod(out, Mode::from_raw_mode(mode)).map_err(writing)?;
         rustix::fs::futimens(out, &sys::times(of)).map_err(writing)?;
         // The new contents must be on the disk before the old ones go.
         if replace { rustix::fs::fsync(out) } else { settle(out) }.map_err(writing)
@@ -268,13 +278,24 @@ impl Run<'_> {
         merge: bool,
         depth: u32,
     ) -> Flow<bool> {
+        // Where one disk is seen in two places, the text of the paths doesn't tell.
+        if self.source.is_local() && self.made.contains(&(of.dev, of.ino)) {
+            return self.failed_with(from, &inside_itself(from)).map(|()| false);
+        }
         let items = match self.source.list(from) {
             Ok(items) => items,
             Err(why) => return self.failed(from, "Can't read folder", why).map(|()| false),
         };
-        // For its owner alone while it is being filled.
-        if !merge && let Err(errno) = rustix::fs::mkdir(to, Mode::RWXU) {
-            return self.failed(to, "Can't create folder", sys::error(errno)).map(|()| false);
+        if !merge {
+            // For its owner alone while it is being filled.
+            let made = rustix::fs::mkdir(to, Mode::RWXU).and_then(|()| sys::state(to));
+            match made {
+                Ok(made) => self.made.insert((made.dev, made.ino)),
+                Err(errno) => {
+                    let why = sys::error(errno);
+                    return self.failed(to, "Can't create folder", why).map(|()| false);
+                }
+            };
         }
         for item in items {
             let path = from.join(&item.name);
@@ -326,6 +347,9 @@ impl Run<'_> {
                 Choice::Replace if of.is_folder() != there.is_folder() => {
                     return self.in_the_way(&to, of.is_folder()).map(|()| None);
                 }
+                Choice::Replace if self.source.is_local() && leads_to(from, &of, &there) => {
+                    return self.is_its_link(&to).map(|()| None);
+                }
                 Choice::Replace => replace = true,
                 Choice::KeepBoth => {
                     name = chosen_name(choice, folder, &name);
@@ -337,6 +361,12 @@ impl Run<'_> {
         let made = self.copy_as(from, &to, &of, replace, depth)?;
         self.check()?;
         Ok(made.then_some(name))
+    }
+
+    /// Refuses to put a link in the place of the file that it leads to: that would be the end of it.
+    pub(crate) fn is_its_link(&mut self, to: &Path) -> Flow {
+        let text = format!("\"{}\" is what this link leads to; it was kept", to.display());
+        self.failed_with(to, &Error::new(Kind::Exists, text))
     }
 
     pub(crate) fn in_the_way(&mut self, to: &Path, of_folder: bool) -> Flow {
@@ -359,8 +389,13 @@ impl Run<'_> {
     ) -> Flow<bool> {
         // Names of one file, all among what is copied, stay names of one file.
         let linked = (!of.is_folder() && of.nlink > 1).then_some((of.dev, of.ino));
-        let first = linked.and_then(|file| self.links.get(&file));
-        if let Some(first) = first.filter(|_| !replace)
+        // The first copy may have been replaced since, by this very operation too.
+        let first = linked.and_then(|file| self.links.get(&file)).filter(|(first, copy)| {
+            sys::state(first).is_ok_and(|now| {
+                now.is_same_file(copy) && (now.size, now.mtime_ns) == (copy.size, copy.mtime_ns)
+            })
+        });
+        if let Some((first, _)) = first.filter(|_| !replace)
             && rustix::fs::linkat(CWD, first, CWD, to, AtFlags::empty()).is_ok()
         {
             self.done = self.done.saturating_add(of.bytes());
@@ -381,11 +416,19 @@ impl Run<'_> {
                 rustix::fs::mknodat(CWD, path, kind, Mode::RUSR | Mode::WUSR, of.rdev)
             }),
         }?;
-        if let Some(file) = linked.filter(|_| made && is_first) {
-            self.links.insert(file, to.to_owned());
+        if let Some(file) = linked.filter(|_| made && is_first)
+            && let Ok(copy) = sys::state(to)
+        {
+            self.links.insert(file, (to.to_owned(), copy));
         }
         Ok(made)
     }
+}
+
+/// Is `from` a link that leads to the file `there`?
+pub(crate) fn leads_to(from: &Path, of: &Details, there: &Details) -> bool {
+    of.kind() == Type::Link
+        && rustix::fs::stat(from).is_ok_and(|end| sys::details_of(&end).is_same_file(there))
 }
 
 /// "name (1).ext", or the first after it that is free in `folder`.

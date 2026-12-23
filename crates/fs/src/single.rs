@@ -38,7 +38,11 @@ pub fn rename(path: &Path, name: &OsStr) -> Result<(), Error> {
     let of = sys::state(path);
     let renamed = match &of {
         // The same file under another spelling, where a and A are one name: nothing is replaced.
-        Ok(of) if sys::state(&to).is_ok_and(|there| there.is_same_file(of)) => {
+        // A file with several names may have this one too, and then a rename would do nothing.
+        Ok(of)
+            if (of.is_folder() || of.nlink <= 1)
+                && sys::state(&to).is_ok_and(|there| there.is_same_file(of)) =>
+        {
             rustix::fs::rename(path, &to)
         }
         Ok(of) => rename_free(path, &to, of, false),

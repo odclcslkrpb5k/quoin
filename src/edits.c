@@ -550,7 +550,8 @@ on_uploaded (GbkJob *job, GError *error, Edit *e)
     {
       /* Uploaded, or declined ("Don't Upload", or the question closed): this version is
        * settled; the next save is asked about again. */
-      if (error == nullptr && gbk_job_uploaded (job, &t))
+      e->rec->declined = error != nullptr || !gbk_job_uploaded (job, &t);
+      if (!e->rec->declined)
         {
           const GPtrArray *made = gbk_job_created (job);
           g_autofree char *was = g_path_get_basename (e->rec->remote);
@@ -1042,6 +1043,7 @@ act_on_unsent (GPtrArray *found, GbkEditsAnswer answer)
             if (gbk_edit_record_dirty (E.cache, u->rec, &now))
               {
                 u->rec->synced = now;
+                u->rec->declined = true;
                 g_autoptr (GError) error = nullptr;
                 if (!gbk_edit_record_save (E.cache, u->rec, &error))
                   g_warning ("discarding an unsent copy: %s", error->message);
@@ -1105,7 +1107,7 @@ offer_unsent (GPtrArray *found)
 }
 
 /* On a thread: records whose lock is free (no Quoin watches them). Changed copies are
- * offered (their locks kept); finished ones older than the limit are removed, and so are
+ * offered (their locks kept); sent ones older than the limit are removed, and so are
  * old folders without a record (read-only copies from before records existed). */
 static void *
 scan_worker (void *data)
@@ -1152,7 +1154,7 @@ scan_worker (void *data)
           g_ptr_array_add (found, u);
           continue;
         }
-      if (rec != nullptr && st.st_mtime < limit)
+      if (rec != nullptr && !rec->declined && st.st_mtime < limit)
         gbk_edit_record_remove (cache, id);
       gbk_edit_record_free (rec);
       close (lock);

@@ -7,8 +7,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use base::{Error, GitCommit, GitFile, GitState, Kind, to_shown};
-use programs::{Limits, capture};
+use programs::{Limits, Output, capture};
 
+use super::filters::{QUESTION, Settings, defused};
 use super::place::{Place, clean, find};
 use super::status::Status;
 
@@ -20,6 +21,13 @@ pub(super) const STATUS_TIME: Duration = Duration::from_secs(15);
 const FILE_TIME: Duration = Duration::from_secs(5);
 /// The latest time of a commit, in seconds: the end of the year 9999.
 const COMMIT_TIME_MAX: i64 = 253_402_300_799;
+
+/// How long to wait for git, and for what else.
+#[derive(Clone, Copy)]
+struct Limit<'a> {
+    time: Duration,
+    stop: Option<&'a dyn AsFd>,
+}
 
 /// The `git` program.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,14 +49,14 @@ impl Git {
     }
 
     /// Runs git in `top`, to answer without writing, asking or running anything.
-    fn ask(
+    fn run(
         &self,
         top: &Path,
         arguments: &[&str],
         only: &OsStr,
-        time: Duration,
-        stop: Option<&dyn AsFd>,
-    ) -> Result<Vec<u8>, Error> {
+        settings: Settings,
+        limit: Limit<'_>,
+    ) -> Result<Output, Error> {
         let mut command = Command::new(&self.program);
         command.current_dir(top).arg("--no-optional-locks");
         // A repository could name a program to be run as its file system monitor.
@@ -65,19 +73,52 @@ impl Git {
             command.env_remove(name);
         }
         command.env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0");
-        let limits = Limits { time, bytes: OUTPUT_MAX };
-        let output = capture(&mut command, limits, stop).map_err(|mut why| {
+        // A repository that says it is incomplete could have the rest fetched, by a program it names. An
+        // older git knows only the second of these.
+        command.env("GIT_NO_LAZY_FETCH", "1").env("GIT_ALLOW_PROTOCOL", "");
+        // By the environment, since a name may have a `=` in it.
+        command.env("GIT_CONFIG_COUNT", settings.len().to_string());
+        for (number, (name, value)) in settings.into_iter().enumerate() {
+            command.env(format!("GIT_CONFIG_KEY_{number}"), name);
+            command.env(format!("GIT_CONFIG_VALUE_{number}"), value);
+        }
+        let limits = Limits { time: limit.time, bytes: OUTPUT_MAX };
+        capture(&mut command, limits, limit.stop).map_err(|mut why| {
             if why.kind == Kind::NoSpace {
                 "Too many changes to show".clone_into(&mut why.text);
             }
             why
-        })?;
+        })
+    }
+
+    fn ask(
+        &self,
+        top: &Path,
+        arguments: &[&str],
+        only: &OsStr,
+        settings: Settings,
+        limit: Limit<'_>,
+    ) -> Result<Vec<u8>, Error> {
+        let output = self.run(top, arguments, only, settings, limit)?;
         if output.status.success() {
             return Ok(output.out);
         }
         let last = output.last_line();
         let colon = if last.is_empty() { "" } else { ": " };
         Err(Error::new(Kind::Failed, format!("git failed{colon}{last}")))
+    }
+
+    /// What keeps `git status` from running the filters that the repository names.
+    fn without_filters(&self, top: &Path, limit: Limit<'_>) -> Result<Settings, Error> {
+        let output = self.run(top, &QUESTION, OsStr::new(""), Settings::new(), limit)?;
+        // Without any filter git says nothing, and ends with 1. Whatever else is wrong, `status` says.
+        let is_known = output.status.success() || output.status.code() == Some(1);
+        let settings = defused(&output.out).filter(|_| is_known);
+        settings.ok_or_else(|| {
+            let last = output.last_line();
+            let colon = if last.is_empty() { "" } else { ": " };
+            Error::new(Kind::Failed, format!("git failed{colon}{last}"))
+        })
     }
 
     /// What `git status` says of the work tree `top`, for [`Status::read`]; or only of one path in it,
@@ -100,8 +141,12 @@ impl Git {
             "--branch",
             "--untracked-files=normal",
             "--ignored=traditional",
+            // Not into them: each has settings of its own, with filters of its own.
+            "--ignore-submodules=dirty",
         ];
-        self.ask(top, &arguments, only, time, stop)
+        let limit = Limit { time, stop };
+        let settings = self.without_filters(top, limit)?;
+        self.ask(top, &arguments, only, settings, limit)
     }
 
     /// The last commit that changed `path`, which is from `top`; `None` if there is none.
@@ -109,8 +154,9 @@ impl Git {
     /// # Errors
     /// As for [`Self::status`].
     pub fn last_commit(&self, top: &Path, path: &OsStr) -> Result<Option<GitCommit>, Error> {
+        let limit = Limit { time: FILE_TIME, stop: None };
         let arguments = ["log", "-1", "--format=%h%x00%an%x00%at%x00%s"];
-        let output = self.ask(top, &arguments, path, FILE_TIME, None)?;
+        let output = self.ask(top, &arguments, path, Settings::new(), limit)?;
         if output.is_empty() {
             return Ok(None);
         }

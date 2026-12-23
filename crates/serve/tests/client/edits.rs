@@ -285,10 +285,19 @@ fn what_is_discarded_is_not_offered_again() {
     let before: Vec<String> = records();
     wait_until("that it is noted", || records() != before);
     drop(editing);
+    // Nor deleted, however old: it is the only one with what was written.
+    let old = SystemTime::now().checked_sub(DAY * 30).expect("a time");
+    let mut copies = Vec::new();
+    for entry in std::fs::read_dir(&settled).expect("the cache").flatten() {
+        File::open(entry.path()).expect("one").set_modified(old).expect("its owner may");
+        copies.push(entry.path().join("other.txt"));
+    }
     let next = Editing::new(&desk, patience());
     std::thread::sleep(Duration::from_millis(300));
     assert!(next.news.try_recv().is_err());
     assert_eq!(desk.machine.text("other.txt"), "there");
+    let left: Vec<_> = copies.iter().filter_map(|copy| std::fs::read(copy).ok()).collect();
+    assert_eq!(left, [b"here"]);
 }
 
 #[test]

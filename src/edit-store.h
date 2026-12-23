@@ -25,6 +25,7 @@ typedef struct
   char *app;              /* what it was opened with, for people ("Mousepad"); "" unknown */
   GbkFileToken base;      /* the file there at the last download or upload */
   GbkFileToken synced;    /* the copy here then (or when an upload was declined) */
+  bool declined;          /* the user didn't want it uploaded: the copy is the only one, kept */
 } GbkEditRecord;
 
 void gbk_edit_record_free (GbkEditRecord *_Nullable r);

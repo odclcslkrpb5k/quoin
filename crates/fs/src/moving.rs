@@ -10,7 +10,7 @@ use rustix::fs::CWD;
 use rustix::io::Errno;
 
 use crate::DEPTH_MAX;
-use crate::copy::rename_free;
+use crate::copy::{leads_to, rename_free};
 use crate::remove::{Removal, Removed};
 use crate::run::{Flow, Run, Stop, chosen_name};
 use crate::sys::{self, Walk};
@@ -156,7 +156,18 @@ impl Run<'_> {
         let mut replace = false;
         if let Ok(there) = sys::state(&to) {
             if of.is_same_file(&there) {
-                return Ok(None); // already there
+                let (parent, was) = sys::split(from);
+                let here = [parent, folder].map(sys::state);
+                let is_there =
+                    was == name && matches!(&here, [Ok(from), Ok(to)] if from.is_same_file(to));
+                if is_there || of.is_folder() || of.nlink <= 1 {
+                    return Ok(None);
+                }
+                // The system would say that all is well, and leave both.
+                let text =
+                    format!("\"{}\" is the same file already, by another name", to.display());
+                let why = base::Error::new(base::Kind::Exists, text);
+                return self.failed_with(&to, &why).map(|()| None);
             }
             let choice = self.ask(from, &to, there.is_folder())?;
             match choice {
@@ -169,6 +180,9 @@ impl Run<'_> {
                 }
                 Choice::Replace if of.is_folder() => {
                     return self.merge(from, &to, depth).map(|()| Some(name));
+                }
+                Choice::Replace if leads_to(from, &of, &there) => {
+                    return self.is_its_link(&to).map(|()| None);
                 }
                 Choice::Replace => replace = true,
                 Choice::KeepBoth => {

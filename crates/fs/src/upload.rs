@@ -75,15 +75,13 @@ fn is_still(folder: &OwnedFd, name: &OsStr, was: Option<&Details>) -> bool {
 /// may not fail: being saved mustn't change who may read a file.
 fn take_over(folder: &OwnedFd, name: &OsStr, old: &Details, out: &File) -> Result<(), Errno> {
     let ours = (rustix::process::getuid().as_raw(), rustix::process::getgid().as_raw());
-    if (old.uid, old.gid) != ours {
-        keep_owner(out, old);
-    }
+    let mode = if (old.uid, old.gid) == ours { old.permissions() } else { keep_owner(out, old) };
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     if let Ok(file) = rustix::fs::openat(folder, name, flags, Mode::empty()) {
         keep_attributes(file.as_fd(), out.as_fd());
     }
     // After the owner, because changing that clears setuid.
-    rustix::fs::fchmod(out, Mode::from_raw_mode(old.permissions()))
+    rustix::fs::fchmod(out, Mode::from_raw_mode(mode))
 }
 
 impl Run<'_> {

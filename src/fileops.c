@@ -12,7 +12,7 @@ typedef struct
   GbkChoice all_choice;
   bool incomplete;        /* something inside the current top-level item was skipped */
   uint64_t done, total;
-  GHashTable *links;      /* "dev:ino" -> first copy's path, for sources with nlink > 1 */
+  GHashTable *links;      /* "dev:ino" -> FirstCopy, for sources with nlink > 1 */
   GbkSource *src;         /* where sources are read */
   GHashTable *copied;     /* a move's copy: source path -> GbkListed; otherwise nullptr */
 } Ctx;
@@ -772,6 +772,48 @@ copy_special (Ctx *c, const char *src, const char *dst, const struct stat *st, b
 static bool copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int depth,
                        GPtrArray *created, const GbkStatEntry *known);
 
+/* The first copy of a file with several names, as it was when made. */
+typedef struct
+{
+  GbkFileToken state;
+  char path[];
+} FirstCopy;
+
+static void
+remember_first (Ctx *c, char *key, const char *path)
+{
+  g_autofree char *own = key;
+  struct stat st;
+  if (lstat (path, &st) != 0)
+    return;
+  size_t size = strlen (path) + 1;
+  FirstCopy *first = g_malloc0 (sizeof *first + size);
+  first->state = gbk_file_token_of (&st);
+  memcpy (first->path, path, size);
+  g_hash_table_insert (c->links, g_steal_pointer (&own), first);
+}
+
+/* Is it still that file? It may have been replaced since, by this very operation too. */
+static bool
+is_first (const FirstCopy *first)
+{
+  struct stat st;
+  if (lstat (first->path, &st) != 0)
+    return false;
+  GbkFileToken now = gbk_file_token_of (&st);
+  return now.dev == first->state.dev && now.ino == first->state.ino && now.size == first->state.size
+         && now.mtime_ns == first->state.mtime_ns;
+}
+
+/* Is `src` a link that leads to the file `there`? Then it can't take its place: that would be
+ * the end of the file. */
+static bool
+leads_to (const char *src, const struct stat *st, const struct stat *there)
+{
+  struct stat end;
+  return S_ISLNK (st->st_mode) && stat (src, &end) == 0 && same_inode (&end, there);
+}
+
 static bool
 copy_dir (Ctx *c, const char *src, const char *dst, const struct stat *st, bool merge, int depth)
 {
@@ -847,6 +889,8 @@ copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
             return fail_msg (c, dst, G_IO_ERROR_EXISTS,
                              S_ISDIR (st.st_mode) ? "A file is in the way of this folder"
                                                   : "A folder is in the way of this file");
+          if (c->src->local && leads_to (src, &st, &dst_st))
+            return fail_msg (c, dst, G_IO_ERROR_EXISTS, "Kept, as this link leads to it");
           replace = true;
           break;
         default: gbk_fatal ("bad choice %d", (int) ch);
@@ -855,11 +899,13 @@ copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
 
   /* Hard links among what's being copied stay hard links (the copies share one inode). */
   g_autofree char *key = !S_ISDIR (st.st_mode) && st.st_nlink > 1 ? inode_key (&st) : nullptr;
-  const char *first_copy = key != nullptr ? g_hash_table_lookup (c->links, key) : nullptr;
+  const FirstCopy *first_copy = key != nullptr ? g_hash_table_lookup (c->links, key) : nullptr;
+  if (first_copy != nullptr && !is_first (first_copy))
+    first_copy = nullptr;
   bool was_incomplete = c->incomplete;
   c->incomplete = false;
   bool ok;
-  if (first_copy != nullptr && !replace && link (first_copy, dst) == 0)
+  if (first_copy != nullptr && !replace && link (first_copy->path, dst) == 0)
     {
       ok = true;
       c->done += S_ISREG (st.st_mode) ? (uint64_t) st.st_size : 0;   /* counted by measure() */
@@ -877,7 +923,7 @@ copy_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
   bool made = ok && !c->incomplete;
   c->incomplete = c->incomplete || was_incomplete;
   if (made && key != nullptr && first_copy == nullptr)
-    g_hash_table_insert (c->links, g_steal_pointer (&key), g_strdup (dst));
+    remember_first (c, g_steal_pointer (&key), dst);
 
   if (ok && !cancelled (c))
     note_created (created, dst, final_name);
@@ -1228,6 +1274,8 @@ move_into (Ctx *c, const char *src, const char *dst_dir, const char *name, int d
             return fail_msg (c, dst, G_IO_ERROR_EXISTS,
                              S_ISDIR (st.st_mode) ? "A file is in the way of this folder"
                                                   : "A folder is in the way of this file");
+          if (leads_to (src, &st, &dst_st))
+            return fail_msg (c, dst, G_IO_ERROR_EXISTS, "Kept, as this link leads to it");
           if (S_ISDIR (st.st_mode))
             {
               /* Merge: move each child in, then remove the source if it ended up empty. */

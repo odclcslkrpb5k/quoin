@@ -496,9 +496,11 @@ gbk_git_find (const char *dir, char **top, char **gitdir)
 /* ---- running git ---- */
 
 /* This process's environment without GIT_* (a GIT_DIR there would point git elsewhere),
- * plus what keeps git from writing or asking anything. */
+ * plus what keeps git from writing or asking anything, and from fetching what a partial clone
+ * lacks: that runs programs which the repository names. `settings` (name, value, name, ...)
+ * count more than the repository's own. */
 static GPtrArray *
-git_environment (void)
+git_environment (const GPtrArray *_Nullable settings)
 {
   GPtrArray *env = g_ptr_array_new_with_free_func (g_free);
   for (char **e = environ; *e != nullptr; e++)
@@ -506,14 +508,27 @@ git_environment (void)
       g_ptr_array_add (env, g_strdup (*e));
   g_ptr_array_add (env, g_strdup ("GIT_OPTIONAL_LOCKS=0"));
   g_ptr_array_add (env, g_strdup ("GIT_TERMINAL_PROMPT=0"));
+  g_ptr_array_add (env, g_strdup ("GIT_NO_LAZY_FETCH=1"));
+  g_ptr_array_add (env, g_strdup ("GIT_ALLOW_PROTOCOL="));
+  guint count = settings != nullptr ? settings->len / 2 : 0;
+  if (count > 0)
+    g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_COUNT=%u", count));
+  for (guint i = 0; i < count; i++)
+    {
+      const char *name = g_ptr_array_index (settings, 2 * i);
+      const char *value = g_ptr_array_index (settings, 2 * i + 1);
+      g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_KEY_%u=%s", i, name));
+      g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_VALUE_%u=%s", i, value));
+    }
   g_ptr_array_add (env, nullptr);
   return env;
 }
 
-/* Run git in `top` with `args`; its output in *out. */
+/* Run git in `top` with `args`; its output in *out. `none_is_1`: it exits with 1 and says
+ * nothing when it finds nothing. */
 [[nodiscard]] static bool
-run_git (const char *top, const GPtrArray *args, int cancel_fd, int timeout_ms, GByteArray **out,
-         GError **error)
+run_git (const char *top, const GPtrArray *args, const GPtrArray *_Nullable settings,
+         bool none_is_1, int cancel_fd, int timeout_ms, GByteArray **out, GError **error)
 {
   g_autoptr (GPtrArray) argv = g_ptr_array_new_with_free_func (g_free);
   static const char *const base[] = {
@@ -524,7 +539,7 @@ run_git (const char *top, const GPtrArray *args, int cancel_fd, int timeout_ms, 
   for (guint i = 0; i < args->len; i++)
     g_ptr_array_add (argv, g_strdup (g_ptr_array_index (args, i)));
   g_ptr_array_add (argv, nullptr);
-  g_autoptr (GPtrArray) env = git_environment ();
+  g_autoptr (GPtrArray) env = git_environment (settings);
   GbkCaptured c;
   g_autoptr (GError) e = nullptr;
   bool ran = gbk_capture ((const char *const *) argv->pdata, (const char *const *) env->pdata, top,
@@ -537,7 +552,9 @@ run_git (const char *top, const GPtrArray *args, int cancel_fd, int timeout_ms, 
         g_propagate_error (error, g_steal_pointer (&e));
       return false;
     }
-  if (!WIFEXITED (c.status) || WEXITSTATUS (c.status) != 0)
+  bool is_none
+      = none_is_1 && WIFEXITED (c.status) && WEXITSTATUS (c.status) == 1 && c.out->len == 0;
+  if (!is_none && (!WIFEXITED (c.status) || WEXITSTATUS (c.status) != 0))
     {
       /* git's last line says why ("fatal: ..."). */
       g_autofree char *last = gbk_captured_last_line (&c);
@@ -551,14 +568,75 @@ run_git (const char *top, const GPtrArray *args, int cancel_fd, int timeout_ms, 
   return true;
 }
 
+/* `git status` runs a filter on a file that may have changed, and a repository's own settings can
+ * name any program as one: a folder that somebody else packed would run it just by being looked
+ * at. So for each filter setting that isn't the user's own: what the user has there, or nothing.
+ * The user's own, such as Git LFS, stay. nullptr on error. */
+[[nodiscard]] static GPtrArray *_Nullable defused_filters (const char *top, int cancel_fd,
+                                                           int timeout_ms, GError **error)
+{
+  static const char *const ask[] = { "config", "--show-scope", "-z", "--get-regexp", "^filter\\." };
+  g_autoptr (GPtrArray) args = g_ptr_array_new_with_free_func (g_free);
+  for (size_t i = 0; i < G_N_ELEMENTS (ask); i++)
+    g_ptr_array_add (args, g_strdup (ask[i]));
+  g_autoptr (GByteArray) out = nullptr;
+  if (!run_git (top, args, nullptr, true, cancel_fd, timeout_ms, &out, error))
+    return nullptr;
+  g_autoptr (GHashTable) own = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+  g_autoptr (GHashTable) foreign = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, nullptr);
+  if (out->len > 0 && out->data[out->len - 1] != '\0')
+    {
+      set_bad (error, "filters");
+      return nullptr;
+    }
+  /* Whose it is, NUL, name, newline, value, NUL; no newline where there is no value. */
+  const char *p = (const char *) out->data;
+  const char *end = p + out->len;
+  while (p < end)
+    {
+      const char *whose = p;
+      p += strlen (p) + 1;
+      if (p >= end)
+        {
+          set_bad (error, "filters");
+          return nullptr;
+        }
+      const char *line = strchr (p, '\n');
+      g_autofree char *name = line != nullptr ? g_strndup (p, (size_t) (line - p)) : g_strdup (p);
+      if (g_str_equal (whose, "global") || g_str_equal (whose, "system"))
+        g_hash_table_replace (own, g_steal_pointer (&name),
+                              g_strdup (line != nullptr ? line + 1 : ""));
+      else
+        g_hash_table_add (foreign, g_steal_pointer (&name));
+      p += strlen (p) + 1;
+    }
+  g_autoptr (GPtrArray) settings = g_ptr_array_new_with_free_func (g_free);
+  GHashTableIter it;
+  void *key;
+  g_hash_table_iter_init (&it, foreign);
+  while (g_hash_table_iter_next (&it, &key, nullptr))
+    {
+      const char *value = g_hash_table_lookup (own, key);
+      g_ptr_array_add (settings, g_strdup (key));
+      g_ptr_array_add (settings, g_strdup (value != nullptr ? value : ""));
+    }
+  return g_steal_pointer (&settings);
+}
+
 GbkGitStatus *
 gbk_git_status (const char *top, const char *pathspec, int cancel_fd, int timeout_ms,
                 GError **error)
 {
   g_autoptr (GPtrArray) args = g_ptr_array_new_with_free_func (g_free);
   static const char *const status[] = {
-    "status",   "--porcelain=v2",           "-z",
-    "--branch", "--untracked-files=normal", "--ignored=traditional",
+    "status",
+    "--porcelain=v2",
+    "-z",
+    "--branch",
+    "--untracked-files=normal",
+    "--ignored=traditional",
+    /* What changed inside a submodule isn't looked for: it has filters of its own. */
+    "--ignore-submodules=dirty",
   };
   for (size_t i = 0; i < G_N_ELEMENTS (status); i++)
     g_ptr_array_add (args, g_strdup (status[i]));
@@ -568,7 +646,9 @@ gbk_git_status (const char *top, const char *pathspec, int cancel_fd, int timeou
       g_ptr_array_add (args, g_strconcat (":(literal)", pathspec, nullptr));
     }
   g_autoptr (GByteArray) out = nullptr;
-  if (!run_git (top, args, cancel_fd, timeout_ms, &out, error))
+  g_autoptr (GPtrArray) settings = defused_filters (top, cancel_fd, timeout_ms, error);
+  if (settings == nullptr
+      || !run_git (top, args, settings, false, cancel_fd, timeout_ms, &out, error))
     return nullptr;
   return gbk_git_parse ((const char *) out->data, out->len, error);
 }
@@ -597,7 +677,7 @@ gbk_git_last_commit (const char *top, const char *rel, int timeout_ms, GbkGitCom
       g_ptr_array_add (args, g_strconcat (":(literal)", rel, nullptr));
     }
   g_autoptr (GByteArray) text = nullptr;
-  if (!run_git (top, args, -1, timeout_ms, &text, error))
+  if (!run_git (top, args, nullptr, false, -1, timeout_ms, &text, error))
     return false;
   if (text->len == 0)
     return false; /* no commit changed it */

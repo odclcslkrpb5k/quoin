@@ -6,7 +6,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::Path;
 
 use base::{Details, Error, Type};
-use rustix::fs::{AtFlags, CWD, Mode, OFlags, RawDir, Stat, Timespec, Timestamps};
+use rustix::fs::{AtFlags, CWD, Mode, OFlags, RawDir, ResolveFlags, Stat, Timespec, Timestamps};
 use rustix::io::Errno;
 use rustix::path::Arg;
 
@@ -107,6 +107,14 @@ pub fn details(path: &Path) -> Result<Details, Error> {
 pub(crate) fn open_folder_at(dir: impl AsFd, name: impl Arg) -> Result<OwnedFd, Errno> {
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     rustix::fs::openat(dir, name, flags, Mode::empty())
+}
+
+/// The same, but not if something is mounted there: that is another disk, or a part of one that is
+/// somewhere else too, and `EXDEV` then.
+pub(crate) fn open_same_disk(dir: impl AsFd, name: impl Arg) -> Result<OwnedFd, Errno> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let limits = ResolveFlags::NO_XDEV | ResolveFlags::NO_SYMLINKS;
+    rustix::fs::openat2(dir, name, flags, Mode::empty(), limits)
 }
 
 /// Opens the folder that something is in, or goes into. The way there may lead through links.

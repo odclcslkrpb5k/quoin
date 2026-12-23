@@ -296,6 +296,39 @@ test_real (void)
   g_assert_null (c.hash);
 }
 
+/* What a stranger's repository names as a filter or for fetching isn't run by looking at it. */
+static void
+test_runs_nothing (void)
+{
+  static const char *const settings[][2]
+      = { { "clean", "filter.a=b.c.clean" }, { "process", "filter.a=b.c.process" } };
+  g_autofree char *mark = g_build_filename (tmp, "mark", nullptr);
+  g_autofree char *evil = g_build_filename (tmp, "evil", nullptr);
+  g_autofree char *script = g_strdup_printf ("#!/bin/sh\ntouch '%s'\nexit 1\n", mark);
+  write_file (tmp, "evil", script);
+  g_assert_cmpint (chmod (evil, 0755), ==, 0);
+  for (size_t i = 0; i < G_N_ELEMENTS (settings); i++)
+    {
+      g_autofree char *top = g_build_filename (tmp, settings[i][0], nullptr);
+      g_assert_cmpint (g_mkdir_with_parents (top, 0755), ==, 0);
+      GIT (top, "init", "-q");
+      write_file (top, "a.txt", "text");
+      GIT (top, "add", "-A");
+      GIT (top, "commit", "-q", "-m", "first");
+      write_file (top, ".gitattributes", "* filter=a=b.c\n");
+      GIT (top, "config", settings[i][1], evil);
+      write_file (top, "a.txt", "text"); /* another time of change */
+      g_autoptr (GError) error = nullptr;
+      g_autoptr (GbkGitStatus) s = gbk_git_status (top, nullptr, -1, GBK_GIT_TIMEOUT_MS, &error);
+      g_assert_no_error (error);
+      g_assert_nonnull (s);
+      g_assert_false (g_file_test (mark, G_FILE_TEST_EXISTS));
+      GIT_MAY_FAIL (top, "status"); /* what would have happened */
+      g_assert_true (g_file_test (mark, G_FILE_TEST_EXISTS));
+      g_assert_cmpint (unlink (mark), ==, 0);
+    }
+}
+
 static void
 test_find (void)
 {
@@ -515,6 +548,7 @@ main (int argc, char **argv)
   g_test_add_func ("/git/bad-output", test_bad_output);
   g_test_add_func ("/git/fs-rules", test_fs_rules);
   g_test_add_func ("/git/real", test_real);
+  g_test_add_func ("/git/runs-nothing", test_runs_nothing);
   g_test_add_func ("/git/find", test_find);
   g_test_add_func ("/git/cancel-and-timeout", test_cancel_and_timeout);
   g_test_add_func ("/git/watch", test_watch);

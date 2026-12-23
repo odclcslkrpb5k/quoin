@@ -43,6 +43,8 @@ pub(crate) struct Record {
     pub(crate) base: Token,
     /// The copy then, or when the user decided against writing it.
     pub(crate) synced: Token,
+    /// The user decided against writing it. Then the copy is the only one, and is never deleted.
+    pub(crate) is_declined: bool,
 }
 
 /// The keys of a file's state, after "Base" or "Synced".
@@ -78,6 +80,9 @@ impl Record {
         }
         put_token(&mut file, "Base", &self.base);
         put_token(&mut file, "Synced", &self.synced);
+        if self.is_declined {
+            file.set(GROUP, "Declined", "true");
+        }
         file.to_string()
     }
 
@@ -108,6 +113,7 @@ impl Record {
             app: get("App")?,
             base: token("Base")?,
             synced: token("Synced")?,
+            is_declined: get("Declined").is_some(),
         })
     }
 }
@@ -210,7 +216,8 @@ impl Store {
     }
 
     /// What earlier ones left: the copies that were never sent, with their locks. Those that were,
-    /// and folders without a record, are deleted when they are older than `keep`.
+    /// and folders without a record, are deleted when they are older than `keep`; what the user
+    /// decided against sending is not.
     pub(crate) fn left_behind(&self, keep: Duration) -> Vec<Unsent> {
         let mut unsent = Vec::new();
         let limit = SystemTime::now().checked_sub(keep).unwrap_or(SystemTime::UNIX_EPOCH);
@@ -234,7 +241,7 @@ impl Store {
             let Some(record) = self.load(id) else { continue };
             if self.changed(&record).is_some() {
                 unsent.push((record, lock));
-            } else if is_old {
+            } else if is_old && !record.is_declined {
                 self.remove(id, lock);
             }
         }

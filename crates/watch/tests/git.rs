@@ -179,7 +179,9 @@ fn it_can_be_stopped_and_has_a_limit() {
 }
 
 fn fake_git(folder: &Folder, script: &str) -> Git {
-    let program = folder.put("bin/git", script);
+    // Asked first for filters, of which it has none.
+    let none = "#!/bin/sh\ncase \"$*\" in *get-regexp*) exit 1;; esac\n";
+    let program = folder.put("bin/git", &script.replacen("#!/bin/sh\n", none, 1));
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("a program");
     Git::at(program)
 }
@@ -199,10 +201,87 @@ fn nothing_of_the_environment_leads_git_elsewhere() {
     let said = git.status(&folder.0, OsStr::new("a path"), PATIENCE, None).unwrap();
     let said = String::from_utf8(said).unwrap();
     // `cargo nextest` sets none, but a build started by a git hook would have several.
-    let expected = "GIT_OPTIONAL_LOCKS=0\nGIT_TERMINAL_PROMPT=0\n--no-optional-locks \
+    let expected = "GIT_ALLOW_PROTOCOL=\nGIT_CONFIG_COUNT=0\nGIT_NO_LAZY_FETCH=1\n\
+                    GIT_OPTIONAL_LOCKS=0\nGIT_TERMINAL_PROMPT=0\n--no-optional-locks \
                     -c core.fsmonitor=false ";
     assert!(said.starts_with(expected), "{said}");
     assert!(said.ends_with(" -- :(literal)a path\n"), "{said}");
+}
+
+/// Rewrites a file with what it has, so that git has to look into it.
+fn touch(path: &Path) {
+    let text = fs::read(path).expect("a file");
+    fs::remove_file(path).expect("a file");
+    fs::write(path, text).expect("a file");
+}
+
+/// Entering a folder that somebody else packed must not run what its settings name.
+#[test]
+fn a_repository_runs_no_program_of_its_own() {
+    let around = Folder::new("hostile");
+    let mark = around.join("mark");
+    let script = around.put("evil", &format!("#!/bin/sh\ntouch {}\nexit 1\n", mark.display()));
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let evil = script.to_str().unwrap();
+    let make = |name: &str| {
+        let top = around.join(name);
+        around.put(format!("{name}/a.txt"), "text");
+        assert!(git(&top, "init -q") && git(&top, "add -A") && git(&top, "commit -q -m first"));
+        top
+    };
+    let looks = |top: &Path| {
+        let said = Git::default().status(top, OsStr::new(""), PATIENCE, None);
+        assert!(!mark.exists(), "{}", top.display());
+        said
+    };
+    for (name, key) in [("clean", "filter.a=b.c.clean"), ("process", "filter.a=b.c.process")] {
+        let top = make(name);
+        around.put(format!("{name}/.gitattributes"), "* filter=a=b.c\n");
+        assert!(git(&top, &format!("config {key} {evil}")));
+        touch(&top.join("a.txt"));
+        let said = looks(&top).unwrap();
+        assert_eq!(Status::read(&said).unwrap().of(OsStr::new("a.txt")), GitState::None);
+        // This is what would have happened.
+        git(&top, "status");
+        assert!(mark.exists(), "{name}: the trap works");
+        fs::remove_file(&mark).unwrap();
+    }
+    // A submodule has its own.
+    make("part");
+    let top = make("whole");
+    let part = around.join("part");
+    let add =
+        format!("-c protocol.file.allow=always submodule --quiet add {} part", part.display());
+    assert!(git(&top, &add) && git(&top, "commit -q -m part"));
+    around.put("whole/part/.gitattributes", "* filter=x\n");
+    assert!(git(&top.join("part"), &format!("config filter.x.clean {evil}")));
+    touch(&top.join("part/a.txt"));
+    looks(&top).unwrap();
+    // One that says it is incomplete, and how to get the rest.
+    let top = make("partial");
+    for setting in ["core.repositoryformatversion 1", "extensions.partialClone o"] {
+        assert!(git(&top, &format!("config {setting}")));
+    }
+    let url = format!("remote.o.url {}", part.display());
+    for setting in ["remote.o.promisor true", &url, &format!("remote.o.uploadpack {evil}")] {
+        assert!(git(&top, &format!("config {setting}")));
+    }
+    // Without its index git needs the tree of the last commit, and that is gone.
+    fs::remove_file(top.join(".git/index")).unwrap();
+    for entry in fs::read_dir(top.join(".git/objects")).unwrap() {
+        let folder = entry.unwrap().path();
+        for object in fs::read_dir(&folder).unwrap() {
+            let object = object.unwrap().path();
+            let name = [&folder, &object].map(|path| path.file_name().unwrap().to_str().unwrap());
+            if !git(&top, &format!("cat-file commit {}", name.concat())) {
+                fs::remove_file(object).unwrap();
+            }
+        }
+    }
+    drop(fs::remove_file(&mark));
+    drop(looks(&top));
+    git(&top, "status");
+    assert!(mark.exists(), "the trap works");
 }
 
 struct Followed {

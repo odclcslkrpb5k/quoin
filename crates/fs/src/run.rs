@@ -1,6 +1,6 @@
 //! Running an operation on several files: the questions, the progress, and the way to stop.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -91,7 +91,9 @@ pub(crate) struct Run<'a> {
     pub(crate) done: u64,
     total: u64,
     /// Device and inode of a file with other names, and where its first copy is.
-    pub(crate) links: HashMap<(u64, u64), PathBuf>,
+    pub(crate) links: HashMap<(u64, u64), (PathBuf, Details)>,
+    /// Device and inode of the folders made: what is in them is no source.
+    pub(crate) made: HashSet<(u64, u64)>,
     /// During a move between disks: what was copied, as it was listed.
     pub(crate) copied: Option<HashMap<PathBuf, Listed>>,
     pub(crate) flushes: u32,
@@ -114,6 +116,7 @@ impl<'a> Run<'a> {
             done: 0,
             total: 0,
             links: HashMap::new(),
+            made: HashSet::new(),
             copied: None,
             flushes: 0,
             buffer: Vec::new(),
@@ -210,12 +213,18 @@ pub(crate) fn too_deep() -> Error {
     Error::new(Kind::Failed, "Folder structure is too deep")
 }
 
-/// Is `inner` the same folder as `outer`, or inside it?
+/// Is `inner` the same folder as `outer`, or inside it? By what the folders are, since one can be found
+/// under several paths.
 fn is_within(inner: &Path, outer: &Path) -> bool {
-    match (std::fs::canonicalize(inner), std::fs::canonicalize(outer)) {
-        (Ok(inner), Ok(outer)) => inner.starts_with(outer),
-        _ => false,
-    }
+    let (Ok(inner), Ok(outer)) = (std::fs::canonicalize(inner), sys::state(outer)) else {
+        return false;
+    };
+    inner.ancestors().any(|folder| sys::state(folder).is_ok_and(|one| one.is_same_file(&outer)))
+}
+
+pub(crate) fn inside_itself(path: &Path) -> Error {
+    let text = format!("Can't put \"{}\" inside itself", path.display());
+    Error::new(Kind::InvalidArgument, text)
 }
 
 /// What makes it pointless to begin.
@@ -236,8 +245,7 @@ fn refusal(source: &dyn Source, job: Job<'_>, sources: &[PathBuf]) -> Option<Err
     }
     let is_folder = |path: &Path| sys::state_at(CWD, path).is_ok_and(|details| details.is_folder());
     let itself = sources.iter().find(|path| is_folder(path) && is_within(into, path))?;
-    let text = format!("Can't put \"{}\" inside itself", itself.display());
-    Some(Error::new(Kind::InvalidArgument, text))
+    Some(inside_itself(itself))
 }
 
 /// Does `job` with `sources`, whole paths of the machine that `source` is.

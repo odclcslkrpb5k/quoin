@@ -138,6 +138,8 @@ gbk_edit_record_save (const char *cache, const GbkEditRecord *r, GError **error)
   g_key_file_set_string (kf, GROUP, "App", r->app);
   put_token (kf, "Base", &r->base);
   put_token (kf, "Synced", &r->synced);
+  if (r->declined)
+    g_key_file_set_boolean (kf, GROUP, "Declined", true);
   gsize len;
   g_autofree char *text = g_key_file_to_data (kf, &len, nullptr);
   g_autofree char *path = side_file (cache, r->id, ".ini");
@@ -176,6 +178,7 @@ gbk_edit_record_load (const char *cache, const char *id, GError **error)
   r->uid = (uint32_t) uid;
   if (!get_token (kf, "Base", &r->base, error) || !get_token (kf, "Synced", &r->synced, error))
     return nullptr;
+  r->declined = g_key_file_has_key (kf, GROUP, "Declined", nullptr);
   return g_steal_pointer (&r);
 }
 
