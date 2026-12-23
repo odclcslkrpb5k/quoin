@@ -292,8 +292,8 @@ impl Quoin {
         let (Some(window), Some(ui)) = (self.properties.get(&id), program.window(id)) else {
             return Ok(());
         };
-        let changed = window.permissions.as_ref().filter(|permissions| permissions.is_changed());
-        let Some(permissions) = changed else { return Ok(()) };
+        // The button can be pressed only if there is something to apply.
+        let Some(permissions) = &window.permissions else { return Ok(()) };
         ui.set_enabled(window.parts.apply, false)?;
         let task = Task::SetPermissions { what: window.place.clone(), rwx: permissions.bits() };
         // When that has ended, well or not, what the file has now is read.

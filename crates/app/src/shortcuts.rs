@@ -37,6 +37,10 @@ pub enum Command {
     /// By name, by date, by size, and again.
     NextSort,
     MainMenu,
+    /// Tries to reach the folder's machine again.
+    Retry,
+    /// Logs in to it in a terminal.
+    LogIn,
     /// The menu for the folder that is shown.
     FolderMenu,
 }

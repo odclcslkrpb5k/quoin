@@ -40,8 +40,16 @@ const PROGRAM: Limits = Limits { time: Duration::from_secs(120), bytes: 1 << 20 
 const TOLD: &str = ".Code30";
 
 /// Names a device for as long as it is there. Never used again for another one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceId(u64);
+
+impl DeviceId {
+    /// The device with this number.
+    #[must_use]
+    pub const fn new(number: u64) -> Self {
+        Self(number)
+    }
+}
 
 /// Something to open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,7 +157,7 @@ impl Known {
             let id = old.iter().position(is_same).map(|at| old.swap_remove(at).0);
             let id = id.unwrap_or_else(|| {
                 self.last = self.last.saturating_add(1);
-                DeviceId(self.last)
+                DeviceId::new(self.last)
             });
             self.all.push((id, volume));
         }

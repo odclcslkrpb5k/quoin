@@ -12,12 +12,16 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use app::{Clock, Icons, Message, Quoin, Setup, Sorry, Underway};
 use base::lock;
 use client::{Machines, Ssh, Times};
-use desktop::{Folders, IconTheme, load_config, load_types};
+use desktop::{
+    Devices, Folders, IconTheme, SYSTEM_BUS, SystemNews, SystemWatch, load_config, load_types,
+    session_address,
+};
 use logic::{Place, Select, parse_selects};
 use paranoid_ui::{Options, Proxy, UiError, run};
 
@@ -30,6 +34,8 @@ const BUILD: &str = match option_env!("GBK_VERSION") {
 const APP_ID: &str = "io.github.odclcslkrpb5k.Quoin";
 /// The theme that every other falls back to.
 const THEME: &str = "hicolor";
+/// The desktop's services are asked only once the first window is there. As long as in the C version.
+const SERVICES_DELAY: Duration = Duration::from_millis(300);
 
 /// Says `what` on standard error. When that is gone too, there is nobody to tell.
 fn say(what: &str) {
@@ -53,6 +59,34 @@ fn starts(args: &[OsString], current: &Path) -> Result<Vec<Select>, String> {
                   (each in a window on its folder)\n       quoin-next --version"
             .to_owned()),
     }
+}
+
+/// Watches the desktop's devices and the system, from a thread that lasts as long as the program:
+/// asking them may take a while. Without them there are no devices, and lost connections come back by
+/// themselves, only later.
+fn watch_services(folders: Folders, machines: Arc<Machines>, proxy: Proxy<Message>) {
+    let watch = move || {
+        thread::sleep(SERVICES_DELAY);
+        // If the program has ended, nobody wants to know.
+        let up = proxy.clone();
+        let system = SystemWatch::new(Path::new(SYSTEM_BUS), move |news| match news {
+            SystemNews::Sleeping => machines.close_all(),
+            SystemNews::NetworkUp => drop(up.send(Message::NetworkUp)),
+        });
+        let news = proxy.clone();
+        let devices = session_address(&|name| std::env::var_os(name)).and_then(|address| {
+            let tell = move |what| drop(news.send(Message::DriveNews(what)));
+            Devices::watch(&address, &folders, tell).ok()
+        });
+        if let Some(devices) = devices {
+            drop(proxy.send(Message::Drives(Arc::new(devices))));
+        }
+        let Ok(_system) = system else { return };
+        loop {
+            thread::park();
+        }
+    };
+    drop(thread::Builder::new().name("services".to_owned()).spawn(watch));
 }
 
 fn main() -> ExitCode {
@@ -114,6 +148,7 @@ fn main() -> ExitCode {
     let ended = catch_unwind(AssertUnwindSafe(|| {
         run(Options::new(APP_ID), |program| {
             *lock(&proxy) = Some(program.proxy());
+            watch_services(setup.folders.clone(), Arc::clone(&setup.machines), program.proxy());
             let mut quoin = Quoin::new(setup);
             quoin.follow_desktop(program);
             for start in starts {

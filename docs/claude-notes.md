@@ -923,8 +923,10 @@ naming (rename, create, save pasted, delete), pasting, words (texts of jobs), un
 THIRD PART: properties (reads on a thread of its own, peer::info for files here; again after each job of its window; asked = nth reading)
 and choosing (Open With > Other…, and what nothing opens: the current default first, recommended ones bold, then all).
 As in GIO, an application chosen ONCE for a type that had none opens it from then on: it is the only one associated.
-Not done yet: Devices in the menu. Also: status of remote folders (log in, reconnect),
-editing remote files, drives, drag and drop.
+FOURTH PART: drives (menu, password and choice windows; trait Drives stands between Quoin and desktop::Devices so that tests need no bus;
+a question closed by anybody is answered with Cancel in cancel_unanswered), Trouble in window.rs (the line "Can't reach…"),
+main::watch_services (300 ms after the start: devices, sleep closes connections, a network retries them).
+Not done yet: opening and editing remote files, drag and drop.
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
 MEASURE on the desktop again, wheel included (ask first).
 A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version

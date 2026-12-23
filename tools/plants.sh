@@ -129,5 +129,7 @@ plant_ends_with_its_window() { sed -i 's/            .belongs_to(job.owner)/    
 plant_asks_nobody_for_ever() { sed -i 's/filter(|entry| entry.is_asking)/filter(|entry| entry.is_cancelled)/' crates/app/src/underway.rs; }
 plant_back_at_the_end() { sed -i 's/history: tab.history, at });/history: tab.history, at: 9 });/' crates/app/src/window.rs; }
 plant_cancelled_in_vain() { sed -i 's/while connection.state() == State::Connecting {/while connection.state() == State::Connecting \&\& host.as_str().len() > 4096 {/' crates/client/src/job.rs; }
-plant_applied_too_soon() { sed -i 's/let changed = window.permissions.as_ref().filter(|permissions| permissions.is_changed());/let changed = window.permissions.as_ref();/' crates/app/src/properties.rs; }
+plant_applied_too_soon() { sed -i 's/ui.set_enabled(self.parts.apply, permissions.is_changed())/ui.set_enabled(self.parts.apply, permissions.locked.is_none())/' crates/app/src/properties.rs; }
 plant_once_is_always() { sed -i 's/choose(app, name, is_default)/choose(app, name, is_default || !name.is_empty())/' crates/app/src/choosing.rs; }
+plant_waits_for_no_answer() { sed -i 's/            if !is_open {/            if !is_open \&\& hand_is_deaf {/; s/let Some(hand) = &self.drives.hand else { return };/let Some(hand) = \&self.drives.hand else { return };\n        let hand_is_deaf = self.windows.is_empty();/' crates/app/src/drives.rs; }
+plant_stays_on_the_stick() { sed -i 's/tab.place.is_under(&root)/tab.place == root/' crates/app/src/drives.rs; }

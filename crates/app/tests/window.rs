@@ -10,10 +10,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use app::{Clock, Icons, Message, News, Quoin, Seen, Setup, Underway};
-use base::lock;
-use client::{Machines, Met, Ssh, State, Times};
-use desktop::{Folders, load_config, load_types};
+use app::{Clock, DriveAct, Drives, Icons, Message, News, Quoin, Seen, Setup, Underway};
+use base::{Error, Kind, lock};
+use client::{Ended, Machines, Met, Ssh, State, Times};
+use desktop::{
+    Device, DeviceId, DeviceNews, End, Folders, Question, Removal, Reply, load_config, load_types,
+};
 use logic::{Host, Place};
 use paranoid_ui::theme::CLASSIC;
 use paranoid_ui::{
@@ -100,6 +102,7 @@ fn furnish(root: &Path, config: &str) {
     fs::write(share.join("applications/viewer.desktop"), app).expect("written");
     let defaults = "[Default Applications]\ntext/plain=viewer.desktop\n";
     fs::write(root.join("home/.config/mimeapps.list"), defaults).expect("written");
+    let config = config.replace("TERMINAL", &note.display().to_string());
     fs::write(root.join("home/.config/quoin/quoin.conf"), config).expect("written");
 }
 
@@ -1304,4 +1307,204 @@ fn folders_without_room_are_behind_a_button() {
     desk.wait_at(id, &Place::here("/".as_ref()).expect("a place"));
     assert!(desk.path(id).starts_with("[File System]|"), "{}", desk.path(id));
     assert!(desk.path(id).ends_with("|…"), "{}", desk.path(id));
+}
+
+#[test]
+fn a_machine_that_cant_be_reached_is_said() {
+    let config = "[General]\nTerminalRun=TERMINAL %c\n";
+    let mut desk = Desk::with_config(&["a.txt"], config);
+    let id = desk.open(".");
+    let host = Host::new("ws").expect("a name");
+    let there = Place::there(&host, "/data".as_ref()).expect("a place");
+    desk.quoin.open(&mut desk.program, &there, Vec::new()).expect("a window");
+    let far = *desk.program.windows().last().expect("a window");
+    desk.step();
+    assert_eq!(desk.seen(far).status, "Connecting to ws…");
+    // While all is well, there is nothing to press.
+    desk.press(far, 'l');
+    let ran = desk.root.join("note.ran");
+    let lose = |desk: &mut Desk, needs_login| {
+        let error = Error::new(Kind::Failed, "Permission denied");
+        let news = News::Lost(Ended { error, needs_login });
+        let news = Message::News { window: far, visit: 1, news };
+        desk.program.proxy().send(news).expect("a program");
+        desk.step();
+    };
+    lose(&mut desk, false);
+    assert_eq!(desk.seen(far).status, "Disconnected from ws. Reconnecting…");
+    desk.keep("trouble");
+    desk.press(far, 'l');
+    assert!(!ran.exists(), "logging in doesn't help there");
+    lose(&mut desk, true);
+    desk.press(far, 'l');
+    desk.wait("a terminal", |_| ran.exists());
+    let text = fs::read_to_string(&ran).expect("its note");
+    assert!(text.contains("ws"), "{text}");
+    assert_eq!(desk.seen(id).place, desk.place("."), "the other window has nothing to do with it");
+}
+
+/// Stands for the desktop's devices: notes what it is told to do.
+#[derive(Debug, Default)]
+struct Hand(Mutex<Vec<String>>);
+
+impl Drives for Hand {
+    fn act(&self, id: DeviceId, act: DriveAct) -> bool {
+        lock(&self.0).push(format!("{act:?} {id:?}"));
+        true
+    }
+
+    fn reply(self: Arc<Self>, _: DeviceId, reply: Reply) {
+        let reply = match reply {
+            Reply::Password { user, domain, password, is_kept } => {
+                format!("{user}/{domain}/{password}/{is_kept}")
+            }
+            Reply::Choice(_) | Reply::Cancel => format!("{reply:?}"),
+        };
+        lock(&self.0).push(reply);
+    }
+}
+
+const STICK: DeviceId = DeviceId::new(7);
+
+impl Desk {
+    fn tell(&mut self, message: Message) {
+        self.program.proxy().send(message).expect("a program");
+        self.step();
+    }
+
+    fn news(&mut self, news: DeviceNews) {
+        self.tell(Message::DriveNews(news));
+    }
+
+    /// A stick, mounted at this folder or not.
+    fn plug_in(&mut self, root: Option<PathBuf>) -> Arc<Hand> {
+        let hand = Arc::new(Hand::default());
+        let drives: Arc<dyn Drives> = Arc::<Hand>::clone(&hand);
+        self.tell(Message::Drives(drives));
+        let stick = Device {
+            id: STICK,
+            name: "STICK".to_owned(),
+            can_open: true,
+            can_unmount: root.is_some(),
+            root,
+            removal: Some(Removal::PowerOff),
+        };
+        self.news(DeviceNews::List(vec![stick]));
+        hand
+    }
+
+    /// Chooses the nth thing to do with the stick, in the window's menu.
+    fn with_stick(&mut self, id: WindowId, number: usize) {
+        let menu = self.seen(id).main_menu;
+        let rect = self.program.window(id).expect("open").rect(menu).expect("a button");
+        self.click(id, Point::new(rect.center(1), rect.middle(1)), MouseButton::Left);
+        assert!(self.has_menu(id));
+        self.letters(id, "d");
+        self.key(id, Key::Right, PLAIN);
+        // Behind the file system.
+        self.key(id, Key::Down, PLAIN);
+        self.key(id, Key::Right, PLAIN);
+        self.choose(id, number);
+        self.step();
+    }
+}
+
+fn done(hand: &Hand) -> Vec<String> {
+    std::mem::take(&mut *lock(&hand.0))
+}
+
+#[test]
+fn a_stick_is_opened_and_let_go() {
+    let mut desk = Desk::new(&["stick/", "stick/deep/", "other/"]);
+    let stick = desk.files().join("stick");
+    let hand = desk.plug_in(None);
+    let id = desk.open(".");
+    desk.with_stick(id, 0);
+    assert_eq!(done(&hand), ["Open DeviceId(7)"]);
+    desk.news(DeviceNews::Ended(STICK, End::Opened(stick.clone())));
+    let place = desk.place("stick");
+    desk.wait_at(id, &place);
+    // Every tab in it leaves before it goes, wherever it was in it.
+    desk.key(id, Key::Char('t'), CTRL);
+    desk.wait_at(id, &place);
+    desk.select(id, "deep");
+    desk.key(id, Key::Enter, PLAIN);
+    let deep = desk.place("stick/deep");
+    desk.wait_at(id, &deep);
+    let hand = desk.plug_in(Some(stick.clone()));
+    desk.with_stick(id, 2);
+    assert_eq!(done(&hand), ["Remove DeviceId(7)"]);
+    desk.news(DeviceNews::Leaving(stick));
+    let root = desk.place(".");
+    desk.wait_at(id, &root);
+    assert_eq!(desk.seen(id).tabs, [root.clone(), root]);
+    let error = Error::new(Kind::Failed, "It is busy");
+    desk.news(DeviceNews::Ended(STICK, End::Failed(error)));
+    let dialog = desk.dialog("Couldn't remove the device");
+    desk.press(dialog, 'o');
+    // One that the user knows of already isn't said again.
+    desk.with_stick(id, 1);
+    desk.news(DeviceNews::Ended(STICK, End::Told));
+    assert_eq!(desk.program.windows(), [id]);
+}
+
+#[test]
+fn a_password_is_asked_for_and_given_or_not() {
+    let mut desk = Desk::new(&[]);
+    let hand = desk.plug_in(None);
+    let id = desk.open(".");
+    let ask = |user: Option<&str>| {
+        let question = Question::Password {
+            text: "Enter a passphrase to unlock the volume".to_owned(),
+            user: user.map(str::to_owned),
+            domain: None,
+            can_be_kept: true,
+        };
+        DeviceNews::Ask(STICK, question)
+    };
+    desk.with_stick(id, 0);
+    desk.news(ask(None));
+    let dialog = desk.dialog("Password");
+    desk.letters(dialog, "sesame");
+    desk.keep("password");
+    desk.press(dialog, 'r');
+    desk.press(dialog, 'n');
+    assert_eq!(done(&hand), ["Open DeviceId(7)", "//sesame/true"]);
+    assert!(!desk.program.is_open(dialog));
+    // It was wrong. Escape, and it is given up.
+    desk.news(ask(Some("me")));
+    let dialog = desk.dialog("Password");
+    desk.key(dialog, Key::Escape, PLAIN);
+    desk.step();
+    assert_eq!(done(&hand), ["Cancel"]);
+    // Nobody wants it any more: closed, and not answered.
+    desk.news(ask(None));
+    let dialog = desk.dialog("Password");
+    desk.news(DeviceNews::Unask(STICK));
+    assert!(!desk.program.is_open(dialog));
+    desk.step();
+    assert_eq!(done(&hand), Vec::<String>::new());
+    // The window that it is for closes, and so does the question.
+    desk.news(ask(None));
+    let second = desk.open(".");
+    desk.program.close(id);
+    desk.step();
+    desk.step();
+    assert_eq!(done(&hand), ["Cancel"]);
+    // Another question for a window that is gone is not even shown.
+    let choices = vec!["Unmount Anyway".to_owned(), "Cancel".to_owned()];
+    let question = Question::Choice { text: "It is in use".to_owned(), choices };
+    desk.news(DeviceNews::Ask(STICK, question.clone()));
+    assert_eq!(done(&hand), ["Cancel"]);
+    assert_eq!(desk.program.windows(), [second]);
+    desk.news(DeviceNews::Ended(STICK, End::Told));
+    // One of several.
+    desk.with_stick(second, 1);
+    desk.news(DeviceNews::Ask(STICK, question));
+    let dialog = desk.dialog("Device");
+    desk.key(dialog, Key::Tab, PLAIN);
+    desk.key(dialog, Key::Enter, PLAIN);
+    let given = done(&hand);
+    assert_eq!(given.first().map(String::as_str), Some("Remove DeviceId(7)"));
+    assert!(given.get(1).is_some_and(|reply| reply.starts_with("Choice")), "{given:?}");
 }

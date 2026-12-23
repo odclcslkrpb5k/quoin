@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use base::{Choice, Error, GitFolder};
 use client::{Ended, Report, State};
-use desktop::App;
+use desktop::{App, DeviceId, DeviceNews};
 use details::{Class, Right};
 use logic::{Action, Host, Item, Place, SortBy};
 use paranoid_ui::{Got, LaunchToken, Rect, TabId, WindowId};
 use view::Update;
 
+use crate::drives::{DriveAct, Drives};
 use crate::path_bar::Crumb;
 use crate::properties::Known;
 use crate::shortcuts::Command;
@@ -86,6 +87,16 @@ pub enum Message {
     /// A box of the permissions was ticked, or not any more.
     Permit(Class, Right, bool),
     ApplyPermissions,
+    /// Devices can be used from now on.
+    Drives(Arc<dyn Drives>),
+    /// Something about devices has changed, or ended.
+    DriveNews(DeviceNews),
+    /// From the menu.
+    Drive(DeviceId, DriveAct),
+    /// The window that asks something about a device has its answer: the nth choice.
+    DriveAnswered(usize),
+    /// There is a network again: what was lost may be there.
+    NetworkUp,
     /// The selected application is the one.
     AppChosen,
     /// Something was read: there is nothing to do.

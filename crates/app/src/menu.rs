@@ -9,6 +9,7 @@ use logic::{
 };
 use paranoid_ui::{Menu, MenuItem};
 
+use crate::drives::Known;
 use crate::message::{Act, Chosen, Message};
 use crate::shortcuts::Command;
 use crate::window::Showing;
@@ -145,6 +146,7 @@ pub(crate) struct Main<'a> {
     /// There is a closed tab to be had back.
     pub(crate) can_reopen: bool,
     pub(crate) hosts: &'a [Host],
+    pub(crate) drives: &'a Known,
 }
 
 impl Main<'_> {
@@ -168,7 +170,7 @@ impl Main<'_> {
         Menu::new()
             .item(item("New Tab", Command::NewTab).shortcut("Ctrl+T"))
             .item(item("New Window", Command::NewWindow).shortcut("Ctrl+N"))
-            .item(MenuItem::new("Devices", Message::Seen).enabled(false))
+            .item(MenuItem::submenu("Devices", self.drives.menu()))
             .item(MenuItem::submenu("Network", self.network()))
             .separator()
             .item(view("Icons", ViewKind::Icons).shortcut("Ctrl+1"))

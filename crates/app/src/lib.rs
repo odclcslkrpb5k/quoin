@@ -3,6 +3,7 @@
 //! (`client`, `desktop`), and comes back as a [`Message`].
 
 mod choosing;
+mod drives;
 mod files;
 mod history;
 mod icons;
@@ -22,6 +23,7 @@ mod underway;
 mod window;
 mod words;
 
+pub use drives::{DriveAct, Drives};
 pub use files::{Clock, Files};
 pub use icons::Icons;
 pub use message::{Act, Asked, Chosen, Happened, Message, News, PathDid, TabDid};

@@ -56,11 +56,44 @@ pub(crate) struct Showing {
     pub(crate) has_full_path_in_title: bool,
 }
 
+/// Says above the files that their machine can't be reached.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Trouble {
+    row: Id<Row>,
+    why: Id<Label>,
+    log_in: Id<Button<Message>>,
+}
+
+impl Trouble {
+    fn build(ui: &mut Ui<Message>, page: Id<Column>) -> Result<Self, UiError> {
+        let row = ui.add(page, Row::new())?;
+        let why = ui.add_expanding(row, Label::default().bold().shortened(0))?;
+        let log_in = Button::new("Log in in a terminal", Message::Do(Command::LogIn));
+        let log_in = ui.add(row, log_in.letter('l'))?;
+        ui.add(row, Button::new("Retry", Message::Do(Command::Retry)).letter('r'))?;
+        ui.set_visible(row, false)?;
+        Ok(Self { row, why, log_in })
+    }
+
+    fn show(self, ui: &mut Ui<Message>, place: &Place, state: &State) -> Result<(), UiError> {
+        let State::Disconnected { why, needs_login } = state else {
+            return ui.set_visible(self.row, false);
+        };
+        let host = place.host().map(logic::Host::as_str).unwrap_or_default();
+        let text = format!("Can't reach {host}: {why}");
+        ui.set_text(self.why, &text)?;
+        ui.set_tip(self.why, text)?;
+        ui.set_visible(self.log_in, *needs_login)?;
+        ui.set_visible(self.row, true)
+    }
+}
+
 /// One tab.
 #[derive(Debug)]
 pub(crate) struct Tab {
     pub(crate) id: TabId,
     page: Id<Column>,
+    trouble: Trouble,
     pub(crate) files: Id<Files>,
     pub(crate) place: Place,
     /// The deepest folder that it was in: the path goes on to there after going up.
@@ -155,7 +188,7 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let path = ui.add_view(tools, PathBar::default(), PATH_MIN)?;
     let location = ui.add_expanding(tools, Field::new().on_submit(Message::Typed))?;
     ui.set_visible(location, false)?;
-    let edit = ui.add(tools, Button::new("…/", Message::Do(Command::Location)))?;
+    let edit = ui.add(tools, Button::new("Edit", Message::Do(Command::Location)))?;
     ui.set_tip(edit, "Type a location (Ctrl+L)")?;
     let pages = ui.add_expanding(root, Column::new())?;
     let line = ui.add(root, Row::new())?;
@@ -296,6 +329,7 @@ impl FileWindow {
     ) -> Result<TabId, UiError> {
         let bar = self.parts.bar;
         let page = ui.add_expanding(self.parts.pages, Column::new())?;
+        let trouble = Trouble::build(ui, page)?;
         let folder = Folder::new(self.showing.sort_by, self.showing.shows_hidden);
         let files = Files::new(folder, Mode::Compact, Arc::clone(icons), clock.clone());
         let files = ui.add_view(page, files, FILES_MIN)?;
@@ -304,6 +338,7 @@ impl FileWindow {
         let tab = Tab {
             id,
             page,
+            trouble,
             files,
             place: place.clone(),
             deep: place.clone(),
@@ -398,6 +433,7 @@ impl FileWindow {
         let Some(tab) = self.active() else { return Ok(()) };
         let view = ui.view(tab.files)?.view();
         let text = tab.message.clone().unwrap_or_else(|| status(view, &tab.place));
+        let state = view.folder().state().clone();
         let git = view.git();
         let summary = git.error.clone().or_else(|| git.summary.clone());
         let tip = match (&git.error, &git.upstream) {
@@ -409,6 +445,9 @@ impl FileWindow {
         };
         ui.set_text(self.parts.status, &text)?;
         self.said = text;
+        if let Some(tab) = self.active() {
+            tab.trouble.show(ui, &tab.place, &state)?;
+        }
         ui.set_visible(self.parts.git, summary.is_some())?;
         ui.set_text(self.parts.git, &summary.unwrap_or_default())?;
         ui.set_tip(self.parts.git, tip)

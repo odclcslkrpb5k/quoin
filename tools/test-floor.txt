@@ -1,6 +1,6 @@
 app 7
 app::bin/quoin-next 0
-app::window 35
+app::window 38
 base 0
 base::base 8
 client 6

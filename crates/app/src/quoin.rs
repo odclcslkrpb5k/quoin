@@ -14,11 +14,12 @@ use logic::{
     ssh_hosts,
 };
 use paranoid_ui::{
-    App, Id, Launch, LaunchToken, Menu, MenuItem, Program, Rect, TabId, UiError, WindowId,
+    App, Button, Id, Launch, LaunchToken, Menu, MenuItem, Program, Rect, TabId, UiError, WindowId,
 };
 use view::{Folder, Update};
 
 use crate::choosing::Choosing;
+use crate::drives::Known;
 use crate::files::{Clock, Files};
 use crate::icons::Icons;
 use crate::jobs::Shown;
@@ -56,6 +57,7 @@ pub struct Quoin {
     pub(crate) namings: BTreeMap<WindowId, Naming>,
     pub(crate) properties: BTreeMap<WindowId, Properties>,
     pub(crate) choosings: BTreeMap<WindowId, Choosing>,
+    pub(crate) drives: Known,
     pub(crate) jobs: BTreeMap<JobId, Shown>,
 }
 
@@ -67,6 +69,7 @@ pub struct Seen {
     /// The status line's text.
     pub status: String,
     pub files: Id<Files>,
+    pub main_menu: Id<Button<Message>>,
     pub path: Id<PathBar>,
     /// The folders of all tabs, from left to right.
     pub tabs: Vec<Place>,
@@ -103,6 +106,7 @@ impl Quoin {
             namings: BTreeMap::new(),
             properties: BTreeMap::new(),
             choosings: BTreeMap::new(),
+            drives: Known::default(),
             jobs: BTreeMap::new(),
         }
     }
@@ -126,6 +130,7 @@ impl Quoin {
             status: window.said.clone(),
             files: tab.files,
             path: window.parts.path,
+            main_menu: window.parts.main_menu,
             tabs: window.tabs.iter().map(|tab| tab.place.clone()).collect(),
             active: window.active_at(),
         })
@@ -277,6 +282,27 @@ impl Quoin {
             shown.history.leave(was.clone());
         }
         self.visit(program, id, tab, place, names.into_iter().collect())
+    }
+
+    /// Goes on to a folder, so that one can go back.
+    pub(crate) fn go_on(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        place: &Place,
+    ) -> Result<(), UiError> {
+        self.go(program, id, place, &Going::On)
+    }
+
+    /// The same in any tab.
+    pub(crate) fn go_on_in(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+        place: &Place,
+    ) -> Result<(), UiError> {
+        self.go_in(program, id, tab, place, &Going::On)
     }
 
     /// Goes to a folder in the tab that is shown.
@@ -776,6 +802,7 @@ impl Quoin {
             kind: self.kind(&tab.place),
             can_reopen: !window.closed.is_empty(),
             hosts: &self.hosts(),
+            drives: &self.drives,
         };
         ui.open_menu_by(window.parts.main_menu, None, main.menu())
     }
@@ -900,6 +927,19 @@ impl Quoin {
                 let started = self.with_starter(&apps, &[], |with| with.terminal(&here));
                 self.report(program, id, "Terminal", started)
             }
+            Command::Retry => {
+                if let Some(live) = &tab.live {
+                    live.retry();
+                }
+                Ok(())
+            }
+            Command::LogIn => {
+                let Some(host) = here.host() else { return Ok(()) };
+                // The next try comes when the window is used again.
+                let apps = self.applications();
+                let started = self.with_starter(&apps, &[], |with| with.log_in(host));
+                self.report(program, id, "Terminal", started)
+            }
             Command::NewTab => self.open_tab(program, id, &here, Vec::new(), true, None).map(drop),
             Command::CloseTab => {
                 let tab = tab.id;
@@ -1018,6 +1058,7 @@ impl App for Quoin {
         self.namings.retain(|&id, _| program.is_open(id));
         self.properties.retain(|&id, _| program.is_open(id));
         self.choosings.retain(|&id, _| program.is_open(id));
+        self.cancel_unanswered(program);
         match (message, from) {
             (Message::News { window, visit, news }, _) => self.hear(program, window, visit, news),
             (Message::IconsReady, _) => self.redraw_all(program),
@@ -1032,6 +1073,16 @@ impl App for Quoin {
             (Message::Job(job, report), _) => self.job_says(program, job, &report),
             (Message::Known { window, asked, known }, _) => {
                 self.properties_known(program, window, asked, &known)
+            }
+            (Message::Drives(hand), _) => {
+                self.drives.hand = Some(hand);
+                Ok(())
+            }
+            (Message::DriveNews(news), _) => self.drives_say(program, news),
+            (Message::NetworkUp, _) => {
+                let tabs = self.windows.values().flat_map(|window| &window.tabs);
+                tabs.filter_map(|tab| tab.live.as_ref()).for_each(LiveFolder::retry);
+                Ok(())
             }
             (Message::JobIsSlow(job), _) => self.show_job(program, job),
             (Message::CancelJob(job), _) => {
@@ -1084,6 +1135,11 @@ impl Quoin {
             Message::Permit(class, right, on) => self.permit(program, id, class, right, on),
             Message::ApplyPermissions => self.apply_permissions(program, id),
             Message::AppChosen => self.app_chosen(program, id),
+            Message::Drive(device, act) => {
+                self.drive(program, id, device, act);
+                Ok(())
+            }
+            Message::DriveAnswered(choice) => self.drive_answered(program, id, choice),
             Message::News { .. }
             | Message::IconsReady
             | Message::DesktopChanged
@@ -1091,6 +1147,9 @@ impl Quoin {
             | Message::Start { .. }
             | Message::Job(..)
             | Message::Known { .. }
+            | Message::Drives(_)
+            | Message::DriveNews(_)
+            | Message::NetworkUp
             | Message::JobIsSlow(_)
             | Message::CancelJob(_)
             | Message::AnswerJob(..)
