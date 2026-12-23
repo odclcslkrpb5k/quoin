@@ -939,9 +939,13 @@ Real Firefox runs in the quoin-build container on Xvfb with /snap/firefox/curren
 All parts of the window are there now. Firefox drag and drop on the real desktop, both ways: the user says all fine (2026-12-23, 3195fa9).
 Also tried by the user on 2026-12-23, all fine: USB stick (mount, open, copy, unmount), editing over ssh ("Saved…"), scrolling in both views.
 NOT tried on real hardware, and can't be: encrypted stick (the user has none), phone (its USB port is broken). Say so at the switch.
-Left in R4: re-measuring (ask first); maybe an encrypted disk image through udisks in place of the stick (ask first).
+RE-MEASURED on the user's desktop 2026-12-23 (3195fa9; canvas freed at rest; machine busy, load 5-8, so all times are higher than on the 22nd), medians C/Rust:
+names, 1000 files 567/262 ms; wheel step 52/4.2 ms, maximised 49/14; frames in the burst, maximised 23/149 (of 250);
+own memory 1000 files 9.5/3.2 MB, maximised 9.7/3.2; 100k 27.5/21.3, maximised the same. While in use and 1 s after, a maximised window has 7-8 MB more.
+Rust is ahead everywhere now. (One maximised reading of 10.2 of nine: it had been drawn within the last second.)
+ENCRYPTED IMAGE in place of a stick: out/crypt/stick.img (LUKS1 by qemu-img, password quoin-test), attached with `udisksctl loop-setup -f`.
+DETACH it afterwards: `udisksctl loop-delete -b /dev/loopN`.
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
-MEASURE on the desktop again, wheel included (ask first).
 A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version
 queues it, and Cancel waits until ssh gives up: known, not fixed there (it goes with R5).
 Shortcuts come as Message::Shortcut and are ignored while a place is typed; Message::Do is from buttons and menus.
