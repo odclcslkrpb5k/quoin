@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use base::{Error, Kind, lock, to_shown};
+use base::{Error, Kind, lock, to_name, with_unseen};
 use logic::{APP_ANSWER_MAX, APP_ICON_MAX, AppAbout, Pixels};
 use programs::{Limits, capture};
 use watch::Stop;
@@ -59,6 +59,9 @@ struct Finder {
     tell: Box<dyn Fn(Label) + Send + Sync>,
 }
 
+/// The helper's exit status for a file that isn't an `AppImage`.
+const NOTHING: i32 = 1;
+
 /// Finds labels until it is dropped. Costs nothing before the first is wanted.
 pub struct Labels {
     finder: Arc<Finder>,
@@ -92,13 +95,18 @@ impl Finder {
         head
     }
 
-    /// The helper's answer. Empty if it can't read the file: that is worth knowing as well.
+    /// The helper's answer. Empty if the file has none, which is worth knowing as well; an error if
+    /// that is unknown: the helper didn't get to say so, or can't open the file now.
     fn ask(&self, path: &Path) -> Result<Vec<u8>, Error> {
+        drop(std::fs::File::open(path).map_err(|why| Error::new(Kind::Failed, why.to_string()))?);
         let mut command = Command::new(&self.helper);
         command.arg(path).arg(APP_ICON_MAX.to_string());
         let output = capture(&mut command, LIMITS, Some(&self.stop))?;
-        let is_answer = output.status.success() && AppAbout::parse(&output.out).is_some();
-        Ok(if is_answer { output.out } else { Vec::new() })
+        match output.status.code() {
+            Some(0) if AppAbout::parse(&output.out).is_some() => Ok(output.out),
+            Some(0 | NOTHING) => Ok(Vec::new()),
+            Some(_) | None => Err(Error::new(Kind::Failed, "The helper didn't answer")),
+        }
     }
 
     fn keep(&self, path: &Path, bytes: &[u8]) -> Result<(), Error> {
@@ -122,12 +130,8 @@ impl Finder {
                 return about;
             }
         }
-        let answer = match self.ask(&file.path) {
-            Ok(answer) => answer,
-            Err(why) if why.kind == Kind::Cancelled => return AppAbout::default(),
-            // Too slow or too long, as it will be the next time.
-            Err(_) => Vec::new(),
-        };
+        // It may be known the next time.
+        let Ok(answer) = self.ask(&file.path) else { return AppAbout::default() };
         // Without a place for it, it is asked again.
         drop(self.keep(&kept_at, &[head.as_slice(), &answer].concat()));
         AppAbout::parse(&answer).unwrap_or_default()
@@ -142,8 +146,9 @@ impl Finder {
             if self.stop.is_set() {
                 return;
             }
-            let name = file.path.file_name().map(|name| to_shown(name.as_bytes()));
+            let name = file.path.file_name().map(|name| to_name(name.as_bytes()));
             let text = about.label(&name.unwrap_or_default());
+            let text = text.map(|text| with_unseen(&text).into_owned());
             let icon = about.icon.map(|icon| icon.in_square(side));
             (self.tell)(Label { file, text, icon });
         }

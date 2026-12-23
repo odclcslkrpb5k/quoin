@@ -2,8 +2,9 @@
 //! the program in it.
 
 use std::path::Path;
+use std::process::{Command, Stdio};
 
-use base::{Error, Kind};
+use base::{Error, Kind, to_shown};
 
 use crate::Ssh;
 
@@ -45,11 +46,30 @@ fn read(serve: Option<&Path>) -> Result<Vec<u8>, Error> {
     Ok(program)
 }
 
+/// Refuses to send another build than ours: it would never be the one that is asked for. After an
+/// update, this program may still be the old one. Read first and asked then: else it could change in
+/// between. One that doesn't say what it is is found out over there.
+fn check_build(ssh: &Ssh) -> Result<(), Error> {
+    let said = ssh.serve.as_ref().and_then(|path| {
+        let said = Command::new(path).arg("--version").stdin(Stdio::null()).output();
+        said.ok().filter(|said| said.status.success())
+    });
+    let said = said.map(|said| to_shown(&said.stdout)).unwrap_or_default();
+    match said.strip_prefix("quoin-serve ").and_then(|rest| rest.split_whitespace().next()) {
+        Some(build) if build != ssh.build => {
+            let text = "Quoin was updated while it ran. Close all its windows and start it again";
+            Err(Error::new(Kind::Failed, text))
+        }
+        Some(_) | None => Ok(()),
+    }
+}
+
 /// The script, for any POSIX shell. The program gets a temporary name, and its own once all of it is
 /// there: if the connection breaks before, what puts it there never arrives. Nothing in the script
 /// comes from anywhere but this program. ssh sees to it that nothing is changed on the way.
 pub(crate) fn script(ssh: &Ssh) -> Result<Vec<u8>, Error> {
     let program = read(ssh.serve.as_deref())?;
+    check_build(ssh)?;
     let (folder, build, size) = (ssh.folder_there(), &ssh.build, program.len());
     let mut script = format!(
         "set -eu\n\

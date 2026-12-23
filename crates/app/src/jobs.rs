@@ -54,7 +54,7 @@ impl Bar {
         } else {
             ui.set_progress(self.progress, far.done, far.total)?;
         }
-        ui.set_text(self.current, &base::to_shown(far.current.as_encoded_bytes()))
+        ui.set_text(self.current, &base::to_name(far.current.as_encoded_bytes()))
     }
 }
 

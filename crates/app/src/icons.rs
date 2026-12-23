@@ -12,8 +12,11 @@ use std::thread;
 
 use base::{Error, lock};
 use desktop::{Folders, IconTheme};
-use logic::{Pixels, TypeId, TypeTable};
+use logic::{Pixels, Place, TypeId, TypeTable};
 use paranoid_ui::{Image, Size, from_png};
+use view::Row;
+
+use crate::apps::{AppLook, AppReader, Apps};
 
 /// For a type that has no picture of its own.
 const LAST_RESORT: &str = "text-x-generic";
@@ -49,6 +52,7 @@ struct Finder {
 pub struct Icons {
     finder: Arc<Finder>,
     wants: Sender<Vec<Wanted>>,
+    apps: Option<Apps>,
 }
 
 impl fmt::Debug for Icons {
@@ -171,20 +175,23 @@ impl Icons {
         name: &str,
         folders: &Folders,
         types: Arc<TypeTable>,
-        tell: impl Fn() + Send + 'static,
+        reader: &AppReader,
+        tell: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let finder = Arc::new(Finder {
             folders: folders.clone(),
             types,
             store: Mutex::new(Store { name: name.to_owned(), theme: None, kept: HashMap::new() }),
         });
+        let tell: Arc<dyn Fn() + Send + Sync> = Arc::new(tell);
+        let apps = Apps::new(reader, folders, Arc::clone(&tell));
         let (wants, inbox) = channel();
         let on_thread = Arc::clone(&finder);
         let started = thread::Builder::new()
             .name("icons".to_owned())
-            .spawn(move || on_thread.run(&inbox, &tell));
+            .spawn(move || on_thread.run(&inbox, &*tell));
         started.map_err(|why| Error::from_errno(why.raw_os_error().unwrap_or_default()))?;
-        Ok(Self { finder, wants })
+        Ok(Self { finder, wants, apps })
     }
 
     /// Has all icons come from the theme of this name from now on.
@@ -215,6 +222,11 @@ impl Icons {
             // Its thread ends only with this.
             drop(self.wants.send(new));
         }
+    }
+
+    /// What an `AppImage` in `folder` looks like; none for any other file.
+    pub(crate) fn app(&self, folder: &Place, row: &Row, side: u16) -> Option<AppLook> {
+        self.apps.as_ref()?.look(folder, row, side)
     }
 
     /// The icon of a type, if it is there by now.

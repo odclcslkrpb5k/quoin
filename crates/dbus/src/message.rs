@@ -89,7 +89,7 @@ impl Message {
         out.put_all(&start);
         out.put(&Value::U32(length));
         out.put(&Value::U32(self.serial));
-        out.put(&Value::Array(Type::Struct(vec![Type::Byte, Type::Variant]), fields));
+        out.put(&Value::Array(Type::Struct(vec![Type::Byte, Type::Variant]).into(), fields));
         out.align(8);
         out.out.extend(body.out);
         out.out

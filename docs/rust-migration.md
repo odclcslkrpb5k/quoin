@@ -225,3 +225,36 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   old program too. The obvious fix, to return at once, would have left the work in the queue, to be done as soon as the
   machine answered.
 - **Prior art:** at-most-once delivery; Go's advice that a cancelled context doesn't undo what was sent.
+
+## 28. Comparing with the old program can't show the bugs they share
+
+- **Rule:** with 2 and 12. MUST. Administer: a review by somebody who wasn't there.
+- **Claim:** a port that is judged by its predecessor inherits its mistakes with a clean record. Before the switch, have the
+  code that can lose data or be attacked reviewed by a reader who has neither the old code's reasons nor the port's.
+- **Evidence:** 122 made-up runs of file operations, the same in both programs. The review then found, in both: a repository
+  whose own settings had `git status` run a program; Replace with a link to the file that is being replaced, which destroyed
+  it; and a hard link made to a file that had been replaced since.
+
+## 29. A shell's `-e` doesn't reach into `$(…)`
+
+- **Rule:** with SH. MUST. Engineer.
+- **Claim:** bash turns `errexit` off in command substitutions, unless `shopt -s inherit_errexit` or POSIX mode is on. In
+  `folder=$(release) || exit 1`, with a gate inside `release`, a failed gate is a line of output and the function goes on.
+- **Evidence:** a stand-in for the gate that fails: the release was made from the last build and the script exited 0. With
+  the option it exits 1. Checking for the stamp of this very commit afterwards is what else would have caught it.
+
+## 30. Looking at a stranger's repository runs programs
+
+- **Rule:** with BD. MUST. Eliminate, where git allows it.
+- **Claim:** `git status` can start a filter, a submodule's filter or a transport that the repository's own configuration
+  names. A program that only wants to colour a folder overrides those by command line and environment, and has a test in
+  which every such program leaves a mark if it is run.
+- **Prior art:** git's `safe.directory`, which asks who owns it: whoever unpacks an archive owns what is in it.
+
+## 31. A table of parity names tests of the whole
+
+- **Rule:** with 6. MUST. Engineer: the script that compares the lists accepts only tests of the program that the user has.
+- **Claim:** a feature whose parts are all tested can still be missing. "Covered by the library's tests" hides exactly that
+  nothing calls the library.
+- **Evidence:** icons and names from AppImages: found, cached and tested behind the window, never asked for by it. The
+  table had the row, with the parts as its proof. It was seen when a reviewer asked what the names would hide.

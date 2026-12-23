@@ -1,5 +1,7 @@
 //! D-Bus values, their types, and both as bytes.
 
+use std::sync::Arc;
+
 /// How deep a type or a value may go: the specification's limit for arrays and structs together.
 const DEPTH_MAX: u32 = 64;
 /// The specification's limit for a signature.
@@ -23,7 +25,7 @@ pub enum Type {
     /// A file that came beside the message. Quoin asks for none.
     File,
     Variant,
-    Array(Box<Type>),
+    Array(Arc<Type>),
     Struct(Vec<Type>),
     /// In an array only: a dictionary's entry.
     Entry(Box<Type>, Box<Type>),
@@ -49,7 +51,8 @@ pub enum Value {
     /// An array of bytes.
     Bytes(Vec<u8>),
     /// Any other array, with what is in it.
-    Array(Type, Vec<Value>),
+    /// The type is shared: a stranger's message may have very many arrays of a long one.
+    Array(Arc<Type>, Vec<Value>),
     Struct(Vec<Value>),
     Entry(Box<Value>, Box<Value>),
 }
@@ -96,9 +99,9 @@ impl Type {
                 if !key.is_basic() || letters.next() != Some('}') {
                     return None;
                 }
-                Self::Array(Box::new(Self::Entry(Box::new(key), Box::new(value))))
+                Self::Array(Arc::new(Self::Entry(Box::new(key), Box::new(value))))
             }
-            'a' => Self::Array(Box::new(Self::parse(letters, deeper)?)),
+            'a' => Self::Array(Arc::new(Self::parse(letters, deeper)?)),
             '(' => {
                 let mut parts = Vec::new();
                 while !letters.as_str().starts_with(')') {
@@ -192,7 +195,7 @@ impl Value {
             Self::Entry(Box::new(Self::text(name)), Box::new(value.variant()))
         };
         let of = Type::Entry(Box::new(Type::Text), Box::new(Type::Variant));
-        Self::Array(of, all.into_iter().map(entry).collect())
+        Self::Array(Arc::new(of), all.into_iter().map(entry).collect())
     }
 
     fn kind(&self) -> Type {
@@ -211,8 +214,8 @@ impl Value {
             Self::Signature(_) => Type::Signature,
             Self::File(_) => Type::File,
             Self::Variant(_) => Type::Variant,
-            Self::Bytes(_) => Type::Array(Box::new(Type::Byte)),
-            Self::Array(of, _) => Type::Array(Box::new(of.clone())),
+            Self::Bytes(_) => Type::Array(Arc::new(Type::Byte)),
+            Self::Array(of, _) => Type::Array(Arc::clone(of)),
             Self::Struct(parts) => Type::Struct(parts.iter().map(Self::kind).collect()),
             Self::Entry(key, value) => Type::Entry(Box::new(key.kind()), Box::new(value.kind())),
         }
@@ -501,7 +504,7 @@ impl<'a> Reader<'a> {
                 if self.at != end {
                     return None;
                 }
-                Value::Array((**of).clone(), parts)
+                Value::Array(Arc::clone(of), parts)
             }
             Type::Struct(of) => {
                 let parts: Option<Vec<Value>> = of.iter().map(|of| self.get(of, deeper)).collect();
@@ -512,5 +515,23 @@ impl<'a> Reader<'a> {
                 Value::Entry(Box::new(key), Box::new(self.get(value, deeper)?))
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_arrays_share_their_type() {
+        // A thousand empty arrays: each a length, and what brings its first struct to 8 bytes.
+        let mut data = 7996_u32.to_le_bytes().to_vec();
+        data.resize(8000, 0);
+        let of = Type::parse_all("aa(yy)").expect("a type");
+        let value = Reader::new(&data, false).get(&of[0], 0).expect("a value");
+        let Value::Array(of, parts) = value else { panic!("no array: {value:?}") };
+        let Type::Array(inner) = &*of else { panic!("of something else: {of:?}") };
+        assert_eq!(parts.len(), 1000);
+        assert!(Arc::strong_count(inner) >= 1000);
     }
 }

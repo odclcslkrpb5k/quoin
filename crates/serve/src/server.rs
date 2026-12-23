@@ -7,6 +7,7 @@
 //! rather than hold on to what it watches.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::io;
 use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use base::{Error, Kind, Scan};
+use base::{Error, GitFolder, Kind, NAME_MAX, Scan};
 use fs::{Home, Settings};
 use peer::{Asker, Files, Jobs, Outbox};
 use proto::{Hello, Malformed, Message, decode, greeting, next_frame};
@@ -33,8 +34,9 @@ const CHUNK: usize = 64 << 10;
 const IDLE_MAX: Duration = Duration::from_secs(30);
 /// And to no less than this.
 const IDLE_MIN: Duration = Duration::from_millis(100);
-/// How long jobs may take, in the end, to delete their temporary files.
-const JOBS_PATIENCE: Duration = Duration::from_secs(2);
+/// How long jobs may take, in the end, to delete their temporary files, on a slow disk too, and to stop
+/// the programs they run: longer than those are given to end by themselves.
+const JOBS_PATIENCE: Duration = Duration::from_secs(10);
 
 /// Why it ended.
 enum End {
@@ -78,6 +80,26 @@ fn idle_limit() -> Duration {
     set.filter(|set| (IDLE_MIN..=IDLE_MAX).contains(set)).unwrap_or(IDLE_MAX)
 }
 
+/// Without what can't be said. A name on a Windows disk may be longer than any here; it shouldn't take
+/// the others with it.
+fn sendable(mut scan: Scan) -> Scan {
+    let is_short = |name: &OsStr| name.len() <= NAME_MAX;
+    match &mut scan {
+        Scan::Chunk { entries, .. } => entries.retain(|entry| is_short(&entry.name)),
+        Scan::Change { removed, entries, .. } => {
+            removed.retain(|name| is_short(name));
+            entries.retain(|entry| is_short(&entry.name));
+        }
+        Scan::Failed(_) | Scan::Gone => {}
+    }
+    scan
+}
+
+fn sendable_git(mut folder: GitFolder) -> GitFolder {
+    folder.names.retain(|(name, _)| name.len() <= NAME_MAX);
+    folder
+}
+
 impl Server {
     fn new(out: &Arc<Outbox>, home: Home) -> Self {
         let asker = Arc::new(Asker::of_server(Arc::clone(out)));
@@ -106,7 +128,7 @@ impl Server {
         };
         let tell = teller();
         let git = watch_git(folder, Git::default(), move |folder| {
-            tell(&Message::Git { folder, more: false });
+            tell(&Message::Git { folder: folder.map(sendable_git), more: false });
         });
         // Without a thread for it, the folder is shown without git.
         let git = git.ok();
@@ -115,7 +137,7 @@ impl Server {
         let watch = watch_folder(folder, move |scan| {
             let is_change = matches!(scan, Scan::Change { .. });
             let is_last = matches!(scan, Scan::Failed(_) | Scan::Gone);
-            tell(&Message::Scan(scan));
+            tell(&Message::Scan(sendable(scan)));
             // What changes there may change what git says of it.
             if let Some(poker) = poker.as_ref().filter(|_| is_change) {
                 poker.poke();
@@ -156,7 +178,12 @@ impl Server {
             }
             Message::Credit(bytes) => self.files.allow(channel, bytes),
             Message::Remove { session, path } => self.files.remove(channel, session, &path),
-            Message::Sources(sources) => self.jobs.add_sources(channel, sources)?,
+            Message::Sources(sources) => {
+                // On the channel of a session, they are all that it is about.
+                if let Err(sources) = self.files.narrow(channel, sources) {
+                    self.jobs.add_sources(channel, sources)?;
+                }
+            }
             Message::Job(work) => self.jobs.start(channel, work)?,
             Message::Answer { choice, for_all } => self.jobs.answer(channel, choice, for_all),
             Message::Cancel => {
@@ -302,4 +329,45 @@ pub(crate) fn serve(build: &str) -> ExitCode {
     };
     server.end();
     ExitCode::from(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_name_that_cannot_be_said_keeps_no_other_back() {
+        let long = "ж".repeat(200);
+        let entries = [long.as_str(), "a", "b"].map(|name| base::Entry {
+            name: name.into(),
+            kind: base::EntryKind::File,
+            is_link: false,
+            is_unreadable: false,
+            is_executable: false,
+            size: 0,
+            mtime_ns: 0,
+        });
+        let entries = entries.to_vec();
+        let names = |scan: Scan| {
+            let scan = sendable(scan);
+            let (Scan::Chunk { entries, .. } | Scan::Change { entries, .. }) = &scan else {
+                panic!("it became something else: {scan:?}")
+            };
+            let names: Vec<_> = entries.iter().map(|entry| entry.name.clone()).collect();
+            assert_eq!(proto::encode(&mut Vec::new(), 1, &Message::Scan(scan)), Ok(()));
+            names
+        };
+        let whole = Scan::Chunk {
+            is_first: true,
+            is_last: true,
+            is_live: true,
+            free: None,
+            entries: entries.clone(),
+        };
+        assert_eq!(names(whole), ["a", "b"]);
+        assert_eq!(
+            names(Scan::Change { free: None, removed: vec![long.into()], entries }),
+            ["a", "b"]
+        );
+    }
 }

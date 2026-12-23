@@ -51,7 +51,7 @@ fn show(bus: &Bus, note: &Note, replaces: u32) -> Option<u32> {
         Value::text(ICON),
         Value::text(&note.title),
         Value::text(&escaped(&note.text)),
-        Value::Array(Type::Text, Vec::new()),
+        Value::Array(Type::Text.into(), Vec::new()),
         hints,
         // 0: until it is dismissed.
         Value::I32(if note.is_passing { PASSING_MS } else { 0 }),

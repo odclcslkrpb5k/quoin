@@ -513,12 +513,12 @@ git_environment (const GPtrArray *_Nullable settings)
   guint count = settings != nullptr ? settings->len / 2 : 0;
   if (count > 0)
     g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_COUNT=%u", count));
-  for (guint i = 0; i < count; i++)
+  for (size_t i = 0; i < count; i++)
     {
       const char *name = g_ptr_array_index (settings, 2 * i);
       const char *value = g_ptr_array_index (settings, 2 * i + 1);
-      g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_KEY_%u=%s", i, name));
-      g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_VALUE_%u=%s", i, value));
+      g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_KEY_%zu=%s", i, name));
+      g_ptr_array_add (env, g_strdup_printf ("GIT_CONFIG_VALUE_%zu=%s", i, value));
     }
   g_ptr_array_add (env, nullptr);
   return env;

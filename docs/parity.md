@@ -24,6 +24,9 @@ the user to accept.
 | Cancel while ssh connects | after ssh gives up | at once | better |
 | Links, pictures and text dropped from a browser | ignored | saved as a new file, once it has a name, as pasting does | asked for, 2026-12-23 |
 | Tabs as drop targets | no | no | same |
+| Characters in a name that nobody would see, or that turn its direction | drawn as nothing, or obeyed | shown by their number, as `<U+202E>`; not inside emoji, or where a script needs them | better |
+| Emoji in names | the font's | in colour | better |
+| The icon found in an AppImage | kept as a standard thumbnail too, for other programs | kept for Quoin only | |
 
 ## Scenarios
 
@@ -46,7 +49,7 @@ window, of the same code.
 | close-with-selections | `windows_open_and_close` (GTK's order of ending is gone) |
 | git | `names_look_like_their_state` (`view`), `git_is_heard_here_and_there` (`serve`) |
 | views | `hidden_files_the_order_and_the_view_change`, `icons_and_names_are_drawn` |
-| appimages | core: `helper`, `desktop` |
+| appimages | `app_images_have_icons_of_their_own`; core: `helper`, `desktop` |
 | select | `names_that_were_asked_for_are_selected` |
 | paste-content | `what_is_no_file_is_pasted_as_a_new_one`; core: `what_is_pasted_becomes_a_file` |
 | paste-large-again | the toolkit's own gate |

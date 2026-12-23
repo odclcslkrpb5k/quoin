@@ -10,7 +10,7 @@ use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use base::{Error, check_name, to_shown};
+use base::{Error, check_name, to_name};
 
 /// The longest ssh destination that is taken, in bytes.
 const HOST_MAX: usize = 255;
@@ -132,7 +132,7 @@ impl Place {
     /// The last part, to be shown.
     #[must_use]
     pub fn shown_name(&self) -> String {
-        to_shown(self.name().as_bytes())
+        to_name(self.name().as_bytes())
     }
 
     fn is_same_machine(&self, other: &Self) -> bool {
@@ -158,7 +158,7 @@ impl fmt::Display for Place {
         if let Some(host) = &self.host {
             write!(f, "{}:", host.as_str())?;
         }
-        f.write_str(&to_shown(self.path_there()))
+        f.write_str(&to_name(self.path_there()))
     }
 }
 

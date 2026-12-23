@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,19 +18,34 @@ use crate::Outbox;
 
 /// Bytes of a file that may be on the way at once.
 const WINDOW: u32 = 1 << 20;
+const WINDOW_SIZE: usize = 1 << 20;
+/// The most entries of a folder that are taken from the other side, and names of what a job made.
+const NAMES_MAX: usize = 4_000_000;
 /// How often a waiting thread looks whether it was cancelled.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 #[derive(Debug)]
 struct Calls {
     /// Where the answers on each channel go.
-    open: HashMap<u64, Sender<Message>>,
+    open: HashMap<u64, Asking>,
     /// How many are using the other side: calls, sessions, and whoever has a [`Use`].
     uses: usize,
     /// When the last of them ended, or it was last taken out to be used.
     unused_since: Instant,
     /// Why there will be no more of them.
     ended: Option<Error>,
+}
+
+/// Who waits on a channel.
+#[derive(Debug)]
+struct Asking {
+    answers: Sender<Message>,
+    /// Bytes of a file that have come, and weren't looked at yet.
+    waiting: Arc<AtomicUsize>,
+}
+
+fn size_of_data(message: &Message) -> usize {
+    if let Message::Data(data) = message { data.len() } else { 0 }
 }
 
 /// One side's questions, and who waits for which answer.
@@ -135,6 +150,21 @@ impl Asker {
         Arc::new(session)
     }
 
+    /// The same, for `paths` and what is in them alone, whatever is asked for in it: for passing it on
+    /// to a third machine.
+    ///
+    /// # Errors
+    /// When one of them is too long to be said.
+    pub fn open_session_for(
+        self: &Arc<Self>,
+        keeps_record: bool,
+        paths: &[PathBuf],
+    ) -> Result<Arc<Session>, Error> {
+        let session = self.open_session(keeps_record);
+        self.out.put(session.id, &Message::Sources(paths.to_vec()))?;
+        Ok(session)
+    }
+
     /// Says something that has neither name nor path, so it can be said.
     fn tell(&self, channel: u64, message: &Message) {
         self.out.put(channel, message).unwrap_or_default();
@@ -201,7 +231,13 @@ impl Asker {
                 Message::Progress { done, total, current } => {
                     hooks.progress(done, total, Path::new(&current));
                 }
-                Message::Created(names) => made.names.extend(names),
+                Message::Created(names) => {
+                    made.names.extend(names);
+                    if made.names.len() > NAMES_MAX {
+                        stop(&call);
+                        return Err(not_understood());
+                    }
+                }
                 Message::Uploaded(token) => made.uploaded = Some(token),
                 Message::Done => return Ok(()),
                 Message::Failed(why) => return Err(why),
@@ -242,15 +278,21 @@ impl Asker {
     /// Hands an answer to whoever waits for it. Gives back what nobody here does.
     ///
     /// # Errors
-    /// `Malformed` when something else comes on the channel of a question.
+    /// `Malformed` when something else comes on the channel of a question, or more of a file than was
+    /// allowed.
     pub fn take(&self, channel: u64, message: Message) -> Result<Option<Message>, Malformed> {
         let calls = lock(&self.calls);
         let Some(call) = calls.open.get(&channel) else { return Ok(Some(message)) };
         if !is_answer(&message) {
             return Err(Malformed);
         }
+        let size = size_of_data(&message);
+        let before = call.waiting.fetch_add(size, Ordering::AcqRel);
+        if before.saturating_add(size) > WINDOW_SIZE {
+            return Err(Malformed);
+        }
         // Whoever asked may just be leaving.
-        drop(call.send(message));
+        drop(call.answers.send(message));
         Ok(None)
     }
 
@@ -268,6 +310,7 @@ impl Asker {
         is_cancelled: &IsCancelled,
     ) -> Result<Call, Error> {
         let (sender, answers) = channel();
+        let waiting = Arc::new(AtomicUsize::new(0));
         let channel = self.new_channel();
         // Before the lock, which it takes when it goes.
         let used = self.begin_use();
@@ -275,10 +318,11 @@ impl Asker {
         if let Some(why) = &calls.ended {
             return Err(why.clone());
         }
-        calls.open.insert(channel, sender);
+        let asking = Asking { answers: sender, waiting: Arc::clone(&waiting) };
+        calls.open.insert(channel, asking);
         drop(calls);
         let is_cancelled = Arc::clone(is_cancelled);
-        let call = Call { used, channel, answers, is_cancelled };
+        let call = Call { used, channel, answers, waiting, is_cancelled };
         call.say(question)?;
         Ok(call)
     }
@@ -292,6 +336,7 @@ struct Call {
     used: Use,
     channel: u64,
     answers: Receiver<Message>,
+    waiting: Arc<AtomicUsize>,
     is_cancelled: IsCancelled,
 }
 
@@ -308,7 +353,10 @@ impl Call {
     fn poll(&self) -> Result<Option<Message>, Error> {
         match self.answers.recv_timeout(LOOK_EVERY) {
             Ok(Message::Failed(why)) => Err(why),
-            Ok(answer) => Ok(Some(answer)),
+            Ok(answer) => {
+                self.waiting.fetch_sub(size_of_data(&answer), Ordering::AcqRel);
+                Ok(Some(answer))
+            }
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => {
                 let ended = lock(&self.asker().calls).ended.clone();
@@ -320,11 +368,12 @@ impl Call {
     /// The next answer.
     fn next(&self) -> Result<Message, Error> {
         loop {
-            if let Some(answer) = self.poll()? {
-                return Ok(answer);
-            }
+            // First: answers may come faster than one waits for them.
             if (self.is_cancelled)() {
                 return Err(Error::cancelled());
+            }
+            if let Some(answer) = self.poll()? {
+                return Ok(answer);
             }
         }
     }
@@ -447,6 +496,9 @@ impl Source for Asked {
                     return Err(Error::new(Kind::InvalidData, text));
                 }
                 items.push(Item { name, details: Some(details) });
+            }
+            if items.len() > NAMES_MAX {
+                return Err(not_understood());
             }
             if is_last {
                 return Ok(items);

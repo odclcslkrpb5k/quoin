@@ -2,6 +2,7 @@
 //! or a click is worked out elsewhere (`view`, `logic`); what takes time happens on other threads
 //! (`client`, `desktop`), and comes back as a [`Message`].
 
+mod apps;
 mod choosing;
 mod dragging;
 mod drives;
@@ -25,6 +26,7 @@ mod underway;
 mod window;
 mod words;
 
+pub use apps::AppReader;
 pub use drives::{DriveAct, Drives};
 pub use files::{Clock, Files};
 pub use icons::Icons;

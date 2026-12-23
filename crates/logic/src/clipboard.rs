@@ -6,7 +6,7 @@ use std::net::Ipv6Addr;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::PathBuf;
 
-use base::to_shown;
+use base::to_name;
 
 use crate::place::{Host, Place};
 use crate::uri::{escape, from_file_uri, has_whole_escapes, to_file_uri, unescape};
@@ -55,7 +55,7 @@ pub fn format_uri_list(paths: &[PathBuf]) -> String {
 /// Paths for people, one in each line.
 #[must_use]
 pub fn format_text(paths: &[PathBuf]) -> String {
-    let shown: Vec<_> = paths.iter().map(|path| to_shown(path.as_os_str().as_bytes())).collect();
+    let shown: Vec<_> = paths.iter().map(|path| to_name(path.as_os_str().as_bytes())).collect();
     shown.join("\n")
 }
 

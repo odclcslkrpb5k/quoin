@@ -188,6 +188,27 @@ fn what_is_saved_goes_back() {
 }
 
 #[test]
+fn what_a_lost_connection_cut_off_is_sent_again() {
+    let desk = Desk::new();
+    desk.machine.put("cut.txt", "1");
+    let editing = Editing::new(&desk, Patience { start: Duration::from_secs(20), ..patience() });
+    let (id, copy) = editing.open("cut.txt", false);
+    std::thread::sleep(Duration::from_millis(20));
+    desk.machine.put("cut.txt", "theirs");
+    save(&copy, "mine");
+    // It is on its way as long as it asks.
+    editing.hear_saving(&Saving::Asks);
+    desk.machine.signal("-KILL");
+    let id = id.expect("it is watched");
+    editing.edits.answer(id, Choice::Replace);
+    editing.hear_saving(&Saving::Waits);
+    editing.hear_saving(&Saving::Asks);
+    editing.edits.answer(id, Choice::Replace);
+    editing.hear_saving(&Saving::Saved(None));
+    assert_eq!(desk.machine.text("cut.txt"), "mine");
+}
+
+#[test]
 fn a_closed_file_ends_it_without_a_word() {
     let desk = Desk::new();
     desk.machine.put("held.txt", "held");

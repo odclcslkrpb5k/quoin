@@ -180,6 +180,32 @@ fn a_file_is_fetched_edited_and_put_back() {
 }
 
 #[test]
+fn a_cancelled_file_is_not_there_to_be_opened() {
+    let desk = Desk::new();
+    let size = 256 << 20;
+    for name in ["d/small", "d/big"] {
+        desk.machine.put(name, "x");
+    }
+    let big = std::fs::File::options().write(true).open(desk.machine.at("d/big")).expect("it");
+    big.set_len(size).expect("a sparse file");
+    let into = ["one", "two"].map(|name| desk.machine.folder(name));
+    let files = [desk.there("d/small"), desk.there("d/big")].into_iter().zip(into).collect();
+    let (job, reports) = desk.start(Task::Fetch(files));
+    let far = reports.iter().find_map(|report| match report {
+        Report::Progress { done, total, .. } if done > 1 => Some((done, total)),
+        Report::Progress { .. } | Report::Question(_) | Report::Finished(..) => None,
+    });
+    job.cancel();
+    assert!(far.is_some_and(|(done, total)| done < total), "it was cancelled on the way: {far:?}");
+    let end = reports.iter().find_map(|report| match report {
+        Report::Finished(done, result) => Some((done.fetched, result)),
+        Report::Progress { .. } | Report::Question(_) => None,
+    });
+    assert_eq!(end, Some((vec![], Err(Error::cancelled()))));
+    assert!(!desk.machine.has("one/small") && !desk.machine.has("two/big"));
+}
+
+#[test]
 fn commands_run_there_until_one_fails() {
     let desk = Desk::new();
     desk.machine.put("run/f", "");

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use base::lock;
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags};
+use rustix::fs::{Mode, OFlags};
 use rustix::io::Errno;
 
 use crate::Wake;
@@ -147,12 +148,17 @@ impl Watcher {
 
     /// Watches a folder too. Gives the number of the watch, which is the same for the same folder.
     pub(crate) fn add(&mut self, folder: &Path, what: WatchFlags) -> Result<i32, Errno> {
+        // Looked up before the lock: on a dead network drive that takes for ever, and nobody else
+        // should have to wait for it.
+        let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+        let found = rustix::fs::open(folder, flags, Mode::empty())?;
+        let path = format!("/proc/self/fd/{}", found.as_raw_fd());
         let mut hub = lock(&HUB);
         let hub = match &mut *hub {
             Some(hub) => hub,
             none => none.insert(Hub::start()?),
         };
-        let watch = inotify::add_watch(&hub.inotify, folder, what | WatchFlags::MASK_ADD)?;
+        let watch = inotify::add_watch(&hub.inotify, &path, what | WatchFlags::MASK_ADD)?;
         let readers = hub.readers.entry(watch).or_default();
         if !readers.iter().any(|inbox| Arc::ptr_eq(inbox, &self.inbox)) {
             readers.push(Arc::clone(&self.inbox));

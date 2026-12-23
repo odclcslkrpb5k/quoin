@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use app::{Clock, Icons, Message, Quoin, Setup, Sorry, Underway};
+use app::{AppReader, Clock, Icons, Message, Quoin, Setup, Sorry, Underway};
 use base::lock;
 use client::{Machines, Patience, Ssh, Times};
 use desktop::{
@@ -116,6 +116,7 @@ fn main() -> ExitCode {
     }
     let types = Arc::new(load_types(&folders, &config));
     let name = IconTheme::chosen(&folders);
+    let name = name.as_deref().unwrap_or(THEME);
     // The icons' thread is there before the program that it tells.
     let proxy: Arc<Mutex<Option<Proxy<Message>>>> = Arc::default();
     let to_tell = Arc::clone(&proxy);
@@ -126,7 +127,7 @@ fn main() -> ExitCode {
         }
     };
     let icons =
-        match Icons::new(name.as_deref().unwrap_or(THEME), &folders, Arc::clone(&types), tell) {
+        match Icons::new(name, &folders, Arc::clone(&types), &AppReader::from_env(BUILD), tell) {
             Ok(icons) => Arc::new(icons),
             Err(error) => {
                 say(&format!("quoin: {}", error.text));

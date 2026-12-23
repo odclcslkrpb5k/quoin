@@ -27,10 +27,10 @@ proto = { path = "crates/proto" }
 squashfs = { path = "crates/squashfs" }
 watch = { path = "crates/watch" }
 # The same owner's decoders, no unsafe: one commit for all, the one the toolkit uses.
-paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "fe0a711ded7290005c263e65c4d8e7e34fd3dc1e" }
-paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "fe0a711ded7290005c263e65c4d8e7e34fd3dc1e" }
+paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "076f786110fecb612ffc4b8d0c761ead313ca2c7" }
+paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "076f786110fecb612ffc4b8d0c761ead313ca2c7" }
 # The same owner's toolkit: windows, widgets and text, no unsafe of its own. Only crates/app names it.
-paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "f3130ac1f1b939c97c30af251e6f5fb6ea5f9ad4" }
+paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "4841b94316a30b5c2c34c553a9933a5f365f0be8" }
 # SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
 resvg = { version = "=0.51.0", default-features = false }
 # System calls: file operations, and the helper's limits. The system-call filter, and the numbers of

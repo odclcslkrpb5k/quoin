@@ -111,7 +111,7 @@ plant_text_as_markup() { sed -i 's/replace('\''<'\'', /replace('\''\\0'\'', /' c
 plant_awake_is_asleep() { sed -i 's/"PrepareForSleep", Value::Bool(true))/"PrepareForSleep", Value::Bool(_))/' crates/desktop/src/power.rs; }
 plant_connected_in_its_sleep() { sed -i '/pub(crate) fn close(&self) {/,/^    }/s/self.0.stop.set();/if lock(\&self.0.inner).watched.is_empty() {\n            self.0.stop.set();\n        }/' crates/client/src/connection.rs; }
 plant_label_of_an_older_file() { sed -i 's/head.extend(file.mtime_ns.to_le_bytes());/head.extend(file.mtime_ns.min(0).to_le_bytes());/' crates/desktop/src/labels.rs; }
-plant_stopped_and_given_up() { sed -i 's/if why.kind == Kind::Cancelled =>/if why.kind == Kind::TimedOut =>/' crates/desktop/src/labels.rs; }
+plant_stopped_and_given_up() { sed -i 's/let Ok(answer) = self.ask(&file.path) else { return AppAbout::default() };/let answer = self.ask(\&file.path).unwrap_or_default();/' crates/desktop/src/labels.rs; }
 plant_answer_taken_on_trust() { sed -i 's/max(blue) <= alpha$/max(blue) <= alpha || alpha > 0/' crates/logic/src/app_image.rs; }
 plant_nobody_asks_how_it_ended() { sed -i 's/drop(child.wait())/drop(child.try_wait())/' crates/programs/src/launch.rs; }
 plant_anybody_may_change_it() { sed -i 's/me == 0 || me == info.uid/me == 0 || me <= info.uid.max(5000)/' crates/details/src/permissions.rs; }
@@ -141,3 +141,5 @@ plant_dropped_into_itself() { sed -i 's/self.view.drop_on(on.at.x, on.at.y, self
 plant_asks_while_dragging() { sed -i 's/job.is_quiet = true;/job.is_quiet = job.count > 4096;/' crates/app/src/jobs.rs; }
 plant_unwanted_copies_stay() { sed -i 's/remove_dir_all(folder)/remove_dir(folder)/' crates/app/src/dragging.rs; }
 plant_only_files_are_taken() { sed -i 's/find_map(clip_url).map(at_url);/skip(9).find_map(clip_url).map(at_url);/' crates/app/src/pasting.rs; }
+plant_unseen_in_a_name() { sed -i 's/if !text.contains(is_unseen) {/if !text.contains(is_unseen) || text.len() < 4096 {/' crates/base/src/text.rs; }
+plant_icon_of_an_older_file() { sed -i 's/filter(|known| known.file == file)/filter(|known| known.file.path == file.path)/' crates/app/src/apps.rs; }

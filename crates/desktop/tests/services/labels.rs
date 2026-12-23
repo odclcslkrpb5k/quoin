@@ -105,6 +105,24 @@ fn what_cannot_be_read_is_not_tried_again() {
         nothing(next(&found));
     }
     assert_eq!(desk.runs(), 1);
+    // But when nobody could say so, it is: no helper, one that was killed, a file that is locked.
+    let app = desk.app("later.AppImage", &answer());
+    std::fs::rename(desk.0.join("helper"), desk.0.join("away")).expect("renamed");
+    labels.want(app.clone(), 2);
+    nothing(next(&found));
+    desk.helper("kill -9 $$");
+    labels.want(app.clone(), 2);
+    nothing(next(&found));
+    desk.helper("cat \"$1\"");
+    let access = |mode| {
+        std::fs::set_permissions(&app.path, PermissionsExt::from_mode(mode)).expect("ours");
+    };
+    access(0);
+    labels.want(app.clone(), 2);
+    nothing(next(&found));
+    access(0o600);
+    labels.want(app.clone(), 2);
+    assert_eq!(next(&found).text.as_deref(), Some("Tool 1.5"));
     // A right answer from a program that failed is none.
     desk.helper("cat \"$1\"; exit 1");
     labels.want(desk.app("worse.AppImage", &answer()), 2);

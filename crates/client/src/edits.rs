@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use base::{Choice, Error, Kind, Token, lock, to_shown};
+use base::{Choice, Error, Kind, Token, lock, to_name};
 use logic::Place;
 
 use crate::connection::{Met, State};
@@ -99,7 +99,7 @@ impl Edited {
 }
 
 fn shown(name: &OsStr) -> String {
-    to_shown(name.as_encoded_bytes())
+    to_name(name.as_encoded_bytes())
 }
 
 /// How it goes with what was saved.

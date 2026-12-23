@@ -62,53 +62,76 @@ Or build from source: see https://github.com/$repo#building"
     # Expanded now: `src` is local and gone by the time the EXIT trap runs.
     # shellcheck disable=SC2064 # now, on purpose: the variable is local, and gone by then
     trap "rm -rf '$src'" EXIT
-    local f
-    for f in quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" third-party-licences.txt SHA256SUMS; do
-      curl -fsSL --proto '=https' --tlsv1.2 -o "$src/$f" "$base/$f" \
-        || die "download failed: $base/$f"
-    done
-    # Catches corrupted or truncated downloads. (The sums come from the same release, so
-    # this is not a defence against a compromised GitHub account.)
-    (cd "$src" && sha256sum --quiet --strict -c SHA256SUMS) || die "checksum mismatch"
+    fetch() {
+      curl -fsSL --proto '=https' --tlsv1.2 -o "$src/$1" "$base/$1" || die "download failed: $base/$1"
+    }
+    fetch SHA256SUMS
   fi
 
-  [[ -f $src/quoin && -f $src/quoin-serve && -f $src/quoin-appimage && -f $src/quoin.desktop.in \
-     && -f $src/$icon ]] || die "missing files in $src"
-  chmod 755 "$src/quoin" "$src/quoin-serve" "$src/quoin-appimage"
-  local got
+  # Each release says itself what it consists of: they differ, and any of them can be installed over
+  # any other. Only files this script knows, so that a list can't name a place of its own choice.
+  [[ -f $src/SHA256SUMS ]] || die "missing files in $src"
+  local line name helpers=() files=()
+  while IFS= read -r line; do
+    [[ $line =~ ^[0-9a-f]{64}\ [\ *]([A-Za-z0-9._-]+)$ ]] || die "the release's list is damaged"
+    name=${BASH_REMATCH[1]}
+    [[ " ${files[*]} " != *" $name "* ]] || die "the release lists $name twice"
+    case $name in
+      quoin-serve | quoin-appimage | quoin-inspect) helpers+=("$name") ;;
+      quoin | quoin.desktop.in | "$icon" | third-party-licences.txt) ;;
+      *) die "this installer doesn't know what to do with $name" ;;
+    esac
+    files+=("$name")
+  done < "$src/SHA256SUMS"
+  for name in quoin quoin.desktop.in; do
+    [[ " ${files[*]} " == *" $name "* ]] || die "the release has no $name"
+  done
+  if [[ -n ${base:-} ]]; then
+    for name in "${files[@]}"; do fetch "$name"; done
+  fi
+  # Catches corrupted or truncated downloads. (The sums come from the same release, so
+  # this is not a defence against a compromised GitHub account.)
+  (cd "$src" && sha256sum --quiet --strict -c SHA256SUMS) || die "checksum mismatch"
+
+  local got said
+  chmod 755 "$src/quoin"
   got=$("$src/quoin" --version) || die "the binary doesn't run here (missing libraries?)"
-  "$src/quoin-serve" --version >/dev/null || die "quoin-serve doesn't run here"
-  "$src/quoin-appimage" --version >/dev/null || die "quoin-appimage doesn't run here"
+  for name in "${helpers[@]}"; do
+    chmod 755 "$src/$name"
+    said=$("$src/$name" --version) || die "$name doesn't run here"
+    # They only work together: Quoin would refuse another build's.
+    [[ $said == "$name ${got#quoin }"* ]] || die "$name is of another build: $said"
+  done
 
   local bindir=$prefix/bin appdir=$prefix/share/applications
   local icondir=$prefix/share/icons/hicolor/scalable/apps
   mkdir -p "$bindir" "$appdir" "$icondir"
-  # Copy beside the target, then rename over it: atomic, and running instances keep the old
-  # file instead of seeing a half-written one.
-  cp "$src/quoin" "$bindir/.quoin.new"
-  chmod 755 "$bindir/.quoin.new"
-  mv -f "$bindir/.quoin.new" "$bindir/quoin"
-  # What Quoin sends to another machine to browse it (docs/remote-plan.md); found next to
-  # the quoin binary.
-  cp "$src/quoin-serve" "$bindir/.quoin-serve.new"
-  chmod 755 "$bindir/.quoin-serve.new"
-  mv -f "$bindir/.quoin-serve.new" "$bindir/quoin-serve"
-  # Reads AppImages' icons and names for the Icons view, in a process of its own; found
-  # next to the quoin binary.
-  cp "$src/quoin-appimage" "$bindir/.quoin-appimage.new"
-  chmod 755 "$bindir/.quoin-appimage.new"
-  mv -f "$bindir/.quoin-appimage.new" "$bindir/quoin-appimage"
+  # All of it is written beside its place first, and only then renamed: a full disk leaves what was
+  # there, and running instances keep the old files. Quoin itself comes last: until then, the old one
+  # says that it has to be started again.
+  # shellcheck disable=SC2064 # now, on purpose, as above
+  trap "rm -rf ${base:+'$src'} '$bindir'/.quoin*.new '$appdir'/.quoin*.new '$icondir/.$icon.new'" EXIT
+  for name in "${helpers[@]}" quoin; do
+    cp "$src/$name" "$bindir/.$name.new"
+    chmod 755 "$bindir/.$name.new"
+  done
   sed "s|@BIN@|$bindir/quoin|g" "$src/quoin.desktop.in" > "$appdir/.quoin.desktop.new"
+  local has_icon=false
+  if [[ " ${files[*]} " == *" $icon "* ]]; then
+    has_icon=true
+    cp "$src/$icon" "$icondir/.$icon.new"
+  fi
+  for name in "${helpers[@]}"; do mv -f "$bindir/.$name.new" "$bindir/$name"; done
   mv -f "$appdir/.quoin.desktop.new" "$appdir/quoin.desktop"
-  cp "$src/$icon" "$icondir/.$icon.new"
-  mv -f "$icondir/.$icon.new" "$icondir/$icon"
-  touch "$prefix/share/icons/hicolor"     # tells icon caches to look again
+  if $has_icon; then
+    mv -f "$icondir/.$icon.new" "$icondir/$icon"
+    touch "$prefix/share/icons/hicolor"     # tells icon caches to look again
+  fi
+  mv -f "$bindir/.quoin.new" "$bindir/quoin"
   say "installed $got"
-  say "  $bindir/quoin"
-  say "  $bindir/quoin-serve"
-  say "  $bindir/quoin-appimage"
+  for name in quoin "${helpers[@]}"; do say "  $bindir/$name"; done
   say "  $appdir/quoin.desktop"
-  say "  $icondir/$icon"
+  if $has_icon; then say "  $icondir/$icon"; fi
 
   # The same program under its old name, installed by this script before the rename.
   local old_default=false

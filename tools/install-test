@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# The installer, with the very files that would be uploaded: in a clean container, from a stand-in
+# for GitHub, over nothing, over another release and back. ./build runs it before it installs or
+# publishes.
+#
+#   tools/install-test <release's folder> [older release's folder...]
+{
+set -euo pipefail
+shopt -s inherit_errexit
+cd "$(dirname "$0")/.."
+top=$PWD
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export HOME=$work/home
+bin=$HOME/.local/bin
+mkdir -p "$HOME" "$work/tools" "$work/github"
+
+fail() { printf 'install-test: %s\n' "$*" >&2; cat "$work/said" >&2; exit 1; }
+
+# curl that only knows these releases: github/<hash>/, and github/latest.
+cat > "$work/tools/curl" <<'STUB'
+#!/usr/bin/env bash
+while (($#)); do
+  case $1 in
+    -o) out=$2; shift 2 ;;
+    --proto) shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+way=${url#https://github.com/odclcslkrpb5k/quoin/releases/}
+case $way in
+  latest/download/*) from=latest/${way##*/} ;;
+  download/*) from=${way#download/} ;;
+  *) exit 6 ;;
+esac
+exec cp "$GITHUB/$from" "$out"
+STUB
+chmod +x "$work/tools/curl"
+export GITHUB=$work/github PATH=$work/tools:$PATH
+
+add() {  # add <folder>: a release, known by the build it says it is
+  local build
+  # As downloaded: nothing of it can be run before it is installed.
+  cp -r "$1" "$work/new"
+  chmod 755 "$work/new" "$work/new/quoin"
+  build=$("$work/new/quoin" --version)
+  build=${build#quoin }
+  chmod 644 "$work/new"/*
+  mv "$work/new" "$GITHUB/$build"
+  printf '%s\n' "$build"
+}
+sums() { (cd "$1" && rm -f SHA256SUMS && sha256sum -- * > "$work/sums" && mv "$work/sums" SHA256SUMS); }
+install_it() { QUOIN_VERSION=${1:-} bash "$top/install.sh" > "$work/said" 2>&1; }
+
+is_whole() {  # is_whole <build>: all of its files are there as released, and nothing half done
+  local from=$GITHUB/$1 name place
+  while read -r _ name; do
+    case $name in
+      quoin*.in) place=$HOME/.local/share/applications/quoin.desktop ;;
+      *.svg) place=$HOME/.local/share/icons/hicolor/scalable/apps/$name ;;
+      *.txt) continue ;;
+      *) place=$bin/$name; [[ -x $place ]] || fail "$name of $1 can't be run" ;;
+    esac
+    cmp -s <(sed "s|@BIN@|$bin/quoin|g" "$from/$name") "$place" || fail "$name isn't that of $1"
+  done < "$from/SHA256SUMS"
+  [[ $("$bin/quoin" --version) == "quoin $1" ]] || fail "it isn't $1"
+  [[ -z $(find "$HOME/.local" -name '*.new') ]] || fail "something was left half done"
+}
+
+this=$(add "$1")
+ln -s "$this" "$GITHUB/latest"
+builds=("$this")
+for older in "${@:2}"; do builds+=("$(add "$older")"); done
+
+# One as they may come: another helper, one less, and programs of another kind.
+other=0123456789ab
+mkdir "$GITHUB/$other"
+for name in quoin quoin-serve quoin-inspect; do
+  printf '#!/bin/sh\necho "%s %s"\n' "$name" "$other" > "$GITHUB/$other/$name"
+done
+cp "$1"/quoin.desktop.in "$1"/*.svg "$GITHUB/$other/"
+sums "$GITHUB/$other"
+builds+=("$other")
+
+install_it || fail "the latest can't be installed"
+is_whole "$this"
+echo "ok   over nothing"
+for build in "${builds[@]}"; do
+  install_it "$build" || fail "$build can't be installed"
+  is_whole "$build"
+  install_it "$this" || fail "no way back from $build"
+  is_whole "$this"
+  echo "ok   $build over $this, and back"
+done
+
+# Side by side: one in a place of its own leaves the other alone.
+QUOIN_PREFIX=$HOME/beside install_it "$other" || fail "not beside it"
+is_whole "$this"
+[[ $("$HOME/beside/bin/quoin" --version) == "quoin $other" ]] || fail "it isn't beside it"
+echo "ok   one beside the other"
+
+refused() {  # refused <what>: installing "bad" fails, and changes nothing
+  mv "$GITHUB/bad" "$GITHUB/bbbbbbbbbbbb"
+  if install_it bbbbbbbbbbbb; then fail "installed all the same: $1"; fi
+  is_whole "$this"
+  rm -r "$GITHUB/bbbbbbbbbbbb"
+  echo "ok   refused: $1"
+}
+bad() { cp -r "$GITHUB/$other" "$GITHUB/bad"; }
+bad; echo >> "$GITHUB/bad/quoin-serve"; refused "a damaged file"
+bad; rm "$GITHUB/bad/quoin-serve"; refused "a missing file"
+bad; echo > "$GITHUB/bad/surprise"; sums "$GITHUB/bad"; refused "a file nobody knows"
+bad; sed -i 's|  quoin-serve|  ../../quoin-serve|' "$GITHUB/bad/SHA256SUMS"; refused "a path"
+bad; rm "$GITHUB/bad/quoin"; sums "$GITHUB/bad"; refused "no Quoin in it"
+bad; sed -i "s/$other/cccccccccccc/" "$GITHUB/bad/quoin-serve"; sums "$GITHUB/bad"; refused "two builds in one"
+
+# The disk is full after each number of files.
+real=$(command -v cp)
+for count in 1 2 3 4; do
+  echo 0 > "$work/count"
+  cat > "$work/tools/cp" <<STUB
+#!/bin/sh
+case \$2 in */.local/*)
+  n=\$((\$(cat "$work/count") + 1)); echo \$n > "$work/count"
+  [ \$n -lt $count ] || { echo half > "\$2"; echo "cp: no space left" >&2; exit 1; } ;;
+esac
+exec $real "\$@"
+STUB
+  chmod +x "$work/tools/cp"
+  if install_it "$other"; then fail "a full disk went unnoticed"; fi
+  is_whole "$this"
+done
+rm "$work/tools/cp"
+echo "ok   a full disk changes nothing"
+exit
+}

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use base::{Choice, Error, Kind, lock};
 use fs::{Answer, Hooks, Job as Operation, Local, NewItem, Settings, Source, Upload};
-use proto::{Malformed, Message, Question, Work};
+use proto::{Malformed, Message, PATH_MAX, Question, Work};
 
 use crate::asker::{Asked, Made};
 use crate::{Asker, Outbox};
@@ -95,7 +95,8 @@ impl Job {
     }
 
     /// The user's answer; `None` when the job was cancelled instead, or it can't be asked.
-    fn ask(&self, question: Question) -> Option<(Choice, bool)> {
+    fn ask(&self, mut question: Question) -> Option<(Choice, bool)> {
+        shorten(&mut question);
         *lock(&self.running.answer) = None;
         self.jobs.out.put(self.channel, &Message::Question(question)).ok()?;
         let answer = lock(&self.running.answer);
@@ -105,6 +106,24 @@ impl Job {
             .wait_while(answer, |answer| answer.is_none() && !self.running.is_cancelled());
         let answer = *waited.unwrap_or_else(PoisonError::into_inner);
         answer.filter(|_| !self.running.is_cancelled())
+    }
+}
+
+/// What fails because its path is too long is asked about, too: with the end of it.
+fn shorten(question: &mut Question) {
+    let cut = |path: &mut PathBuf| {
+        if path.as_os_str().len() > PATH_MAX {
+            *path = Path::new("/…").join(path.file_name().unwrap_or_default());
+        }
+    };
+    match question {
+        Question::Conflict { from, to, .. } => {
+            cut(from);
+            cut(to);
+        }
+        Question::Failed { path, .. }
+        | Question::Untrashable(path)
+        | Question::Upload { path, .. } => cut(path),
     }
 }
 
@@ -314,5 +333,23 @@ impl Jobs {
         let waited =
             self.has_ended.wait_timeout_while(state, patience, |state| !state.running.is_empty());
         drop(waited);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_has_too_long_a_path_is_asked_about_all_the_same() {
+        let long = Path::new("/").join("folder/".repeat(PATH_MAX / 7)).join("file.txt");
+        let error = Error::new(Kind::FilenameTooLong, "too long");
+        let mut question = Question::Failed { path: long, error: error.clone() };
+        shorten(&mut question);
+        assert_eq!(question, Question::Failed { path: "/…/file.txt".into(), error });
+        let short = Question::Untrashable("/a/b".into());
+        let mut question = short.clone();
+        shorten(&mut question);
+        assert_eq!(question, short);
     }
 }

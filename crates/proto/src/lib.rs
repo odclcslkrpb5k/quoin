@@ -38,7 +38,7 @@ pub const DATA_MAX: usize = 64 * 1024;
 /// The bytes of a frame before its payload that its length counts: the kind and the channel.
 const HEADER: usize = 9;
 /// The longest path, without the NUL that Linux counts.
-const PATH_MAX: usize = 4095;
+pub const PATH_MAX: usize = 4095;
 /// The longest name of a build, which is a git hash.
 const BUILD_MAX: usize = 64;
 /// The longest machine id; they have 32 characters.

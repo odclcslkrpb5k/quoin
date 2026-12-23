@@ -232,6 +232,28 @@ fn one_at_a_time() -> Error {
     unsupported("Only for files on one machine at a time")
 }
 
+/// What the machine calls itself; `None` if nothing.
+fn machine_of(connection: &Connection) -> Option<String> {
+    if let State::Ready(met) = connection.state() { Some(met.hello.machine.clone()) } else { None }
+}
+
+/// One machine may go by several names, this one too: a folder isn't copied into itself then either.
+fn not_into_itself(
+    from: Option<&String>,
+    to: Option<&String>,
+    paths: &[PathBuf],
+    into: &Path,
+) -> Result<(), Error> {
+    let is_same = from.filter(|name| !name.is_empty()).is_some_and(|from| Some(from) == to);
+    match paths.iter().find(|path| is_same && into.starts_with(path)) {
+        None => Ok(()),
+        Some(path) => {
+            let text = format!("Can't put \"{}\" inside itself", path.display());
+            Err(Error::new(Kind::InvalidArgument, text))
+        }
+    }
+}
+
 /// A folder of a job's own for a file that isn't ready yet. Deleted with it.
 struct Stage(PathBuf);
 
@@ -481,28 +503,43 @@ impl Worker {
                 Side::Here(paths) => self.here(operation, &paths, done),
                 Side::There(host, paths) => {
                     let connection = self.reach(&host)?;
+                    let there = machine_of(&connection);
+                    not_into_itself(there.as_ref(), Some(&peer::machine_id()), &paths, into)?;
                     let mut source = connection.open_session(is_move).source(self.cancelled());
                     self.from(&mut source, operation, &paths, done)
                 }
             };
         };
         let taker = self.reach(to)?;
+        let into = &path_there(into);
         // The other machine may read these, and delete them after a move, while this lasts.
         let (paths, giver, shared) = match from {
             Side::There(host, paths) if host == *to => (paths, None, None),
             Side::There(host, paths) => {
                 let giver = self.reach(&host)?;
-                let session = giver.open_session(is_move);
+                not_into_itself(
+                    machine_of(&giver).as_ref(),
+                    machine_of(&taker).as_ref(),
+                    &paths,
+                    into,
+                )?;
+                let session = giver.open_session_for(is_move, &paths)?;
                 let shared = taker.share(&paths, is_move, Some(session))?;
                 (paths, Some(giver), Some(shared))
             }
             Side::Here(paths) => {
+                not_into_itself(
+                    Some(&peer::machine_id()),
+                    machine_of(&taker).as_ref(),
+                    &paths,
+                    into,
+                )?;
                 let shared = taker.share(&paths, is_move, None)?;
                 (paths, None, Some(shared))
             }
         };
         let from_asker = shared.as_ref().map(peer::Shared::session);
-        let into = path_there(into);
+        let into = into.clone();
         let work =
             if is_move { Work::Move { into, from_asker } } else { Work::Copy { into, from_asker } };
         let result = self.there(&taker, work, &paths, done);
@@ -552,8 +589,19 @@ impl Worker {
         Ok(())
     }
 
-    /// Brings each file, or asks what to do without it.
+    /// Brings each file, or asks what to do without it. None is left if it is cancelled, as they
+    /// aren't opened then.
     fn fetch(&mut self, files: &[(Place, PathBuf)], done: &mut Done) -> Result<(), Error> {
+        let result = self.fetch_all(files, done);
+        if result.is_err() {
+            for fetched in std::mem::take(&mut done.fetched) {
+                drop(std::fs::remove_file(fetched.here)); // else it is cleaned up some day
+            }
+        }
+        result
+    }
+
+    fn fetch_all(&mut self, files: &[(Place, PathBuf)], done: &mut Done) -> Result<(), Error> {
         let Some(Side::There(host, paths)) = Side::of(files.iter().map(|(place, _)| place)) else {
             return Err(unsupported("Open files from one other machine at a time"));
         };
@@ -569,7 +617,7 @@ impl Worker {
                     return Err(Error::new(Kind::NotRegularFile, "Not a file"));
                 }
                 total = total.saturating_add(details.size);
-                Ok(path)
+                Ok((path, details.size))
             });
             real.push(found);
         }
@@ -582,8 +630,9 @@ impl Worker {
             self.check()?;
             let name = path.file_name().unwrap_or_default();
             let here = folder.join(name);
-            let fetched = real.and_then(|real| {
-                let was_read = self.fetch_one(&mut source, &real, &here, &mut so_far, total)?;
+            let fetched = real.and_then(|(real, size)| {
+                let far = (&mut so_far, total);
+                let was_read = self.fetch_one(&mut source, (&real, size), &here, far)?;
                 Ok((real, was_read))
             });
             match fetched {
@@ -596,7 +645,7 @@ impl Worker {
                     self.check()?;
                     let why = why.during(&format!("Can't open {}", name.display()));
                     if self.error(path, &why) == Answer::Cancel {
-                        break;
+                        return Err(Error::cancelled());
                     }
                 }
             }
@@ -607,22 +656,26 @@ impl Worker {
     fn fetch_one(
         &mut self,
         source: &mut dyn Source,
-        there: &Path,
+        (there, size): (&Path, u64),
         here: &Path,
-        so_far: &mut u64,
-        total: u64,
+        (so_far, total): (&mut u64, u64),
     ) -> Result<Token, Error> {
+        let changed = || Error::new(Kind::Failed, "It changed while it was copied");
+        let mut left = size;
         let mut from = source.open(there)?;
         let mut to = NewFile::create(here, 0o600)?;
         let mut buffer = vec![0; DATA_MAX];
         loop {
+            self.check()?;
             let size = from.read(&mut buffer)?;
             let Some(piece) = buffer.get(..size).filter(|piece| !piece.is_empty()) else { break };
             to.file.write_all(piece).map_err(|why| system(&why))?;
-            *so_far = so_far.saturating_add(u64::try_from(size).unwrap_or_default());
+            let size = u64::try_from(size).unwrap_or_default();
+            // Whoever sends more than it said may never stop.
+            left = left.checked_sub(size).ok_or_else(changed)?;
+            *so_far = so_far.saturating_add(size);
             self.progress(*so_far, total, there);
         }
-        let changed = || Error::new(Kind::Failed, "It changed while it was copied");
         let was_read = from.state().ok_or_else(changed)?;
         to.finish()?;
         Ok(was_read)
@@ -687,5 +740,31 @@ impl Drop for NewFile<'_> {
         if !self.is_whole {
             drop(std::fs::remove_file(self.path));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_does_not_go_into_itself_by_another_name_of_its_machine() {
+        let check = |from: Option<&str>, to: Option<&str>, into: &str| {
+            let [from, to] = [from, to].map(|name| name.map(str::to_owned));
+            not_into_itself(
+                from.as_ref(),
+                to.as_ref(),
+                &["/h/a".into(), "/h/d".into()],
+                Path::new(into),
+            )
+            .is_ok()
+        };
+        for into in ["/h/d", "/h/d/sub"] {
+            assert!(!check(Some("m1"), Some("m1"), into), "{into}");
+            assert!(check(Some("m1"), Some("m2"), into), "{into}");
+            assert!(check(Some(""), Some(""), into), "unknown ones may differ");
+            assert!(check(None, None, into), "{into}");
+        }
+        assert!(check(Some("m1"), Some("m1"), "/h/dd") && check(Some("m1"), Some("m1"), "/h"));
     }
 }

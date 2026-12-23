@@ -978,3 +978,17 @@ FIXED in C and Rust (both had them; comparing the two could not show them):
 Only in Rust: rename/move onto another name of the same file says so; copy into itself through a bind mount; permanent delete
 stays on one disk; no setuid when the owner couldn't be kept; an upload cut off by a lost connection is tried again.
 ./build: `x=$(staged_release)` went on after a failed gate (bash drops -e in $(...)). inherit_errexit, `|| exit 1`, lock while staging.
+Second batch: the server narrows a job's session to its own files; floods, windows and name counts are limited; the same machine
+under two names is recognised; a cancelled fetch leaves nothing; script words in .desktop Exec are quoted. A hung mount and tcsh
+can't be tried here.
+TOOLKIT 4841b946 (its CI green): emoji in colour, file dialogs, hovering, line breaks, fonts remembered in ~/.cache/paranoid-ui/fonts.
+Codecs 076f786, the same commit for both. It draws unseen characters as nothing, so base::with_unseen shows them by number wherever a
+NAME is shown (to_name for bytes). to_shown stays for what isn't a name or is edited: naming.rs starts from to_shown, and an
+unchanged field renames nothing.
+APPIMAGE ICONS were found by crates/desktop but never shown by crates/app until 2026-12-23: parity.md had counted the parts. Now
+apps.rs. QUOIN_APPIMAGE or the quoin-appimage beside the program. A row of the parity table must name a test of the WINDOW.
+INSTALLER: install.sh takes what the release's SHA256SUMS lists, of names it knows; all beside its place first, then renamed, quoin
+last. tools/install-test (from ./build, before install and publish; in the C image, no network) does it from a stand-in for GitHub:
+over nothing, over others and back, damaged releases, full disk. With older releases: out/r5/rel/* as more arguments (all passed,
+172ead322394 to ba9163f0c9fb and a Rust one). The switch: a new file name must first be known to install.sh on main.
+DRAFT with a new Cargo.lock: `docker build --target gate -t quoin-rust:draft` of the draft, then `bash out/draftrun.sh <<<...`.

@@ -39,11 +39,11 @@ fn text(text: &str) -> Value {
 }
 
 fn texts(all: &[&str]) -> Value {
-    Value::Array(Type::Text, all.iter().map(|one| text(one)).collect())
+    Value::Array(Type::Text.into(), all.iter().map(|one| text(one)).collect())
 }
 
 fn pairs() -> Value {
-    Value::Array(Type::Entry(Box::new(Type::Text), Box::new(Type::Text)), Vec::new())
+    Value::Array(Type::Entry(Box::new(Type::Text), Box::new(Type::Text)).into(), Vec::new())
 }
 
 fn volume(id: &str, name: &str, root: Option<&PathBuf>, more: Value) -> Value {
@@ -64,7 +64,7 @@ fn mount(id: &str, name: &str, root: &Path) -> Value {
 
 fn array(like: &str, all: Vec<Value>) -> Value {
     let of = Type::parse_all(like).and_then(|all| all.into_iter().next()).expect("a type");
-    Value::Array(of, all)
+    Value::Array(of.into(), all)
 }
 
 impl State {

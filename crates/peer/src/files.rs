@@ -94,6 +94,10 @@ impl Reading {
         (!state.is_cancelled).then_some(most)
     }
 
+    fn is_cancelled(&self) -> bool {
+        lock(&self.state).is_cancelled
+    }
+
     fn change(&self, change: impl FnOnce(&mut Allowed)) {
         change(&mut lock(&self.state));
         self.has_changed.notify_all();
@@ -238,6 +242,23 @@ impl Files {
         }
     }
 
+    /// From now on, only `paths` and what is in them are seen in the session called `id`, and earlier
+    /// ones that were named so. Gives them back if there is no such session.
+    ///
+    /// # Errors
+    /// The paths, if they aren't for a session.
+    pub fn narrow(&self, id: u64, paths: Vec<PathBuf>) -> Result<(), Vec<PathBuf>> {
+        let mut state = lock(&self.state);
+        let Some(session) = state.sessions.get_mut(&id) else { return Err(paths) };
+        // What can't be a root lets nothing be seen.
+        let more = paths.iter().filter_map(|path| Root::new(path));
+        match &mut session.scope {
+            Scope::Inside(roots) | Scope::Through(roots, _) => roots.extend(more),
+            scope @ Scope::Anywhere => *scope = Scope::Inside(more.collect()),
+        }
+        Ok(())
+    }
+
     pub fn close_session(&self, id: u64) {
         lock(&self.state).sessions.remove(&id);
     }
@@ -377,7 +398,8 @@ impl Files {
                 }
                 let used = u64::try_from(size).unwrap_or_default();
                 reading.change(|allowed| allowed.credit = allowed.credit.saturating_sub(used));
-                files.out.put_data(channel, buffer.get(..size).unwrap_or_default())?;
+                let data = buffer.get(..size).unwrap_or_default();
+                files.out.put_data(channel, data, || !reading.is_cancelled())?;
             }
             Ok(None) // cancelled: nothing more to say
         });

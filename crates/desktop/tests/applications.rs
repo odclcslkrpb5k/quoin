@@ -239,6 +239,14 @@ fn an_application_gets_its_files_as_it_wants_them() {
         [["true", "--icon", "pic", "-t", "An App", "a  b", "100%"]]
     );
     assert_eq!(commands(&made, "true %F", &[]), [["true"]]);
+    // A script for a shell gets each value as one word of that, whatever is in the name.
+    let script = |files: &[&str]| commands(&made, r#"sh -c "printf %%s %f""#, files);
+    assert_eq!(script(&["/a'b"]), [["sh", "-c", r"printf %s '/a'\''b'"]]);
+    let name = "/a 'b'\"$(touch x)`y`\\";
+    let [command] = script(&[name]).try_into().expect("one command");
+    let said = std::process::Command::new("sh").args(&command[1..]).output().expect("a shell");
+    assert_eq!(said.stdout, name.as_bytes());
+    assert_eq!(script(&[]), [["sh", "-c", "printf %s "]]);
 }
 
 #[test]

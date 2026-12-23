@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -133,6 +134,12 @@ impl App {
             let icon = self.icon.iter();
             return icon.flat_map(|icon| [OsString::from("--icon"), icon.into()]).collect();
         }
+        // What can only be one word because it was in quotes is a script, for "sh -c" or the like. A
+        // shell reads it once more, so what is put in is quoted for that, as GIO does.
+        let is_script = word.contains(|c: char| c.is_whitespace() || "|&;<>()$`\"'\\".contains(c));
+        let add = |out: &mut OsString, value: &OsStr| {
+            if is_script { out.push(quoted(value)) } else { out.push(value) }
+        };
         let mut out = OsString::new();
         let mut letters = word.chars();
         while let Some(letter) = letters.next() {
@@ -142,10 +149,18 @@ impl App {
             }
             match letters.next() {
                 Some('%') => out.push("%"),
-                Some('c') => out.push(&self.name),
-                Some('k') => out.push(&self.file),
-                Some('f' | 'F') => out.push(file.map_or(OsStr::new(""), Path::as_os_str)),
-                Some('u' | 'U') => out.push(file.map(file_uri).unwrap_or_default()),
+                Some('c') => add(&mut out, self.name.as_ref()),
+                Some('k') => add(&mut out, self.file.as_ref()),
+                Some('f' | 'F') => {
+                    if let Some(file) = file {
+                        add(&mut out, file.as_os_str());
+                    }
+                }
+                Some('u' | 'U') => {
+                    if let Some(file) = file {
+                        add(&mut out, file_uri(file).as_ref());
+                    }
+                }
                 // The old ones, which mean nothing any more, and those that never did.
                 Some(_) | None => {}
             }
@@ -181,6 +196,22 @@ impl App {
         };
         turns.into_iter().map(start).collect()
     }
+}
+
+/// One word for a shell, whatever is in it.
+fn quoted(value: &OsStr) -> OsString {
+    let mut out = b"'".to_vec();
+    for part in value.as_bytes().split_inclusive(|&byte| byte == b'\'') {
+        match part.strip_suffix(b"'") {
+            Some(before) => {
+                out.extend(before);
+                out.extend(br"'\''");
+            }
+            None => out.extend(part),
+        }
+    }
+    out.push(b'\'');
+    OsString::from_vec(out)
 }
 
 /// What the desktop knows about types besides their names' patterns.

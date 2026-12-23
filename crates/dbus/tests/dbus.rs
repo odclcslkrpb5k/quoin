@@ -53,8 +53,8 @@ fn odd_values() -> Vec<Value> {
     vec![
         Value::Byte(7),
         Value::Struct(vec![Value::U64(u64::MAX), Value::Bool(true), Value::I16(-2)]),
-        Value::Array(numbers, vec![entry("ä", Value::U64(1)), entry("", Value::U64(2))]),
-        Value::Array(Type::U64, Vec::new()),
+        Value::Array(numbers.into(), vec![entry("ä", Value::U64(1)), entry("", Value::U64(2))]),
+        Value::Array(Type::U64.into(), Vec::new()),
         Value::Bytes(b"/media/x\0".to_vec()),
         Value::options([("a", Value::text("b")), ("c", Value::Double(0.5))]),
         Value::Struct(vec![Value::I32(-1).variant().variant()]),
@@ -127,7 +127,7 @@ fn it_talks_with_a_real_bus() {
     let [pair, map, arrays] = heard.body.as_slice() else { panic!("{heard:?}") };
     assert_eq!(pair.parts(), [Value::Byte(7), Value::U64(5)]);
     assert_eq!(map.get("k").and_then(Value::as_bytes), Some(&[1, 2][..]));
-    assert_eq!(arrays.parts(), [Value::Array(Type::U64, Vec::new())]);
+    assert_eq!(arrays.parts(), [Value::Array(Type::U64.into(), Vec::new())]);
 }
 
 #[test]

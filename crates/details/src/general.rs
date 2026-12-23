@@ -2,7 +2,7 @@
 
 use std::os::unix::ffi::OsStrExt as _;
 
-use base::{GitFile, GitState, Info, to_shown};
+use base::{GitFile, GitState, Info, to_name, to_shown};
 use logic::Place;
 
 use crate::value::Value;
@@ -51,7 +51,7 @@ pub fn general(place: &Place, type_name: &str, info: &Info) -> Section {
         text("Type", kind),
     ];
     if let Some(link) = &info.link {
-        fields.push(text("Link target", to_shown(link.as_bytes())));
+        fields.push(text("Link target", to_name(link.as_bytes())));
     }
     if !is_folder {
         fields.push(Field { label: "Size", value: Value::Size(info.size) });
@@ -71,7 +71,7 @@ pub fn general(place: &Place, type_name: &str, info: &Info) -> Section {
         Some(GitFile::Failed(why)) => fields.push(text("Git", to_shown(why.as_bytes()))),
         Some(GitFile::Known { state, branch, commit }) => {
             fields.push(text("Git", git_state(*state, is_folder)));
-            fields.push(text("Branch", to_shown(branch.as_bytes())));
+            fields.push(text("Branch", to_name(branch.as_bytes())));
             if let Some(commit) = commit {
                 let part = |part: &str| Value::Text(to_shown(part.as_bytes()));
                 let parts = vec![

@@ -71,7 +71,12 @@ impl Ssh {
         format!(".cache/quoin/serve/{}", self.build)
     }
 
-    pub(crate) fn serve_there(&self) -> String {
+    /// What starts it. A shell of our own choice says whether it is there: the user's may be any.
+    pub(crate) fn start_there(&self) -> String {
+        format!("exec sh -c 'exec {}'", self.serve_there())
+    }
+
+    fn serve_there(&self) -> String {
         format!("{}/quoin-serve", self.folder_there())
     }
 

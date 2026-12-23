@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use base::to_shown;
+use base::to_name;
 use dbus::Value;
 use logic::file_path;
 
@@ -129,7 +129,7 @@ fn items(list: Option<&Value>, sort_key: usize) -> Vec<Item<'_>> {
 
 /// A name that was made up elsewhere, perhaps by whoever formatted the stick.
 fn shown(name: &str) -> String {
-    let name = to_shown(name.as_bytes());
+    let name = to_name(name.as_bytes());
     if name.trim_ascii().is_empty() { "Unnamed device".to_owned() } else { name }
 }
 

@@ -2,7 +2,7 @@
 
 use std::os::unix::ffi::OsStrExt as _;
 
-use base::{Choice, to_shown};
+use base::{Choice, to_name};
 use client::Task;
 use logic::Place;
 use proto::Question;
@@ -75,7 +75,7 @@ pub(crate) struct Asking {
 }
 
 fn name_of(path: &std::path::Path) -> String {
-    to_shown(path.file_name().unwrap_or(path.as_os_str()).as_bytes())
+    to_name(path.file_name().unwrap_or(path.as_os_str()).as_bytes())
 }
 
 /// How a job's question is asked. What loses nothing is what Enter does.
@@ -87,7 +87,7 @@ pub(crate) fn asking(question: &Question) -> Asking {
         Question::Conflict { from, to, to_is_folder } => {
             let kind = if *to_is_folder { "folder" } else { "file" };
             let replace = if *to_is_folder { ("Merge", 'm') } else { ("Replace", 'r') };
-            let folder = to_shown(to.parent().unwrap_or(to).as_os_str().as_bytes());
+            let folder = to_name(to.parent().unwrap_or(to).as_os_str().as_bytes());
             Asking {
                 heading: format!("A {kind} named “{}” already exists", name_of(from)),
                 text: format!("in {folder}"),

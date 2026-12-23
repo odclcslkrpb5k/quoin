@@ -9,6 +9,7 @@
 `logic.py --write` writes the golden file (from the C driver)."""
 import os
 import random
+import re
 import sys
 import time
 
@@ -207,6 +208,16 @@ class Questions:
                                                                                            b"%/:#\n\t .~\xff\x7fA0\x01"))
 
 
+def as_in_c(answer):
+    """The Rust version shows a character that nobody would see by its number, on purpose; C shows it as it
+    is. All else has to be the same."""
+    def plain(sign):
+        short = {"\t": r"\t", "\n": r"\n", "\r": r"\r"}
+        letter = chr(int(sign[1], 16))
+        return short.get(letter) or "".join(f"\\x{byte:02x}" for byte in letter.encode())
+    return re.sub(r"<U\+([0-9A-F]{4,6})>", plain, answer)
+
+
 def every_letter():
     """Not Cherokee's: Unicode folds its small letters to capitals, Rust's version the other way round.
     Which are equal is the same, and only how they sort against other scripts differs."""
@@ -225,22 +236,25 @@ def main():
             f.writelines(f"{line}\n{a}\n" for line, a in zip(lines, answers(driver, lines)))
         return 0
 
+    def ours(lines):
+        return [as_in_c(answer) for answer in answers(driver, lines)]
+
     referee = os.environ.get("LOGIC_REFEREE")
     print(f"1..{3 if referee else 1}")
     with open(GOLDEN, encoding="ascii") as f:
         golden = f.read().splitlines()
-    bad = differences(golden[::2], golden[1::2], answers(driver, golden[::2]))
+    bad = differences(golden[::2], golden[1::2], ours(golden[::2]))
     tell(1, "golden", bad, f"{len(golden) // 2} questions")
     if referee:
         letters = every_letter()
-        wrong = differences(letters, answers(referee, letters), answers(driver, letters))
+        wrong = differences(letters, answers(referee, letters), ours(letters))
         tell(2, "every-letter", wrong, f"{len(letters)} letters, {len(wrong)} of them otherwise")
         seed = int(os.environ.get("SEED", time.time_ns()))
         questions, count, more = Questions(random.Random(seed)), 0, []
         end = time.monotonic() + float(os.environ.get("SECONDS_EACH", "15"))
         while time.monotonic() < end and not more:
             lines = [questions.one() for _ in range(5000)]
-            more = differences(lines, answers(referee, lines), answers(driver, lines))
+            more = differences(lines, answers(referee, lines), ours(lines))
             count += len(lines)
         tell(3, "the-same", more, f"SEED={seed}: {count} questions")
         bad += wrong + more

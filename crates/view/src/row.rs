@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 
-use base::{Entry, EntryKind, Scan, to_shown};
+use base::{Entry, EntryKind, Scan, to_name, to_shown, with_unseen};
 use logic::{TypeId, TypeTable, sort_key};
 
 /// A folder or file in a listing. There may be hundreds of thousands, so it is small: one
@@ -66,7 +66,7 @@ impl Row {
     #[must_use]
     pub fn shown(&self) -> Cow<'_, str> {
         let name = self.parts().0;
-        str::from_utf8(name).map_or_else(|_| to_shown(name).into(), Into::into)
+        str::from_utf8(name).map_or_else(|_| to_name(name).into(), with_unseen)
     }
 
     /// For `natural_compare`.

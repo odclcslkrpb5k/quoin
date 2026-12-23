@@ -119,6 +119,20 @@ fn a_server_that_will_not_start_is_sent_only_once() {
 }
 
 #[test]
+fn after_an_update_the_new_server_is_not_sent() {
+    let there = Machine::new();
+    let mut ssh = there.ssh();
+    let serve =
+        there.put("newer", "#!/bin/sh\necho 'quoin-serve 0123456789ab (protocol 4, Rust)'\n");
+    std::fs::set_permissions(&serve, std::fs::Permissions::from_mode(0o700)).expect("runnable");
+    ssh.serve = Some(serve);
+    let machines = Machines::new(ssh, Times::default(), |_, _| ());
+    let ended = ended(&connect(&machines));
+    assert!(ended.error.text.contains("start it again"), "{ended:?}");
+    assert!(!there.installed().exists());
+}
+
+#[test]
 fn a_refusal_says_why() {
     let there = Machine::new();
     there.put("mode", "deny");
@@ -455,6 +469,24 @@ fn files_go_from_one_machine_to_another_through_this_one() {
     assert_eq!(std::fs::read(to.at("got/mv/big")).expect("a file"), big());
     assert_eq!(to.text("got/mv/sub/inner"), "inner");
     assert!(!from.has("mv"));
+}
+
+#[test]
+fn a_third_machine_gets_nothing_else() {
+    let there = Machine::new();
+    there.put("job/f", "text");
+    there.put("secret/s", "text");
+    std::os::unix::fs::symlink("../secret", there.at("job/out")).expect("a link");
+    let machines = there.machines(Times::default());
+    let connection = ready(&machines);
+    let session = connection.open_session_for(true, &[there.at("job")]).expect("a session");
+    let mut source = session.source(|| false);
+    assert!(source.open(&there.at("job/f")).is_ok());
+    let path = there.at("job/out/s");
+    let mut file = source.open(&path).expect("asked, at least");
+    assert!(source.details(&path).is_err() && file.read(&mut [0; 9]).is_err());
+    assert!(source.list(&there.at("job/out")).is_err() && source.remove(&path).is_err());
+    assert!(there.has("secret/s"));
 }
 
 #[test]

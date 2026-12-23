@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use app::{Clock, DriveAct, Drives, Icons, Message, News, Quoin, Seen, Setup, Underway};
+use app::{AppReader, Clock, DriveAct, Drives, Icons, Message, News, Quoin, Seen, Setup, Underway};
 use base::{Error, Kind, lock};
 use client::{EditNews, Edited, Ended, Machines, Met, Patience, Ssh, State, Times};
 use desktop::{
@@ -153,7 +153,9 @@ impl Desk {
             let proxy: &Proxy<Message> = &lock(&proxy);
             drop(proxy.send(Message::IconsReady));
         };
-        let icons = Icons::new("hicolor", &folders, Arc::clone(&types), tell).expect("a thread");
+        let reader = AppReader { path: root.join("reader"), build: "one".to_owned() };
+        let icons = Icons::new("hicolor", &folders, Arc::clone(&types), &reader, tell);
+        let icons = icons.expect("a thread");
         let icons = Arc::new(icons);
         let ssh = ssh(&root);
         let proxy = Mutex::new(program.proxy());
@@ -839,6 +841,60 @@ fn icons_and_names_are_drawn() {
         desk.wait("the icons", |desk| folder_pixels(desk) >= least);
         desk.keep(name);
     }
+}
+
+/// An answer of the program that reads them, with an icon of one colour.
+fn app_answer(name: &str, side: u32, color: u32) -> Vec<u8> {
+    let mut answer = b"QUOIN-APPIMAGE 1\n".to_vec();
+    for text in [name, "1.2"] {
+        answer.extend(u32::try_from(text.len()).expect("short").to_le_bytes());
+        answer.extend(text.bytes());
+    }
+    answer.extend([side.to_le_bytes(), side.to_le_bytes()].concat());
+    answer.extend((0..side.saturating_mul(side)).flat_map(|_| color.to_le_bytes()));
+    answer
+}
+
+#[test]
+fn app_images_have_icons_of_their_own() {
+    let mut desk = Desk::new(&["Tool.AppImage", "z/"]);
+    let script = "#!/bin/sh\necho >> \"$0.runs\"\ncat \"$1\"\n";
+    let reader = desk.root.join("reader");
+    fs::write(&reader, script).expect("written");
+    fs::set_permissions(&reader, PermissionsExt::from_mode(0o755)).expect("ours");
+    let app = desk.files().join("Tool.AppImage");
+    let count = |desk: &Desk, color: [u8; 3]| {
+        let (pixels, _) = desk.canvas.rows(paranoid_ui::Rect::of(SIZE)).as_chunks::<4>();
+        let [red, green, blue] = color;
+        let is_it = |pixel: &&[u8; 4]| {
+            let [a, b, c, _] = **pixel;
+            (a, b, c) == (red, green, blue) || (a, b, c) == (blue, green, red)
+        };
+        pixels.iter().filter(is_it).count()
+    };
+    fs::write(&app, app_answer("Tool", 48, 0xFF11_CC22)).expect("written");
+    let id = desk.open(".");
+    // Compact has no room for them, and nobody is asked.
+    desk.key(id, Key::Char('3'), CTRL);
+    desk.wait("the usual icon", |desk| folder_pixels(desk) >= 80);
+    assert_eq!(count(&desk, [0x11, 0xCC, 0x22]), 0);
+    assert!(!desk.root.join("reader.runs").exists(), "asked for nothing");
+    desk.key(id, Key::Char('1'), CTRL);
+    desk.wait("its icon", |desk| count(desk, [0x11, 0xCC, 0x22]) >= 2000);
+    desk.keep("app-image");
+    // Another file under that name is another application.
+    fs::write(desk.root.join("new"), app_answer("Other tool", 48, 0xFFCC_1144)).expect("written");
+    fs::rename(desk.root.join("new"), &app).expect("renamed");
+    desk.wait("the new icon", |desk| count(desk, [0xCC, 0x11, 0x44]) >= 2000);
+    assert_eq!(count(&desk, [0x11, 0xCC, 0x22]), 0);
+    // Its name is shown: with another of that length, nothing else differs.
+    let picture = |desk: &Desk| desk.canvas.rows(paranoid_ui::Rect::of(SIZE)).to_vec();
+    let before = picture(&desk);
+    fs::write(desk.root.join("new"), app_answer("Third tool", 48, 0xFFCC_1144)).expect("written");
+    fs::rename(desk.root.join("new"), &app).expect("renamed");
+    desk.wait("the new name", |desk| {
+        picture(desk) != before && count(desk, [0xCC, 0x11, 0x44]) >= 2000
+    });
 }
 
 #[test]

@@ -11,6 +11,8 @@ use watch::Wake;
 
 /// With this much waiting, whoever can wait does.
 const FULL: usize = 4 << 20;
+/// This much waits only if the other side asks and doesn't take the answers.
+const FAR_TOO_MUCH: usize = 512 << 20;
 /// How often a waiting thread looks whether it is still wanted.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// What was sent is taken out once it is this much: moving the rest up costs time.
@@ -74,9 +76,34 @@ impl Outbox {
         self.add(lock(&self.waiting), |all| proto::encode(all, channel, message))
     }
 
-    /// A piece of a file.
-    pub(crate) fn put_data(&self, channel: u64, data: &[u8]) -> Result<(), Unsendable> {
-        self.add(lock(&self.waiting), |all| proto::encode_data(all, channel, data))
+    /// Waits while much is waiting already. `None` when `is_wanted` says no, or it was closed.
+    fn wait_for_room(&self, is_wanted: impl Fn() -> bool) -> Option<MutexGuard<'_, Waiting>> {
+        let mut waiting = lock(&self.waiting);
+        while waiting.left() >= FULL {
+            if waiting.is_closed || !is_wanted() {
+                return None;
+            }
+            let waited = self.has_room.wait_timeout(waiting, LOOK_EVERY);
+            waiting = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        Some(waiting)
+    }
+
+    /// A piece of a file. Waits while much is waiting already, whatever the other side allowed.
+    pub(crate) fn put_data(
+        &self,
+        channel: u64,
+        data: &[u8],
+        is_wanted: impl Fn() -> bool,
+    ) -> Result<(), Unsendable> {
+        let Some(waiting) = self.wait_for_room(is_wanted) else { return Ok(()) };
+        self.add(waiting, |all| proto::encode_data(all, channel, data))
+    }
+
+    /// Does the other side ask, and not take the answers?
+    #[must_use]
+    pub fn is_flooded(&self) -> bool {
+        lock(&self.waiting).left() >= FAR_TOO_MUCH
     }
 
     /// The answer to what was asked on this channel; if it can't be said, that it failed.
@@ -91,16 +118,8 @@ impl Outbox {
     /// The same, but waits while much is waiting already: for lists, however long. Gives up when
     /// `is_wanted` says no.
     pub fn answer_in_turn(&self, channel: u64, message: &Message, is_wanted: impl Fn() -> bool) {
-        let mut waiting = lock(&self.waiting);
-        while waiting.left() >= FULL {
-            if waiting.is_closed || !is_wanted() {
-                return;
-            }
-            let waited = self.has_room.wait_timeout(waiting, LOOK_EVERY);
-            waiting = waited.unwrap_or_else(PoisonError::into_inner).0;
-        }
-        drop(waiting);
-        if is_wanted() {
+        let has_room = self.wait_for_room(&is_wanted).is_some();
+        if has_room && is_wanted() {
             self.answer(channel, message);
         }
     }

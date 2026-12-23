@@ -257,6 +257,18 @@ impl Connection {
         self.0.asker.open_session(is_move)
     }
 
+    /// The same for `paths` and what is in them alone, for passing it on to a third machine.
+    ///
+    /// # Errors
+    /// When one of them is too long to be said.
+    pub fn open_session_for(
+        &self,
+        is_move: bool,
+        paths: &[PathBuf],
+    ) -> Result<Arc<Session>, Error> {
+        self.0.asker.open_session_for(is_move, paths)
+    }
+
     /// Lets a job there read `paths` until what is returned is dropped: files of this machine, or of
     /// the one that `there` is a session with. `is_move`: it may delete what it copied.
     ///
@@ -328,6 +340,10 @@ impl Link {
     /// Says something that has neither name nor path, so it can be said.
     fn say(&self, channel: u64, message: &Message) {
         self.out.put(channel, message).unwrap_or_default();
+    }
+
+    fn is_watched(&self, channel: u64) -> bool {
+        lock(&self.inner).watched.contains_key(&channel)
     }
 
     /// The whole life of a connection.
@@ -406,7 +422,7 @@ impl Link {
     /// Starts the server, and hears who it is.
     fn greet(&self) -> Result<Greeted, Ended> {
         let host = self.host.as_str();
-        let mut talk = Talk::start(&self.ssh.quietly(&self.host, &self.ssh.serve_there()))?;
+        let mut talk = Talk::start(&self.ssh.quietly(&self.host, &self.ssh.start_there()))?;
         let started = Instant::now();
         let mut is_ours = false;
         loop {
@@ -536,8 +552,21 @@ impl Link {
             if ticks.take() {
                 self.look_after(slept_before)?;
             }
-            if self.out.send(|bytes| talk.write(bytes)).is_err() {
+            if self.out.is_flooded() {
+                return Err(self.misunderstood());
+            }
+            let mut sent = 0;
+            let written = self.out.send(|bytes| {
+                sent = talk.write(bytes)?;
+                Ok(sent)
+            });
+            if written.is_err() {
                 return Ok(());
+            }
+            // While much is on its way, over a slow line, it can't have heard our question whether it is
+            // still there. A line that is dead soon takes no more.
+            if sent > 0 && !self.out.is_empty() {
+                heard = Instant::now();
             }
         }
     }
@@ -603,7 +632,7 @@ impl Incoming<'_> {
         if !more {
             return self.tell(channel, News::Git(folder));
         }
-        let is_watched = lock(&self.link.inner).watched.contains_key(&channel);
+        let is_watched = self.link.is_watched(channel);
         match folder {
             Some(folder) if folder.names.len() <= GIT_NAMES_MAX => {
                 if is_watched {
@@ -630,6 +659,11 @@ impl Incoming<'_> {
             Message::Credit(bytes) => link.files.allow(channel, bytes),
             Message::Cancel => link.files.cancel(channel),
             Message::Remove { session, path } => link.files.remove(channel, session, &path),
+            // What it had to say of a watched folder couldn't be said.
+            Message::Failed(_) if self.link.is_watched(channel) => {
+                let errno = u16::try_from(Errno::NAMETOOLONG.raw_os_error()).unwrap_or_default();
+                self.tell(channel, News::Scan(Scan::Failed(errno)))?;
+            }
             // It was heard, which is all it is for.
             Message::Pong
             // Answers to what nobody waits for any more.

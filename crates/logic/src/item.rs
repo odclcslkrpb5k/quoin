@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt as _;
 
-use base::{Entry, EntryKind, Error, to_shown};
+use base::{Entry, EntryKind, Error, to_name};
 
 use crate::config::Config;
 use crate::place::Place;
@@ -70,7 +70,7 @@ impl Item {
         let id = types.of(&entry.name, entry.kind, entry.is_executable);
         Ok(Self {
             place: folder.child(&entry.name)?,
-            shown: to_shown(entry.name.as_bytes()),
+            shown: to_name(entry.name.as_bytes()),
             type_name: types.name(id).to_owned(),
             kind,
             is_script: kind != ItemKind::Folder && config.interpreter(&entry.name).is_some(),

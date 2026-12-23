@@ -1,6 +1,7 @@
 //! The file view as the toolkit has views: events go to `view::FileView`, and what that says is
 //! drawn.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -295,14 +296,17 @@ impl Files {
         } else {
             Point::new(place.center(side), place.y().saturating_add(PAD_TOP))
         };
-        if let Some(icon) = self.icons.get(item.row.type_id, self.side()) {
+        let app =
+            if is_compact { None } else { self.icons.app(&self.place, item.row, self.side()) };
+        let app = app.unwrap_or_default();
+        if let Some(icon) = app.icon.or_else(|| self.icons.get(item.row.type_id, self.side())) {
             painter.image(icon_at, &icon);
         }
         if item.is_edited {
             paint_badge(painter, icon_at, side, cx.theme);
         }
         let style = text_style(item.style);
-        let shown = item.row.shown();
+        let shown = app.text.as_deref().map_or_else(|| item.row.shown(), Cow::from);
         let height = painter.measure().line_height(TextStyle::Regular);
         let look = |room, is_centred| Look { room, is_centred, ink, is_dark: cx.theme.is_dark() };
         if is_compact {

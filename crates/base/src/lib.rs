@@ -21,4 +21,4 @@ pub use hex::{from_hex, to_hex};
 pub use info::Info;
 pub use names::{NAME_MAX, check_name, numbered_name};
 pub use sync::lock;
-pub use text::{cut, to_shown};
+pub use text::{cut, to_name, to_shown, with_unseen};

@@ -208,6 +208,7 @@ case "${1:-}" in
   fuzz) fuzz "${2:-60}" ;;
   bench) bench ;;
   format) format ;;
+  install-test) exec tools/install-test "${@:2}" ;;
   shell) exec bash ;;
   *) echo "unknown command: ${1:-}" >&2; exit 2 ;;
 esac

@@ -618,7 +618,9 @@ def test_goes_away():
         folder = make(f"{how}/")
         make(f"{how}/from/big", bytes(5 * WINDOW))
         make(f"{how}/into/")
-        server.start(job("run", folder, command=("sh", "-c", "echo $$ > pid; sleep 60 & wait")), folder)
+        # The C version leaves one behind that doesn't want to end.
+        stays = "trap '' TERM; " if ONLY_RUST else ""
+        server.start(job("run", folder, command=("sh", "-c", stays + "echo $$ > pid; sleep 60 & wait")), folder)
         copying = server.start(job("copy", at(f"{how}/into"), 7), at(f"{how}/from/big"))
         started = []
         server.lies = {"read": lambda channel, _: server.send(channel, "data", b"some") or started.append(1) or True}

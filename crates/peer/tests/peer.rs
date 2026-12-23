@@ -8,8 +8,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base::{Kind, lock};
-use peer::{Files, Outbox, Shared};
-use proto::{Message, decode, next_frame};
+use fs::Source as _;
+use peer::{Asker, Files, Outbox, Shared};
+use proto::{Malformed, Message, decode, next_frame};
 
 /// Made for a test, and deleted after it.
 struct Folder(PathBuf);
@@ -170,6 +171,80 @@ fn what_leads_out_cannot_be_deleted() {
         assert!(matches!(ask(Ask::Remove, name), Message::Failed(_)), "{name}");
     }
     assert!(folder.has("secret/s"));
+}
+
+#[test]
+fn a_session_can_be_for_some_files_only() {
+    let folder = Folder::new("narrow");
+    for path in ["job/f", "two", "secret/s"] {
+        folder.put(path, "text");
+    }
+    std::os::unix::fs::symlink(folder.0.join("secret"), folder.0.join("job/out")).expect("a link");
+    let window = Window::new();
+    let ask = |ask, name: &str| window.ask(ask, 9, &folder.0.join(name));
+    window.files.open_session(9, true).expect("a new one");
+    assert!(matches!(ask(Ask::Details, "job/out/s"), Message::Stated(_)), "everything, at first");
+    window.files.close_session(9);
+    window.files.open_session(9, true).expect("a new one");
+    assert_eq!(window.files.narrow(9, vec![folder.0.join("job"), "/".into()]), Ok(()));
+    assert_eq!(window.files.narrow(9, vec![folder.0.join("two")]), Ok(()));
+    assert!(window.files.narrow(8, Vec::new()).is_err());
+    assert_eq!(ask(Ask::Read, "job/f"), Message::Data(b"text".to_vec()));
+    assert_eq!(ask(Ask::Read, "two"), Message::Data(b"text".to_vec()));
+    for what in [Ask::List, Ask::Details, Ask::Read, Ask::Remove] {
+        for name in ["job/out/s", "secret/s", "secret"] {
+            assert!(matches!(ask(what, name), Message::Failed(_)), "{what:?} {name}");
+        }
+    }
+    assert!(folder.has("secret/s"));
+}
+
+#[test]
+fn what_nobody_takes_does_not_pile_up() {
+    let folder = Folder::new("pile");
+    folder.put("big", &"x".repeat(32 << 20));
+    let window = Window::new();
+    let shared = window.share(folder.0.join("big"), false);
+    // The other side allows all of it at once, and then doesn't read.
+    window.files.read(7, shared.session(), &folder.0.join("big"), u32::MAX).expect("a new channel");
+    let mut most = 0;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(500) {
+        let look = |bytes: &[u8]| {
+            most = bytes.len();
+            Ok(0)
+        };
+        window.out.send(look).expect("nothing is taken");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!((1 << 20..5 << 20).contains(&most), "{most} bytes wait");
+    window.files.cancel(7);
+}
+
+#[test]
+fn more_of_a_file_than_was_allowed_is_refused() {
+    let out = Arc::new(Outbox::new().expect("an outbox"));
+    let asker = Arc::new(Asker::of_window(Arc::clone(&out)));
+    let mut source = asker.open_session(false).source(|| false);
+    let file = source.open(Path::new("/f")).expect("asked, at least");
+    let mut said = Vec::new();
+    let keep = |bytes: &[u8]| {
+        said.extend_from_slice(bytes);
+        Ok(bytes.len())
+    };
+    out.send(keep).expect("it is kept");
+    let mut rest = said.as_slice();
+    let mut channel = 0;
+    while let Some(frame) = next_frame(rest).expect("whole frames") {
+        channel = frame.channel;
+        rest = rest.get(frame.size..).unwrap_or_default();
+    }
+    let send = || asker.take(channel, Message::Data(vec![0; 1 << 18]));
+    for _ in 0..4 {
+        assert_eq!(send(), Ok(None));
+    }
+    assert_eq!(send(), Err(Malformed));
+    drop(file);
 }
 
 #[test]

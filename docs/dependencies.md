@@ -5,11 +5,12 @@ change, looks up known vulnerabilities and refuses a release less than a week ol
 
 | Package | For | Unsafe code | Also brings in | Read |
 |---|---|---|---|---|
-| `paranoid-png`, `paranoid-inflate` (one commit) | PNG icons; gzip in squashfs | none, forbidden | `paranoid-pixels` | their interfaces; the user's own, to the same standard |
-| `paranoid-ui` (one commit) | the window: everything drawn, clicked and typed | none, forbidden | `paranoid-ui-base`, `-image`, `-text`, `-x11`, and the next rows | its interfaces, its tests, and its program loop; the user's own, to the same standard. Its `docs/dependencies.md` says why it has each of these |
+| `paranoid-png`, `paranoid-inflate` (one commit, the toolkit's) | PNG icons; gzip in squashfs | none, forbidden | `paranoid-pixels` | their interfaces; the user's own, to the same standard |
+| `paranoid-ui` (one commit) | the window: everything drawn, clicked and typed | none, forbidden | `paranoid-ui-base`, `-image`, `-text`, `-x11`; of the user's codecs `paranoid-gif`, `-jpeg`, `-svg` and what they need, for pictures that Quoin doesn't show yet; and the next rows | its interfaces, its tests, and its program loop; the user's own, to the same standard. Its `docs/dependencies.md` says why it has each of these |
 | `skrifa`, `read-fonts`, `font-types` | glyphs, for `paranoid-ui` | none, forbidden, in the first two; `font-types` 4 lines | `bytemuck` 323 lines, `yoke` 90, `smallvec` 83, `once_cell` 47, `stable_deref_trait` 28, `foldhash` 10 | nothing: they read fonts that are installed, not strangers' files |
 | `x11rb` 0.14.0 | the X protocol, for `paranoid-ui` | none, forbidden; no Xlib | `x11rb-protocol` (none found), `gethostname` 2 lines | nothing |
 | `unicode-segmentation` 1.14.0 | where a caret may stand, for `paranoid-ui` | none, denied | nothing | nothing |
+| `unicode-linebreak` 0.1.5 | where a line may break, for `paranoid-ui` | none found by the toolkit | nothing | nothing |
 | `resvg` 0.51.0 | SVG icons | none itself; `tiny-skia` 151 places, `fearless_simd` 105, `bytemuck` 318 | 29 packages | what it can load: files named in the SVG, by default, so both its resolvers are replaced |
 | `seccompiler` 0.5.0 | the helper's system-call filter | 4 places | nothing | its interface; Jackstay uses it |
 | `rustix` 1.1.6 | file operations; watching folders; running programs; the helper's limits | its purpose: system calls | `linux-raw-sys`, `bitflags`, `errno` | its interface; Jackstay and Cartouche use it |
