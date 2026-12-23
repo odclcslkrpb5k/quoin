@@ -13,8 +13,8 @@ use std::sync::Arc;
 use client::{Done, Edits, Fetched, Opener, Task, are_on_one_machine};
 use logic::{Clip, Place, format_places, format_uri_list};
 use paranoid_ui::{
-    Action, Drag, DragEnd, DragOver, Got, Image, Menu, MenuItem, Program, UiError, Verdict, Wanted,
-    WindowId,
+    Action, Drag, DragEnd, DragOver, Got, Image, Menu, MenuItem, Program, TEXT, UiError, Verdict,
+    Wanted, WindowId,
 };
 
 use crate::jobs::Work;
@@ -22,8 +22,9 @@ use crate::message::Message;
 use crate::pasting::{PLACES, URIS, files, paths_text};
 use crate::quoin::Quoin;
 
-/// How files can be dropped here, best first.
-pub(crate) const TAKEN: [&str; 2] = [PLACES, URIS];
+/// What can be dropped here, best first: files, and then what browsers have of a link or a picture, its
+/// address, and text.
+pub(crate) const TAKEN: [&str; 5] = [PLACES, URIS, TEXT, "text/plain", "STRING"];
 /// More than this in all isn't fetched for another program: it wouldn't wait for so long.
 pub(crate) const FETCH_MAX: u64 = 64 << 20;
 
@@ -285,11 +286,12 @@ impl Quoin {
         program: &mut Program<Message>,
         id: WindowId,
         into: &Place,
-        got: &Got,
+        got: Got,
     ) -> Result<(), UiError> {
-        let what = files(got).items;
+        let what = files(&got).items;
         if what.is_empty() {
-            return Ok(());
+            // The user is asked for a name before anything happens, so this isn't done unawares.
+            return self.make_new(program, id, into.clone(), got, "Can't save what was dropped");
         }
         if what.iter().all(|place| place.is_child_of(into)) {
             return self.say(program, id, "Already in this folder");

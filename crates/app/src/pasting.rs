@@ -69,9 +69,16 @@ pub(crate) fn files(got: &Got) -> Clip<Place> {
 
 /// What a new file is made of, with a name for it. None if there is nothing.
 fn content(got: Got) -> Option<(Pasted, OsString)> {
+    let at_url = |url: &str| (Pasted::Url(url.to_owned()), name_for_url(url).into());
+    if let Got::Data { format, bytes } = &got
+        && format == URIS
+    {
+        // Browsers have the address of a picture or a link here.
+        return bytes.split(|&byte| byte == b'\n').find_map(clip_url).map(at_url);
+    }
     if let Some(text) = got.text().filter(|text| !text.is_empty()) {
         return Some(match clip_url(text.as_bytes()) {
-            Some(url) => (Pasted::Url(url.to_owned()), name_for_url(url).into()),
+            Some(url) => at_url(url),
             None => (Pasted::Bytes(text.into_bytes().into()), "Pasted text.txt".into()),
         });
     }
@@ -156,13 +163,26 @@ impl Quoin {
                 Self::read(program, id, into, Asked::Content, want);
                 Ok(())
             }
-            Asked::Content => match content(got) {
-                Some((what, name)) => {
-                    let name = self.free_name(program, id, &into, name)?;
-                    self.ask_name(program, id, Act::Save(what), into, &name)
-                }
-                None => self.say(program, id, "Nothing to paste"),
-            },
+            Asked::Content => self.make_new(program, id, into, got, "Nothing to paste"),
+        }
+    }
+
+    /// Makes a new file of what somebody copied or dropped, once the user has named it. `otherwise`:
+    /// what to say if nothing can be made of it.
+    pub(crate) fn make_new(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        into: Place,
+        got: Got,
+        otherwise: &str,
+    ) -> Result<(), UiError> {
+        match content(got) {
+            Some((what, name)) => {
+                let name = self.free_name(program, id, &into, name)?;
+                self.ask_name(program, id, Act::Save(what), into, &name)
+            }
+            None => self.say(program, id, otherwise),
         }
     }
 

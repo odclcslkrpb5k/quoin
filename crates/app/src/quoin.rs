@@ -1200,7 +1200,7 @@ impl Quoin {
             Message::Permit(class, right, on) => self.permit(program, id, class, right, on),
             Message::ApplyPermissions => self.apply_permissions(program, id),
             Message::DragWanted(dragged, wanted) => self.drag_wanted(program, id, &dragged, wanted),
-            Message::Dropped(into, got) => self.dropped(program, id, &into, &got),
+            Message::Dropped(into, got) => self.dropped(program, id, &into, got),
             Message::DropChosen { is_move, what, into } => {
                 self.drop_chosen(program, id, is_move, &what, into);
                 Ok(())

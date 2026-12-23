@@ -1207,14 +1207,14 @@ fn what_is_no_file_is_pasted_as_a_new_one() {
     assert_eq!(desk.seen(id).status, "Nothing to paste");
     desk.clipboard = Offer::new().text("some words");
     desk.key(id, Key::Char('v'), CTRL);
-    let dialog = desk.dialog("Save Pasted");
+    let dialog = desk.dialog("Save");
     desk.key(dialog, Key::Enter, PLAIN);
     desk.wait_selected(id, &["Pasted text (1).txt"]);
     assert_eq!(desk.text_of("Pasted text (1).txt"), "some words");
     // A picture is better than its text.
     desk.clipboard = Offer::new().text("a cat").format("image/png", || vec![1, 2, 3]);
     desk.key(id, Key::Char('v'), CTRL);
-    let dialog = desk.dialog("Save Pasted");
+    let dialog = desk.dialog("Save");
     // The name without its extension is what typing replaces.
     desk.letters(dialog, "cat");
     desk.key(dialog, Key::Enter, PLAIN);
@@ -1223,7 +1223,7 @@ fn what_is_no_file_is_pasted_as_a_new_one() {
     // Cancelled, nothing comes of it.
     desk.wait_for_jobs();
     desk.key(id, Key::Char('v'), CTRL);
-    let dialog = desk.dialog("Save Pasted");
+    let dialog = desk.dialog("Save");
     desk.key(dialog, Key::Escape, PLAIN);
     assert!(!desk.program.is_open(dialog));
     assert_eq!(desk.underway.count(), 0);
@@ -1605,11 +1605,26 @@ impl Desk {
         let Some((number, _)) = read else { return false };
         let uri = |name: &&str| format!("file://{}\r\n", self.files().join(name).display());
         let bytes = names.iter().map(uri).collect::<String>().into_bytes();
-        let got = Got::Data { format: FILES[1].to_owned(), bytes };
+        self.arrives(id, number, FILES[1], bytes);
+        true
+    }
+
+    fn arrives(&mut self, id: WindowId, number: u64, format: &str, bytes: Vec<u8>) {
+        let got = Got::Data { format: format.to_owned(), bytes };
         let answered = self.program.clipboard_answer(&mut self.quoin, id, number, got);
         answered.expect("no error");
         self.step();
-        true
+    }
+
+    /// Drops something of a browser's there, which it has in this format.
+    fn drop_content(&mut self, id: WindowId, at: Point, format: &str, text: &str) {
+        let formats = vec!["text/x-moz-url".to_owned(), format.to_owned()];
+        let over = DragOver { formats, ..Self::over(at) };
+        let said = self.program.drag_over(&mut self.quoin, id, over.clone()).expect("no error");
+        assert_eq!(said, Some(Action::Ask), "{format}");
+        let read = self.program.dropped(&mut self.quoin, id, &over, None).expect("no error");
+        let (number, _) = read.expect("it is taken");
+        self.arrives(id, number, format, text.as_bytes().to_vec());
     }
 
     /// Another program asks for what is dragged. None until there is an answer.
@@ -1686,6 +1701,40 @@ fn nothing_that_is_dropped_moves_before_the_user_says_so() {
     desk.choose(id, 1);
     desk.wait("it moves", |desk| desk.has("b.txt"));
     desk.wait_for_jobs();
+}
+
+#[test]
+fn what_a_browser_has_is_saved_once_it_has_a_name() {
+    let mut desk = Desk::new(&["sub/"]);
+    let id = desk.open(".");
+    let nowhere = Point::new(300, 200);
+    let sub = desk.at(id, "sub");
+    let name = |desk: &mut Desk| {
+        let dialog = desk.dialog("Save");
+        desk.key(dialog, Key::Char('a'), CTRL);
+        desk.key(dialog, Key::Char('c'), CTRL);
+        (dialog, Desk::text(&desk.offered(), "text/plain;charset=utf-8"))
+    };
+    // Firefox has a link as text, and a picture as a list of addresses.
+    let of_a_browser = [
+        ("text/plain;charset=utf-8", "http://127.0.0.1:1/page/thing.txt", "thing.txt"),
+        ("text/uri-list", "http://127.0.0.1:1/red.png\r\n", "red.png"),
+    ];
+    for (format, text, expected) in of_a_browser {
+        desk.drop_content(id, nowhere, format, text);
+        let (dialog, named) = name(&mut desk);
+        assert_eq!(named, expected);
+        desk.key(dialog, Key::Escape, PLAIN);
+    }
+    desk.drop_content(id, sub, "text/plain;charset=utf-8", "some words");
+    let (dialog, _) = name(&mut desk);
+    assert!(!desk.has("sub/Pasted text.txt"));
+    desk.key(dialog, Key::Enter, PLAIN);
+    desk.wait_for_jobs();
+    assert_eq!(desk.text_of("sub/Pasted text.txt"), "some words");
+
+    desk.drop_content(id, nowhere, "text/uri-list", "data:image/gif,x\r\n");
+    assert_eq!(desk.seen(id).status, "Can't save what was dropped");
 }
 
 #[test]

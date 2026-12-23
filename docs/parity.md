@@ -22,6 +22,7 @@ the user to accept.
 | Mark of a file that is being edited | the theme's pencil icon | a drawn pencil | **open** |
 | Files of another machine, dragged | fetched as soon as the drag starts, dropped again if too early | fetched when a program asks, which then waits | **open** |
 | Cancel while ssh connects | after ssh gives up | at once | better |
+| Links, pictures and text dropped from a browser | ignored | saved as a new file, once it has a name, as pasting does | asked for, 2026-12-23 |
 | Tabs as drop targets | no | no | same |
 
 ## Scenarios

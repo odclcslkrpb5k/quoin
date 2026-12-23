@@ -933,6 +933,9 @@ a window opening under the pointer would become the drop target; copies given an
 in: always the menu Move/Copy/Cancel; path bar takes drops too; edge scrolling by a 40 ms timer that ends at the end).
 Tests reach a "machine" via tests/fake-ssh, in mode "hang" until Desk::answer; quoin-serve is taken from beside the test binaries.
 The test's application must STAY OPEN (note.stays) or the watcher rightly sees it end and stops watching: that was a flaky test once.
+Firefox (the user, 2026-12-23: links and files dragged in did nothing): a LINK comes as text/plain + text/x-moz-url, never uri-list; a PICTURE
+has its http address in uri-list; only a finished download is a file:// uri. Now taken as pasting takes them (name asked, then curl). C never took them.
+Real Firefox runs in the quoin-build container on Xvfb with /snap/firefox/current mounted read-only: out/ff/go.sh (hook.sh = what to do).
 All parts of the window are there now. Left in R4: trial with the user (stick, encrypted stick, phone, Firefox drag and drop), re-measuring.
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
 MEASURE on the desktop again, wheel included (ask first).

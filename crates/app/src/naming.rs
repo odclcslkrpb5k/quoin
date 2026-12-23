@@ -44,7 +44,7 @@ impl Act {
             Self::Rename => "Rename",
             Self::Create(NewItem::File) => "Create File",
             Self::Create(NewItem::Folder) => "Create Folder",
-            Self::Save(_) => "Save Pasted",
+            Self::Save(_) => "Save",
         }
     }
 
