@@ -6,13 +6,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base::EntryKind;
+use logic::Place;
 use paranoid_ui as ui;
 use paranoid_ui::{
-    Axis, Color, Context, Measure, Modifiers, MouseButton, Painter, Point, Rect, Response,
-    TextStyle, ViewEvent,
+    Axis, Color, Context, DragOver, Measure, Modifiers, MouseButton, Painter, Point, Rect,
+    Response, Taking, TextStyle, Verdict, ViewEvent,
 };
-use view::{Changed, Did, FileView, Folder, Held, Item, Key, Mode, Place, Sizes, State, Style};
+use view::{
+    Changed, Did, DropOn, FileView, Folder, Held, Item, Key, Mode, Place as Part, Row, Sizes,
+    State, Style,
+};
 
+use crate::dragging::{Dragged, FETCH_MAX, TAKEN, drag, verdict};
 use crate::icons::Icons;
 use crate::look::git_color;
 use crate::message::{Happened, Message, News};
@@ -30,8 +36,14 @@ const GIT_PAD: i32 = 2;
 const LABEL_LINES: usize = 2;
 /// A wheel's step, in the parts that the toolkit counts.
 const WHEEL_STEP: i64 = 120;
+/// How much of an icon's side the mark of a file that is being edited takes, and its least size.
+const BADGE_PART: i32 = 3;
+const BADGE_MIN: i32 = 9;
 /// The timer that ends a search.
 const SEARCH: u32 = 1;
+/// The timer that scrolls while something is held near an edge.
+const EDGE: u32 = 2;
+const EDGE_EVERY: Duration = Duration::from_millis(40);
 
 /// Tells the time since some moment.
 #[derive(Clone)]
@@ -42,7 +54,7 @@ impl Clock {
         Self(Rc::new(now))
     }
 
-    fn now(&self) -> Duration {
+    pub(crate) fn now(&self) -> Duration {
         (self.0)()
     }
 }
@@ -61,6 +73,15 @@ pub struct Files {
     clock: Clock,
     /// What the wheel turned and didn't scroll yet, as it was less than a pixel.
     turned: i64,
+    /// The folder that it shows.
+    place: Place,
+    /// Where the left button went down, until that is a drag or over.
+    pressed_at: Option<Point>,
+    /// What is dragged now came from here.
+    is_dragged: bool,
+    /// Where something is dragged over it, and what that would be dropped on.
+    over: Option<Point>,
+    drop_on: Option<DropOn>,
 }
 
 fn text_style(style: Style) -> TextStyle {
@@ -72,7 +93,7 @@ fn text_style(style: Style) -> TextStyle {
     }
 }
 
-fn rect(place: Place) -> Rect {
+fn rect(place: Part) -> Rect {
     Rect::new(place.x, place.y, place.width, place.height)
 }
 
@@ -106,8 +127,55 @@ fn key(key: ui::Key, keys: Modifiers) -> Option<Key> {
 
 impl Files {
     #[must_use]
-    pub fn new(folder: Folder, mode: Mode, icons: Arc<Icons>, clock: Clock) -> Self {
-        Self { view: FileView::new(folder, mode), icons, clock, turned: 0 }
+    pub fn new(place: Place, folder: Folder, icons: Arc<Icons>, clock: Clock) -> Self {
+        let view = FileView::new(folder, Mode::Compact);
+        let (pressed_at, over, drop_on) = (None, None, None);
+        Self { view, place, icons, clock, turned: 0, pressed_at, is_dragged: false, over, drop_on }
+    }
+
+    /// It is about to show another folder.
+    pub(crate) fn go(&mut self, place: Place) {
+        self.place = place;
+        self.is_dragged = false;
+    }
+
+    /// What was dragged out of it has arrived, or not.
+    pub(crate) fn drag_ended(&mut self) -> Response<Message> {
+        self.is_dragged = false;
+        Response::none()
+    }
+
+    /// The pointer moved with the button down: past a small distance, what is selected goes with it.
+    fn moved(&mut self, cx: &Context<'_>, at: Point) -> Response<Message> {
+        let is_far = |from: Point| {
+            let (across, down) = (from.x.abs_diff(at.x), from.y.abs_diff(at.y));
+            across.max(down) > cx.drag_threshold.unsigned_abs()
+        };
+        if !self.pressed_at.is_some_and(is_far) {
+            return Response::none();
+        }
+        self.pressed_at = None;
+        let Some(held) = self.view.drag() else { return Response::none() };
+        let folder = self.view.folder();
+        let icon = folder.get(held).and_then(|row| self.icons.get(row.type_id, self.side()));
+        let selected = self.view.selected();
+        let rows = || selected.iter().filter_map(|&handle| folder.get(handle));
+        let is_file = |row: &Row| row.kind == EntryKind::File && !row.is_unreadable;
+        let size = rows().fold(0_u64, |sum, row| sum.saturating_add(row.size));
+        let dragged = Dragged {
+            places: rows().filter_map(|row| self.place.child(row.name()).ok()).collect(),
+            can_be_fetched: rows().all(is_file) && size <= FETCH_MAX,
+        };
+        self.is_dragged = true;
+        Response::none().redraw().drag(drag(dragged, icon.map(|icon| (*icon).clone())))
+    }
+
+    /// Where something goes that is dropped now.
+    fn target(&self) -> Option<Place> {
+        match self.drop_on? {
+            DropOn::Here => Some(self.place.clone()),
+            DropOn::Folder(handle) => self.place.child(self.view.folder().get(handle)?.name()).ok(),
+        }
     }
 
     #[must_use]
@@ -153,11 +221,11 @@ impl Files {
     /// Has the icons found that are in sight.
     fn want_icons(&self) {
         let side = self.side();
-        let whole = Place { x: 0, y: 0, width: i32::MAX, height: i32::MAX };
+        let whole = Part { x: 0, y: 0, width: i32::MAX, height: i32::MAX };
         let page = i32::try_from(self.view.scroll().page).unwrap_or(i32::MAX);
         let sight = match self.view.mode() {
-            Mode::Compact => Place { width: page, ..whole },
-            Mode::Icons(_) => Place { height: page, ..whole },
+            Mode::Compact => Part { width: page, ..whole },
+            Mode::Icons(_) => Part { height: page, ..whole },
         };
         self.icons.want(self.view.items(sight).map(|item| item.row.type_id), side);
     }
@@ -183,7 +251,7 @@ impl Files {
 
     /// Where the cursor is, if it is selected: a menu by it is about it.
     fn cursor_place(&self) -> Rect {
-        let whole = Place { x: 0, y: 0, width: i32::MAX, height: i32::MAX };
+        let whole = Part { x: 0, y: 0, width: i32::MAX, height: i32::MAX };
         let found = self.view.items(whole).find(|item| item.is_cursor && item.is_selected);
         found.map_or(Rect::new(0, 0, 1, 1), |item| rect(item.place))
     }
@@ -218,6 +286,10 @@ impl Files {
             painter.fill(if is_compact { place } else { place.inset(1) }, behind);
             ink = cx.theme.text_on_selected;
         }
+        if self.drop_on == Some(DropOn::Folder(item.handle)) {
+            painter.fill(place, cx.theme.drop_target);
+            ink = cx.theme.text_on_drop_target;
+        }
         let icon_at = if is_compact {
             Point::new(place.x().saturating_add(PAD_X), place.middle(side))
         } else {
@@ -225,6 +297,9 @@ impl Files {
         };
         if let Some(icon) = self.icons.get(item.row.type_id, self.side()) {
             painter.image(icon_at, &icon);
+        }
+        if item.is_edited {
+            paint_badge(painter, icon_at, side, cx.theme);
         }
         let style = text_style(item.style);
         let shown = item.row.shown();
@@ -247,6 +322,22 @@ impl Files {
         if item.is_cursor && cx.focus_visible {
             painter.dotted(place, ink);
         }
+    }
+}
+
+/// Draws a pencil on a little plate over the lower right corner of an icon: that file is being edited.
+fn paint_badge(painter: &mut Painter<'_>, icon_at: Point, side: i32, theme: &ui::theme::Theme) {
+    let badge = side.checked_div(BADGE_PART).unwrap_or(0).max(BADGE_MIN);
+    let corner = side.saturating_sub(badge);
+    let (x, y) = (icon_at.x.saturating_add(corner), icon_at.y.saturating_add(corner));
+    let plate = Rect::new(x, y, badge, badge);
+    painter.fill(plate, theme.text_on_view);
+    painter.fill(plate.inset(1), theme.view);
+    // From the lower left up to the right, two pixels thick.
+    for step in 2..badge.saturating_sub(3) {
+        let left = x.saturating_add(step);
+        let top = plate.bottom().saturating_sub(step).saturating_sub(2);
+        painter.fill(Rect::new(left, top, 2, 1), theme.text_on_view);
     }
 }
 
@@ -305,9 +396,10 @@ impl ui::View<Message> for Files {
         }
     }
 
-    fn event(&mut self, _cx: &Context<'_>, event: ViewEvent) -> Response<Message> {
+    fn event(&mut self, cx: &Context<'_>, event: ViewEvent) -> Response<Message> {
         match event {
             ViewEvent::Pressed { at, button: MouseButton::Left, held: keys, count } => {
+                self.pressed_at = Some(at);
                 let did = self.view.press(at.x, at.y, held(keys), count);
                 self.follow(did, false)
             }
@@ -316,13 +408,16 @@ impl ui::View<Message> for Files {
                 self.follow(did, false)
             }
             ViewEvent::Released { button: MouseButton::Left, .. } => {
+                self.pressed_at = None;
                 self.view.release();
                 self.follow(Did::Done, false)
             }
             ViewEvent::Cancelled => {
+                self.pressed_at = None;
                 self.view.cancel_press();
                 Response::none()
             }
+            ViewEvent::Moved { at, down } if down.left => self.moved(cx, at),
             ViewEvent::Wheel { amount, .. } => self.wheel(amount),
             ViewEvent::ScrollTo(position) => {
                 self.view.scroll_to(position);
@@ -341,6 +436,14 @@ impl ui::View<Message> for Files {
                 self.view.forget_search(self.clock.now());
                 self.follow(Did::Done, false)
             }
+            ViewEvent::Timer(EDGE) => {
+                let Some(at) = self.over else { return Response::none() };
+                if self.view.scroll_for_drag(at.x, at.y) {
+                    self.answer().timer(EDGE, EDGE_EVERY)
+                } else {
+                    Response::none()
+                }
+            }
             ViewEvent::Pressed { .. }
             | ViewEvent::Released { .. }
             | ViewEvent::Moved { .. }
@@ -354,9 +457,38 @@ impl ui::View<Message> for Files {
             return;
         }
         let part = painter.exposed();
-        let part = Place { x: part.x(), y: part.y(), width: part.w(), height: part.h() };
+        let part = Part { x: part.x(), y: part.y(), width: part.w(), height: part.h() };
         for item in self.view.items(part) {
             self.paint_item(cx, painter, &item);
+        }
+    }
+
+    fn drag_over(
+        &mut self,
+        _cx: &Context<'_>,
+        over: Option<&DragOver>,
+    ) -> (Verdict, Response<Message>) {
+        let (was_at, was_on) = (self.over, self.drop_on);
+        self.over = over.map(|over| over.at);
+        let on = over.filter(|over| verdict(over) != Verdict::No);
+        self.drop_on = on.and_then(|on| self.view.drop_on(on.at.x, on.at.y, self.is_dragged));
+        let mut answer = Response::none();
+        if self.drop_on != was_on {
+            answer = answer.redraw();
+        }
+        answer = match self.over {
+            // As it isn't asked for at rest, it ends where there is nothing more to scroll to.
+            Some(at) if was_at != Some(at) => answer.timer(EDGE, EDGE_EVERY),
+            Some(_) => answer,
+            None => answer.stop_timer(EDGE),
+        };
+        (over.filter(|_| self.drop_on.is_some()).map_or(Verdict::No, verdict), answer)
+    }
+
+    fn dropped(&mut self, _cx: &Context<'_>, _over: &DragOver) -> Taking<Message> {
+        match self.target() {
+            Some(into) => Taking::read(&TAKEN, move |got| Message::Dropped(into, got)),
+            None => Taking::none(),
         }
     }
 }

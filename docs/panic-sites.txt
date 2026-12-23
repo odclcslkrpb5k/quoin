@@ -531,6 +531,7 @@ client: <client::opening::Starter>::by_app -> llvm.trap (through <alloc::collect
 client: <client::opening::Starter>::by_app -> llvm.trap (through <alloc::collections::btree::map::entry::Entry>::or_insert_with)
 client: <client::opening::Starter>::by_app -> llvm.trap (through core::ptr::drop_glue)
 client: <client::opening::Starter>::by_app::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+client: <client::opening::Starter>::open_with -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
 client: <client::opening::Starter>::run::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 client: <client::record::Record>::parse -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
 client: <client::record::Record>::parse::{closure#1}::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)

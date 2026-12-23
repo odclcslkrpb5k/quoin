@@ -3,18 +3,19 @@
 use std::sync::Arc;
 
 use base::{Choice, Error, GitFolder};
-use client::{Ended, Report, State};
+use client::{EditNews, Ended, Report, Settle, State};
 use desktop::{App, DeviceId, DeviceNews};
 use details::{Class, Right};
 use logic::{Action, Host, Item, Place, SortBy};
-use paranoid_ui::{Got, LaunchToken, Rect, TabId, WindowId};
+use paranoid_ui::{DragEnd, Got, LaunchToken, Rect, TabId, Wanted, WindowId};
 use view::Update;
 
+use crate::dragging::Dragged;
 use crate::drives::{DriveAct, Drives};
+use crate::jobs::Work;
 use crate::path_bar::Crumb;
 use crate::properties::Known;
 use crate::shortcuts::Command;
-use crate::underway::JobId;
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -52,6 +53,8 @@ pub enum Message {
         token: LaunchToken,
         app: Arc<App>,
         items: Arc<[Item]>,
+        /// The numbers of those that are watched copies, in the same order.
+        copies: Arc<[u64]>,
     },
     /// What is on the clipboard, for a folder that it is to go into.
     Pasted {
@@ -65,12 +68,23 @@ pub enum Message {
         got: Got,
     },
     /// From a job's thread.
-    Job(JobId, Arc<Report>),
+    Job(Work, Arc<Report>),
+    /// Another program wants the files of this drag: they have to be fetched.
+    DragWanted(Arc<Dragged>, Wanted),
+    DragEnded(Arc<Dragged>, DragEnd),
+    /// Something was dropped, to go into this folder.
+    Dropped(Place, Got),
+    /// The user has said what is to be done with it.
+    DropChosen {
+        is_move: bool,
+        what: Arc<[Place]>,
+        into: Place,
+    },
     /// A job has been at it for a while.
-    JobIsSlow(JobId),
+    JobIsSlow(Work),
     /// The user has had enough of it.
-    CancelJob(JobId),
-    AnswerJob(JobId, Choice),
+    CancelJob(Work),
+    AnswerJob(Work, Choice),
     /// A name was typed, in the window that asks for one.
     Named,
     /// These are to be deleted for good.
@@ -97,6 +111,12 @@ pub enum Message {
     DriveAnswered(usize),
     /// There is a network again: what was lost may be there.
     NetworkUp,
+    /// Something about files of other machines that are open here.
+    Edit(Arc<EditNews>),
+    /// Shows where the file with this number came from.
+    ShowEdited(u64),
+    /// What to do with what an earlier Quoin didn't send. True: and shows it.
+    Settle(Settle, bool),
     /// The selected application is the one.
     AppChosen,
     /// Something was read: there is nothing to do.

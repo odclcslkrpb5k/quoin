@@ -125,7 +125,7 @@ plant_theme_anywhere() { sed -i 's|!name.contains('\''/'\'')|!name.contains('\''
 plant_keys_through_the_field() { sed -i '/let is_typing = /s/|window| window.is_typing/|it| it.tabs.is_empty()/' crates/app/src/quoin.rs; }
 plant_enter_replaces() { sed -i '/Question::Untrashable(path) =>/,/can_be_for_all/s/default: Choice::Skip/default: Choice::Replace/' crates/app/src/words.rs; }
 plant_clears_what_is_not_its() { sed -i 's/on_it.is_cut \&\& on_it.items == what/on_it.is_cut \&\& !what.is_empty()/' crates/app/src/pasting.rs; }
-plant_ends_with_its_window() { sed -i 's/            .belongs_to(job.owner)/            .follows(job.owner)/' crates/app/src/jobs.rs; }
+plant_ends_with_its_window() { sed -i 's/window.belongs_to(owner)/window.follows(owner)/' crates/app/src/jobs.rs; }
 plant_asks_nobody_for_ever() { sed -i 's/filter(|entry| entry.is_asking)/filter(|entry| entry.is_cancelled)/' crates/app/src/underway.rs; }
 plant_back_at_the_end() { sed -i 's/history: tab.history, at });/history: tab.history, at: 9 });/' crates/app/src/window.rs; }
 plant_cancelled_in_vain() { sed -i 's/while connection.state() == State::Connecting {/while connection.state() == State::Connecting \&\& host.as_str().len() > 4096 {/' crates/client/src/job.rs; }
@@ -133,3 +133,10 @@ plant_applied_too_soon() { sed -i 's/ui.set_enabled(self.parts.apply, permission
 plant_once_is_always() { sed -i 's/choose(app, name, is_default)/choose(app, name, is_default || !name.is_empty())/' crates/app/src/choosing.rs; }
 plant_waits_for_no_answer() { sed -i 's/            if !is_open {/            if !is_open \&\& hand_is_deaf {/; s/let Some(hand) = &self.drives.hand else { return };/let Some(hand) = \&self.drives.hand else { return };\n        let hand_is_deaf = self.windows.is_empty();/' crates/app/src/drives.rs; }
 plant_stays_on_the_stick() { sed -i 's/tab.place.is_under(&root)/tab.place == root/' crates/app/src/drives.rs; }
+plant_opened_twice() { sed -i 's/match copy.and_then(|copy| copy_of(&item, &copy)) {/match copy.filter(|copy| copy.is_relative()).and_then(|copy| copy_of(\&item, \&copy)) {/' crates/app/src/editing.rs; }
+plant_marks_another_of_that_name() { sed -i '/^        self.mark_edited(program, id)?;$/d' crates/app/src/quoin.rs; }
+plant_ends_with_saves_to_come() { sed -i 's/} else if self.editing.keep.is_none() {/} else if self.editing.keep.is_none() \&\& list.len() > 4096 {/' crates/app/src/editing.rs; }
+plant_moves_what_was_to_be_copied() { sed -i 's/^        let what = what.to_vec();/        let is_move = is_move || what.len() < 4096;\n&/' crates/app/src/dragging.rs; }
+plant_dropped_into_itself() { sed -i 's/self.view.drop_on(on.at.x, on.at.y, self.is_dragged)/self.view.drop_on(on.at.x, on.at.y, false)/' crates/app/src/files.rs; }
+plant_asks_while_dragging() { sed -i 's/job.is_quiet = true;/job.is_quiet = job.count > 4096;/' crates/app/src/jobs.rs; }
+plant_unwanted_copies_stay() { sed -i 's/remove_dir_all(folder)/remove_dir(folder)/' crates/app/src/dragging.rs; }

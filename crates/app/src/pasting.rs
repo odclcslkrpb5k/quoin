@@ -18,27 +18,28 @@ use crate::quoin::Quoin;
 /// Files as file managers copy them, with whether they are cut.
 const GNOME: &str = "x-special/gnome-copied-files";
 /// Files as everybody else does.
-const URIS: &str = "text/uri-list";
+pub(crate) const URIS: &str = "text/uri-list";
 /// From Quoin to Quoin: files of other machines too.
-const PLACES: &str = "x-special/quoin-locations";
+pub(crate) const PLACES: &str = "x-special/quoin-locations";
 
-/// The text for items: their paths, as `host:/path` where they are on another machine.
-fn paths_text(items: &[Item]) -> String {
+/// The text for files: their paths, as `host:/path` where they are on another machine.
+pub(crate) fn paths_text(places: &[Place]) -> String {
     let paths: Option<Vec<_>> =
-        items.iter().map(|item| item.place.as_local().map(ToOwned::to_owned)).collect();
+        places.iter().map(|place| place.as_local().map(ToOwned::to_owned)).collect();
     if let Some(paths) = paths {
         return format_text(&paths);
     }
-    let shown: Vec<String> = items.iter().map(|item| item.place.to_string()).collect();
+    let shown: Vec<String> = places.iter().map(Place::to_string).collect();
     shown.join("\n")
 }
 
 /// Files for the clipboard, in every format that they can be had in.
 fn offer(items: &[Item], is_cut: bool) -> Offer {
-    let places = Clip { is_cut, items: items.iter().map(|item| item.place.clone()).collect() };
+    let places: Vec<Place> = items.iter().map(|item| item.place.clone()).collect();
+    let text = paths_text(&places);
+    let places = Clip { is_cut, items: places };
     let paths: Option<Vec<_>> =
         items.iter().map(|item| item.place.as_local().map(ToOwned::to_owned)).collect();
-    let text = paths_text(items);
     let mut offer = Offer::new().format(PLACES, move || format_places(&places).into_bytes());
     if let Some(paths) = paths {
         let uris = format_uri_list(&paths);
@@ -50,8 +51,8 @@ fn offer(items: &[Item], is_cut: bool) -> Offer {
     offer.text(text)
 }
 
-/// The files that somebody copied or cut.
-fn files(got: &Got) -> Clip<Place> {
+/// The files that somebody copied, cut or dropped.
+pub(crate) fn files(got: &Got) -> Clip<Place> {
     let here = |clip: Clip<PathBuf>| Clip {
         is_cut: clip.is_cut,
         items: clip.items.iter().filter_map(|path| Place::here(path)).collect(),
@@ -102,7 +103,8 @@ impl Quoin {
         items: &[Item],
     ) -> Result<(), UiError> {
         let Some(ui) = program.window(id) else { return Ok(()) };
-        ui.copy(Offer::new().text(paths_text(items)));
+        let places: Vec<Place> = items.iter().map(|item| item.place.clone()).collect();
+        ui.copy(Offer::new().text(paths_text(&places)));
         let many = items.len();
         let said = if many == 1 { "Path copied".into() } else { format!("{many} paths copied") };
         self.say(program, id, said)

@@ -44,6 +44,8 @@ pub(crate) struct Parts {
     pages: Id<Column>,
     status: Id<Label>,
     git: Id<Label>,
+    /// What goes on with files of other machines that are open.
+    activity: Id<Label>,
     sort: Id<Button<Message>>,
     hidden: Id<Toggle<Message>>,
 }
@@ -169,7 +171,8 @@ impl Showing {
 
     /// The window itself, before anything is in it.
     pub(crate) fn window(self, place: &Place) -> Window<Message> {
-        Window::new(self.title(place)).size(SIZE)
+        // Said when it has gone, so that what depends on a window's being there is done.
+        Window::new(self.title(place)).size(SIZE).on_closed(Message::Seen)
     }
 }
 
@@ -194,6 +197,8 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let line = ui.add(root, Row::new())?;
     let status = ui.add_expanding(line, Label::default().shortened(0))?;
     let git = ui.add(line, Label::default().shortened(GIT_WIDTH))?;
+    let activity = ui.add(line, Label::default().shortened(GIT_WIDTH))?;
+    ui.set_visible(activity, false)?;
     let sort = ui.add(line, Button::new("", Message::Do(Command::NextSort)))?;
     let hidden = Toggle::button(".*").on_change(|_| Message::Do(Command::ToggleHidden));
     let hidden = ui.add(line, hidden)?;
@@ -209,7 +214,8 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
         MouseButton::Forward => Some(Message::Do(Command::Forward)),
         MouseButton::Left | MouseButton::Middle | MouseButton::Right => None,
     });
-    let parts = Parts { bar, main_menu, path, location, pages, status, git, sort, hidden };
+    let parts =
+        Parts { bar, main_menu, path, location, pages, status, git, activity, sort, hidden };
     parts.show_showing(ui, showing)?;
     Ok(parts)
 }
@@ -331,7 +337,7 @@ impl FileWindow {
         let page = ui.add_expanding(self.parts.pages, Column::new())?;
         let trouble = Trouble::build(ui, page)?;
         let folder = Folder::new(self.showing.sort_by, self.showing.shows_hidden);
-        let files = Files::new(folder, Mode::Compact, Arc::clone(icons), clock.clone());
+        let files = Files::new(place.clone(), folder, Arc::clone(icons), clock.clone());
         let files = ui.add_view(page, files, FILES_MIN)?;
         let id = ui.insert_tab(bar, at, "")?;
         ui.set_tab_page(bar, id, page)?;
@@ -426,6 +432,13 @@ impl FileWindow {
         let home = home.filter(|home| tab.place.is_under(home));
         let crumbs = crumbs(&tab.deep, home);
         ui.update_view(self.parts.path, |path| path.show(crumbs, &tab.place))
+    }
+
+    /// Has the status line say what goes on with files that are open.
+    pub(crate) fn show_activity(&self, ui: &mut Ui<Message>, text: &str) -> Result<(), UiError> {
+        ui.set_visible(self.parts.activity, !text.is_empty())?;
+        ui.set_text(self.parts.activity, text)?;
+        ui.set_tip(self.parts.activity, text)
     }
 
     /// Has the status line say what holds.

@@ -66,11 +66,14 @@ fn stem(name: &str) -> &str {
 /// Shows that something went wrong, or why it can't be done.
 pub(crate) fn show_error(
     program: &mut Program<Message>,
-    owner: WindowId,
+    owner: impl Into<Option<WindowId>>,
     heading: &str,
     text: &str,
 ) -> Result<(), UiError> {
-    let window = Window::new(heading).belongs_to(owner);
+    let mut window = Window::new(heading);
+    if let Some(owner) = owner.into() {
+        window = window.belongs_to(owner);
+    }
     let dialog = Dialog::new(window, heading, text).default_button("OK", Message::Seen);
     dialog.letter('o').open(program).map(drop)
 }

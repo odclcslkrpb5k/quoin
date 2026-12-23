@@ -106,7 +106,7 @@ impl Quoin {
         };
         program.close(id);
         let Some(app) = selected.and_then(|at| asked.apps.get(at)) else { return Ok(()) };
-        Self::launch(program, asked.owner, Arc::clone(app), Arc::clone(&asked.items));
+        self.open_files(program, asked.owner, Some(app), &asked.items)?;
         // Chosen once, it is among those that are offered for the type.
         let Some((name, is_default)) = always else { return Ok(()) };
         match self.applications().choose(app, name, is_default) {

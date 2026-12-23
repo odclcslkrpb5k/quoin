@@ -42,33 +42,39 @@ fn paths_here(items: &[Item]) -> Result<Vec<PathBuf>, Error> {
 }
 
 impl Starter<'_> {
-    fn start(&self, command: &[OsString], folder: &Path) -> Result<(), Error> {
-        launch(command, folder, self.environment).map(drop)
+    /// Gives the number of its process.
+    fn start(&self, command: &[OsString], folder: &Path) -> Result<u32, Error> {
+        launch(command, folder, self.environment)
     }
 
     /// Runs `command` in the terminal of the configuration.
-    fn in_terminal(&self, command: &[OsString], folder: &Path) -> Result<(), Error> {
+    fn in_terminal(&self, command: &[OsString], folder: &Path) -> Result<u32, Error> {
         self.start(&self.config.terminal_run.around(folder, command), folder)
     }
 
     fn start_all(&self, command: &Command, folder: &Path, files: &[PathBuf]) -> Result<(), Error> {
-        command.for_files(folder, files).iter().try_for_each(|words| self.start(words, folder))
+        command
+            .for_files(folder, files)
+            .iter()
+            .try_for_each(|words| self.start(words, folder).map(drop))
     }
 
-    /// Opens files with an application.
+    /// Opens files with an application. Gives the numbers of the processes: one for all files, or for
+    /// each.
     ///
     /// # Errors
     /// When one isn't on this machine, or the application can't be started.
-    pub fn open_with(&self, app: &App, items: &[Item]) -> Result<(), Error> {
+    pub fn open_with(&self, app: &App, items: &[Item]) -> Result<Vec<u32>, Error> {
         let files = paths_here(items)?;
-        app.launches(&files).iter().try_for_each(|one| {
+        let start = |one: &desktop::Launch| {
             let folder = one.folder.as_deref().unwrap_or(self.home);
             if one.needs_terminal {
                 self.in_terminal(&one.command, folder)
             } else {
                 self.start(&one.command, folder)
             }
-        })
+        };
+        app.launches(&files).iter().map(start).collect()
     }
 
     /// The files with the application for the type of each: files of the same one together, so that
@@ -96,7 +102,7 @@ impl Starter<'_> {
     /// # Errors
     /// When one has no application: then none is opened. And as for [`Self::open_with`].
     pub fn open(&self, items: &[Item]) -> Result<(), Error> {
-        self.by_app(items)?.iter().try_for_each(|(app, items)| self.open_with(app, items))
+        self.by_app(items)?.iter().try_for_each(|(app, items)| self.open_with(app, items).map(drop))
     }
 
     /// Runs a program or a script in `folder`.
@@ -109,7 +115,8 @@ impl Starter<'_> {
         let words = item.run_words(self.config).ok_or_else(|| {
             Error::new(Kind::NotSupported, format!("{} can't be executed", item.shown))
         })?;
-        if is_in_terminal { self.in_terminal(&words, folder) } else { self.start(&words, folder) }
+        let start = if is_in_terminal { Self::in_terminal } else { Self::start };
+        start(self, &words, folder).map(drop)
     }
 
     /// Runs an action's command for files here.
@@ -129,9 +136,9 @@ impl Starter<'_> {
     pub fn terminal(&self, folder: &Place) -> Result<(), Error> {
         match (folder.as_local(), folder.host()) {
             (Some(path), _) => self.start_all(&self.config.terminal, path, &[]),
-            (None, Some(host)) => {
-                self.in_terminal(&self.ssh.shell(host, &crate::job::path_there(folder)), self.home)
-            }
+            (None, Some(host)) => self
+                .in_terminal(&self.ssh.shell(host, &crate::job::path_there(folder)), self.home)
+                .map(drop),
             (None, None) => Err(Error::cancelled()), // it is one or the other
         }
     }
@@ -141,6 +148,6 @@ impl Starter<'_> {
     /// # Errors
     /// When it doesn't start.
     pub fn log_in(&self, host: &Host) -> Result<(), Error> {
-        self.in_terminal(&self.ssh.log_in(host), self.home)
+        self.in_terminal(&self.ssh.log_in(host), self.home).map(drop)
     }
 }

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use app::{Clock, Icons, Message, Quoin, Setup, Sorry, Underway};
 use base::lock;
-use client::{Machines, Ssh, Times};
+use client::{Machines, Patience, Ssh, Times};
 use desktop::{
     Devices, Folders, IconTheme, SYSTEM_BUS, SystemNews, SystemWatch, load_config, load_types,
     session_address,
@@ -149,7 +149,9 @@ fn main() -> ExitCode {
         run(Options::new(APP_ID), |program| {
             *lock(&proxy) = Some(program.proxy());
             watch_services(setup.folders.clone(), Arc::clone(&setup.machines), program.proxy());
+            let bus = session_address(&|name| std::env::var_os(name));
             let mut quoin = Quoin::new(setup);
+            quoin.watch_copies(program, Patience::default(), bus);
             quoin.follow_desktop(program);
             for start in starts {
                 quoin.open(program, &start.folder, start.names)?;

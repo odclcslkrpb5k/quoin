@@ -3,6 +3,7 @@
 
 use std::ffi::OsString;
 use std::sync::Arc;
+use std::time::Duration;
 
 use base::{Choice, Kind};
 use client::{Done, Report, Task};
@@ -16,11 +17,19 @@ use proto::Question;
 use crate::message::Message;
 use crate::naming::show_error;
 use crate::quoin::Quoin;
-use crate::underway::JobId;
+use crate::underway::{JobId, SLOW};
 use crate::words::{asking, count, into, verb};
 
 /// How wide the windows are, and their text.
 const WIDTH: u16 = 420;
+
+/// Names work on files that has windows of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Work {
+    Job(JobId),
+    /// Sends back what was saved in this copy. [`client::Edits`] does that.
+    Upload(u64),
+}
 
 /// How far a job is.
 #[derive(Clone, Debug, Default)]
@@ -52,8 +61,9 @@ impl Bar {
 /// A job that is under way, and its windows.
 #[derive(Debug)]
 pub(crate) struct Shown {
-    /// The window that it was started from.
-    owner: WindowId,
+    /// The window that it was started from; for an upload any, if there is one.
+    owner: Option<WindowId>,
+    since: Duration,
     verb: &'static str,
     count: usize,
     /// Where it makes something.
@@ -66,6 +76,8 @@ pub(crate) struct Shown {
     progress: Option<Bar>,
     /// What it asks, with the box for "all of them".
     question: Option<(WindowId, Option<Id<Toggle<Message>>>)>,
+    /// It has no windows: nobody is asked, and it ends instead.
+    is_quiet: bool,
     /// The program doesn't end before it.
     _keep: KeepAlive,
 }
@@ -78,9 +90,10 @@ impl Quoin {
         owner: WindowId,
         task: Task,
         cut: Option<Arc<[Place]>>,
-    ) {
+    ) -> Work {
         let shown = Shown {
-            owner,
+            owner: Some(owner),
+            since: self.setup.clock.now(),
             verb: verb(&task),
             count: count(&task),
             into: into(&task),
@@ -89,35 +102,67 @@ impl Quoin {
             far: Far::default(),
             progress: None,
             question: None,
+            is_quiet: false,
             _keep: program.keep_alive(),
         };
         let (proxy, slow) = (program.proxy(), program.proxy());
         let id = self.setup.underway.start(
             &self.tools,
             task,
-            move |id, report| proxy.send(Message::Job(id, Arc::new(report))).is_ok(),
+            move |id, report| proxy.send(Message::Job(Work::Job(id), Arc::new(report))).is_ok(),
             // If the program has ended, there is nobody to show it to.
-            move |id| drop(slow.send(Message::JobIsSlow(id))),
+            move |id| drop(slow.send(Message::JobIsSlow(Work::Job(id)))),
         );
-        self.jobs.insert(id, shown);
+        self.jobs.insert(Work::Job(id), shown);
+        Work::Job(id)
+    }
+
+    /// This job is to have no windows.
+    pub(crate) fn keep_quiet(&mut self, work: Work) {
+        if let Some(job) = self.jobs.get_mut(&work) {
+            job.is_quiet = true;
+        }
+    }
+
+    /// Something is sent back: it has windows like any other work, from the first word of it on.
+    pub(crate) fn note_upload(&mut self, program: &mut Program<Message>, work: Work) {
+        let owner = self.some_window();
+        self.jobs.entry(work).or_insert_with(|| Shown {
+            owner,
+            since: self.setup.clock.now(),
+            verb: "Uploading",
+            count: 1,
+            into: None,
+            cut: None,
+            moment: None,
+            far: Far::default(),
+            progress: None,
+            question: None,
+            is_quiet: false,
+            _keep: program.keep_alive(),
+        });
     }
 
     /// Shows how far a job is, in a window of its own.
     pub(crate) fn show_job(
         &mut self,
         program: &mut Program<Message>,
-        id: JobId,
+        id: Work,
     ) -> Result<(), UiError> {
-        let Some(job) = self.jobs.get_mut(&id).filter(|job| job.progress.is_none()) else {
+        let Some(job) =
+            self.jobs.get_mut(&id).filter(|job| job.progress.is_none() && !job.is_quiet)
+        else {
             return Ok(());
         };
         let what = if job.count == 1 { "item" } else { "items" };
         let heading = format!("{} {} {what}…", job.verb, job.count);
-        let window = Window::new(job.verb)
-            .belongs_to(job.owner)
+        let mut window = Window::new(job.verb)
             .fixed()
             .on_close(Message::CancelJob(id))
             .answers(job.moment.take());
+        if let Some(owner) = job.owner {
+            window = window.belongs_to(owner);
+        }
         let far = job.far.clone();
         let opened = program.open(window, |ui| {
             let root = ui.root();
@@ -140,14 +185,17 @@ impl Quoin {
     pub(crate) fn job_says(
         &mut self,
         program: &mut Program<Message>,
-        id: JobId,
+        id: Work,
         report: &Report,
     ) -> Result<(), UiError> {
         match report {
             Report::Progress { done, total, current } => {
                 let Some(job) = self.jobs.get_mut(&id) else { return Ok(()) };
                 job.far = Far { done: *done, total: *total, current: current.clone() };
-                let Some(bar) = job.progress else { return Ok(()) };
+                let Some(bar) = job.progress else {
+                    let is_slow = self.setup.clock.now().saturating_sub(job.since) >= SLOW;
+                    return if is_slow { self.show_job(program, id) } else { Ok(()) };
+                };
                 program.window(bar.window).map_or(Ok(()), |ui| bar.show(ui, &job.far))
             }
             Report::Question(question) => self.show_question(program, id, question),
@@ -158,16 +206,21 @@ impl Quoin {
                     program.close(bar.window);
                 }
                 self.show_done(program, &job, done)?;
+                self.fetched(program, id, done)?;
+                self.dragged_fetched(program, id, done)?;
+                self.forget_unwanted(id);
                 // Well or not: it shows what the file has now.
-                self.read_properties(program, job.owner);
+                if let Some(owner) = job.owner {
+                    self.read_properties(program, owner);
+                }
                 match result {
                     Ok(()) => {
-                        if let Some(what) = job.cut {
-                            Self::ask_moved(program, job.owner, what);
+                        if let (Some(what), Some(owner)) = (job.cut, job.owner) {
+                            Self::ask_moved(program, owner, what);
                         }
                         Ok(())
                     }
-                    Err(error) if error.kind == Kind::Cancelled => Ok(()),
+                    Err(error) if error.kind == Kind::Cancelled || job.is_quiet => Ok(()),
                     Err(error) => {
                         let heading = format!("{} failed", job.verb);
                         show_error(program, job.owner, &heading, &error.text)
@@ -184,8 +237,8 @@ impl Quoin {
         job: &Shown,
         done: &Done,
     ) -> Result<(), UiError> {
-        let (Some(window), Some(ui)) = (self.windows.get(&job.owner), program.window(job.owner))
-        else {
+        let Some(owner) = job.owner else { return Ok(()) };
+        let (Some(window), Some(ui)) = (self.windows.get(&owner), program.window(owner)) else {
             return Ok(());
         };
         if done.created.is_empty() {
@@ -197,15 +250,19 @@ impl Quoin {
                 files.change(|view, now| view.select_names(names, now))
             })?;
         }
-        self.windows.get_mut(&job.owner).map_or(Ok(()), |window| window.show_status(ui))
+        self.windows.get_mut(&owner).map_or(Ok(()), |window| window.show_status(ui))
     }
 
     fn show_question(
         &mut self,
         program: &mut Program<Message>,
-        id: JobId,
+        id: Work,
         question: &Question,
     ) -> Result<(), UiError> {
+        if self.jobs.get(&id).is_some_and(|job| job.is_quiet) {
+            self.cancel_job(id);
+            return Ok(());
+        }
         self.show_job(program, id)?;
         let Some(job) = self.jobs.get_mut(&id) else { return Ok(()) };
         let Some(bar) = job.progress else { return Ok(()) };
@@ -247,7 +304,7 @@ impl Quoin {
     pub(crate) fn answer_job(
         &mut self,
         program: &mut Program<Message>,
-        id: JobId,
+        id: Work,
         choice: Choice,
     ) -> Result<(), UiError> {
         let question = self.jobs.get_mut(&id).and_then(|job| job.question.take());
@@ -259,11 +316,30 @@ impl Quoin {
         };
         program.close(window);
         if choice == Choice::Cancel {
-            self.setup.underway.cancel(id);
-        } else {
-            self.setup.underway.answer(id, choice, for_all);
+            self.cancel_job(id);
+            return Ok(());
+        }
+        match id {
+            Work::Job(id) => self.setup.underway.answer(id, choice, for_all),
+            Work::Upload(id) => {
+                if let Some(edits) = &self.editing.edits {
+                    edits.answer(id, choice);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Has it end as soon as it can.
+    pub(crate) fn cancel_job(&self, id: Work) {
+        match id {
+            Work::Job(id) => self.setup.underway.cancel(id),
+            Work::Upload(id) => {
+                if let Some(edits) = &self.editing.edits {
+                    edits.cancel(id);
+                }
+            }
+        }
     }
 
     pub(crate) fn trash(&mut self, program: &mut Program<Message>, id: WindowId, items: &[Item]) {

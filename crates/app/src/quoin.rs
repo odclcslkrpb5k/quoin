@@ -14,22 +14,25 @@ use logic::{
     ssh_hosts,
 };
 use paranoid_ui::{
-    App, Button, Id, Launch, LaunchToken, Menu, MenuItem, Program, Rect, TabId, UiError, WindowId,
+    App, Button, Id, Launch, LaunchToken, Menu, MenuItem, Moment, Program, Rect, TabId, UiError,
+    WindowId,
 };
 use view::{Folder, Update};
 
 use crate::choosing::Choosing;
+use crate::dragging::DragOut;
 use crate::drives::Known;
+use crate::editing::Editing;
 use crate::files::{Clock, Files};
 use crate::icons::Icons;
-use crate::jobs::Shown;
+use crate::jobs::{Shown, Work};
 use crate::menu::{About, Main, Making};
 use crate::message::{Act, Chosen, Happened, Message, News, PathDid, TabDid};
 use crate::naming::Naming;
 use crate::path_bar::PathBar;
 use crate::properties::Properties;
 use crate::shortcuts::Command;
-use crate::underway::{JobId, Underway};
+use crate::underway::Underway;
 use crate::window::{FileWindow, Showing, mode, next_sort};
 
 /// What the program is made of.
@@ -58,7 +61,12 @@ pub struct Quoin {
     pub(crate) properties: BTreeMap<WindowId, Properties>,
     pub(crate) choosings: BTreeMap<WindowId, Choosing>,
     pub(crate) drives: Known,
-    pub(crate) jobs: BTreeMap<JobId, Shown>,
+    pub(crate) editing: Editing,
+    /// Drags whose files some program has asked for.
+    pub(crate) drags: Vec<DragOut>,
+    /// What these jobs fetch, nobody wants any more: the folders to delete then.
+    pub(crate) unwanted: BTreeMap<Work, Vec<PathBuf>>,
+    pub(crate) jobs: BTreeMap<Work, Shown>,
 }
 
 /// What a window shows, for whoever has no eyes: the tests.
@@ -68,6 +76,8 @@ pub struct Seen {
     pub place: Place,
     /// The status line's text.
     pub status: String,
+    /// What it says of files of other machines that are open here.
+    pub activity: String,
     pub files: Id<Files>,
     pub main_menu: Id<Button<Message>>,
     pub path: Id<PathBar>,
@@ -107,6 +117,9 @@ impl Quoin {
             properties: BTreeMap::new(),
             choosings: BTreeMap::new(),
             drives: Known::default(),
+            editing: Editing::default(),
+            drags: Vec::new(),
+            unwanted: BTreeMap::new(),
             jobs: BTreeMap::new(),
         }
     }
@@ -128,6 +141,7 @@ impl Quoin {
         Some(Seen {
             place: tab.place.clone(),
             status: window.said.clone(),
+            activity: self.editing.said.clone(),
             files: tab.files,
             path: window.parts.path,
             main_menu: window.parts.main_menu,
@@ -156,7 +170,11 @@ impl Quoin {
         };
         let opened = program.open(showing.window(place), |ui| FileWindow::new(ui, showing))?;
         let Some((id, window)) = opened else { return Ok(()) };
+        if let Some(ui) = program.window(id) {
+            window.show_activity(ui, &self.editing.said)?;
+        }
         self.windows.insert(id, window);
+        self.count_windows();
         self.open_tab(program, id, place, names, true, None).map(drop)
     }
 
@@ -255,12 +273,14 @@ impl Quoin {
         let files = tab.files;
         let Some(ui) = program.window(id) else { return Ok(()) };
         ui.update_view(files, |files| {
+            files.go(place.clone());
             files.change(|view, now| {
                 view.open(folder);
                 view.set_mode(mode);
                 view.select_names(names, now);
             })
         })?;
+        self.mark_edited(program, id)?;
         self.show_window(program, id)
     }
 
@@ -292,6 +312,37 @@ impl Quoin {
         place: &Place,
     ) -> Result<(), UiError> {
         self.go(program, id, place, &Going::On)
+    }
+
+    /// Goes on to a folder and selects these there as soon as they are there.
+    pub(crate) fn go_and_select(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        place: &Place,
+        names: Vec<OsString>,
+    ) -> Result<(), UiError> {
+        let Some(tab) = self.windows.get_mut(&id).and_then(FileWindow::active_mut) else {
+            return Ok(());
+        };
+        if tab.place != *place {
+            tab.history.leave(tab.place.clone());
+            let tab = tab.id;
+            return self.visit(program, id, tab, place, names);
+        }
+        let files = tab.files;
+        let Some(ui) = program.window(id) else { return Ok(()) };
+        ui.update_view(files, |files| files.change(|view, now| view.select_names(names, now)))
+    }
+
+    /// Opens a folder in a tab of its own, and shows it.
+    pub(crate) fn open_beside(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        place: &Place,
+    ) -> Result<(), UiError> {
+        self.open_tab(program, id, place, Vec::new(), true, None).map(drop)
     }
 
     /// The same in any tab.
@@ -662,15 +713,23 @@ impl Quoin {
         id: WindowId,
         app: Arc<Application>,
         items: Arc<[Item]>,
+        copies: Arc<[u64]>,
+        moment: Option<Moment>,
     ) {
-        let mut launch = Launch::new(&app.name).desktop_file(&app.id);
+        let mut launch = Launch::new(&app.name).desktop_file(&app.id).answers(moment);
         if let Some(icon) = &app.icon {
             launch = launch.icon(icon);
         }
         if app.is_announced {
             launch = launch.announced();
         }
-        program.launch(launch, move |token| Message::Start { window: Some(id), token, app, items });
+        program.launch(launch, move |token| Message::Start {
+            window: Some(id),
+            token,
+            app,
+            items,
+            copies,
+        });
     }
 
     fn start(
@@ -680,14 +739,28 @@ impl Quoin {
         token: &LaunchToken,
         app: &Application,
         items: &[Item],
+        copies: &[u64],
     ) -> Result<(), UiError> {
         let word = OsStr::new(token.as_str());
         let environment = [("DESKTOP_STARTUP_ID", word), ("XDG_ACTIVATION_TOKEN", word)];
         let apps = self.applications();
         let started = self.with_starter(&apps, &environment, |with| with.open_with(app, items));
-        if started.is_err() {
-            token.failed();
+        match (&started, &self.editing.edits) {
+            (Err(_), _) => token.failed(),
+            (Ok(processes), Some(edits)) => {
+                // One for each file, or one for all.
+                let mut processes = processes.iter().copied();
+                let mut last = None;
+                for &copy in copies {
+                    last = processes.next().or(last);
+                    if let Some(process) = last {
+                        edits.launched(copy, process);
+                    }
+                }
+            }
+            (Ok(_), None) => {}
         }
+        let started = started.map(drop);
         match id {
             Some(id) => self.report(program, id, "Couldn't open", started),
             None => Ok(()),
@@ -723,23 +796,13 @@ impl Quoin {
                     self.report(program, id, &item.shown, run)?;
                 }
                 // Which one, the user says.
-                Opening::WithApplication
-                    if item.place.host().is_none()
-                        && apps.default_for(&item.type_name).is_none() =>
-                {
+                Opening::WithApplication if apps.default_for(&item.type_name).is_none() => {
                     unknown.push(item.clone());
                 }
                 Opening::WithApplication => for_apps.push(item.clone()),
             }
         }
-        match self.with_starter(&apps, &[], |with| with.by_app(&for_apps)) {
-            Ok(groups) => {
-                for (app, items) in groups {
-                    Self::launch(program, id, app, items.into());
-                }
-            }
-            Err(error) => self.report(program, id, "Open", Err(error))?,
-        }
+        self.open_files(program, id, None, &for_apps)?;
         self.choose_app(program, id, unknown.into())
     }
 
@@ -803,6 +866,7 @@ impl Quoin {
             can_reopen: !window.closed.is_empty(),
             hosts: &self.hosts(),
             drives: &self.drives,
+            editing: &self.editing,
         };
         ui.open_menu_by(window.parts.main_menu, None, main.menu())
     }
@@ -828,10 +892,7 @@ impl Quoin {
                     .iter()
                     .try_for_each(|item| self.open(program, &item.place, Vec::new()));
             }
-            Act::OpenWith(app) => {
-                Self::launch(program, id, Arc::clone(app), Arc::clone(items));
-                return Ok(());
-            }
+            Act::OpenWith(app) => return self.open_files(program, id, Some(app), items),
             Act::Cut | Act::Copy => return self.copy(program, id, items, *act == Act::Cut),
             Act::CopyPath => return self.copy_paths(program, id, items),
             Act::SortBy(by) => {
@@ -1059,6 +1120,7 @@ impl App for Quoin {
         self.properties.retain(|&id, _| program.is_open(id));
         self.choosings.retain(|&id, _| program.is_open(id));
         self.cancel_unanswered(program);
+        self.count_windows();
         match (message, from) {
             (Message::News { window, visit, news }, _) => self.hear(program, window, visit, news),
             (Message::IconsReady, _) => self.redraw_all(program),
@@ -1067,8 +1129,8 @@ impl App for Quoin {
                 self.redraw_all(program)
             }
             (Message::Machine(host, state), _) => self.machine_changed(program, &host, &state),
-            (Message::Start { window, token, app, items }, _) => {
-                self.start(program, window, &token, &app, &items)
+            (Message::Start { window, token, app, items, copies }, _) => {
+                self.start(program, window, &token, &app, &items, &copies)
             }
             (Message::Job(job, report), _) => self.job_says(program, job, &report),
             (Message::Known { window, asked, known }, _) => {
@@ -1079,6 +1141,9 @@ impl App for Quoin {
                 Ok(())
             }
             (Message::DriveNews(news), _) => self.drives_say(program, news),
+            (Message::DragEnded(dragged, end), id) => self.drag_ended(program, id, &dragged, end),
+            (Message::Edit(news), _) => self.edit_news(program, &news),
+            (Message::Settle(how, is_shown), id) => self.settle(program, id, how, is_shown),
             (Message::NetworkUp, _) => {
                 let tabs = self.windows.values().flat_map(|window| &window.tabs);
                 tabs.filter_map(|tab| tab.live.as_ref()).for_each(LiveFolder::retry);
@@ -1086,7 +1151,7 @@ impl App for Quoin {
             }
             (Message::JobIsSlow(job), _) => self.show_job(program, job),
             (Message::CancelJob(job), _) => {
-                self.setup.underway.cancel(job);
+                self.cancel_job(job);
                 Ok(())
             }
             (Message::AnswerJob(job, choice), _) => self.answer_job(program, job, choice),
@@ -1134,6 +1199,13 @@ impl Quoin {
             Message::Named => self.named(program, id),
             Message::Permit(class, right, on) => self.permit(program, id, class, right, on),
             Message::ApplyPermissions => self.apply_permissions(program, id),
+            Message::DragWanted(dragged, wanted) => self.drag_wanted(program, id, &dragged, wanted),
+            Message::Dropped(into, got) => self.dropped(program, id, &into, &got),
+            Message::DropChosen { is_move, what, into } => {
+                self.drop_chosen(program, id, is_move, &what, into);
+                Ok(())
+            }
+            Message::ShowEdited(number) => self.show_edited(program, id, number),
             Message::AppChosen => self.app_chosen(program, id),
             Message::Drive(device, act) => {
                 self.drive(program, id, device, act);
@@ -1150,6 +1222,9 @@ impl Quoin {
             | Message::Drives(_)
             | Message::DriveNews(_)
             | Message::NetworkUp
+            | Message::Edit(_)
+            | Message::DragEnded(..)
+            | Message::Settle(..)
             | Message::JobIsSlow(_)
             | Message::CancelJob(_)
             | Message::AnswerJob(..)

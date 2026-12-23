@@ -5,10 +5,11 @@ use std::ops::Range;
 use logic::Place;
 use paranoid_ui::theme::Theme;
 use paranoid_ui::{
-    Color, Context, Key, Measure, Modifiers, MouseButton, Painter, Point, Rect, Response,
-    TextStyle, View, ViewEvent,
+    Color, Context, DragOver, Key, Measure, Modifiers, MouseButton, Painter, Point, Rect, Response,
+    Taking, TextStyle, Verdict, View, ViewEvent,
 };
 
+use crate::dragging::{TAKEN, verdict};
 use crate::message::{Message, PathDid};
 
 /// For folders that there is no room for.
@@ -99,6 +100,8 @@ pub struct PathBar {
     pressed: Option<usize>,
     /// The one that the keyboard is at.
     cursor: usize,
+    /// The one that something is dragged over.
+    drop_on: Option<usize>,
 }
 
 impl PathBar {
@@ -107,6 +110,7 @@ impl PathBar {
         self.current = crumbs.iter().position(|crumb| crumb.place == *current).unwrap_or(0);
         self.crumbs = crumbs;
         self.pressed = None;
+        self.drop_on = None;
         Response::none().layout()
     }
 
@@ -145,6 +149,14 @@ impl PathBar {
         match did {
             Some(did) => answer.message(Message::Path(did)),
             None => answer,
+        }
+    }
+
+    /// The folder of a button.
+    fn folder(&self, at: usize) -> Option<&Place> {
+        match self.placed.get(at)?.part {
+            Part::Folder(folder) => self.crumbs.get(folder).map(|crumb| &crumb.place),
+            Part::More(_) => None,
         }
     }
 
@@ -278,6 +290,25 @@ impl View<Message> for PathBar {
         }
     }
 
+    fn drag_over(
+        &mut self,
+        _cx: &Context<'_>,
+        over: Option<&DragOver>,
+    ) -> (Verdict, Response<Message>) {
+        let over = over.filter(|over| verdict(over) != Verdict::No);
+        self.drop_on = over.and_then(|over| self.at(over.at));
+        self.drop_on = self.drop_on.filter(|&at| self.folder(at).is_some());
+        let said = over.filter(|_| self.drop_on.is_some()).map_or(Verdict::No, verdict);
+        (said, Response::none().redraw())
+    }
+
+    fn dropped(&mut self, _cx: &Context<'_>, over: &DragOver) -> Taking<Message> {
+        match self.at(over.at).and_then(|at| self.folder(at)).cloned() {
+            Some(into) => Taking::read(&TAKEN, move |got| Message::Dropped(into, got)),
+            None => Taking::none(),
+        }
+    }
+
     fn paint(&self, cx: &Context<'_>, painter: &mut Painter<'_>) {
         let theme = cx.theme;
         painter.fill(Rect::of(cx.size), theme.face);
@@ -285,7 +316,9 @@ impl View<Message> for PathBar {
             let is_held = self.pressed == Some(at)
                 && cx.pointer.is_some_and(|pointer| placed.rect.contains(pointer));
             let is_current = placed.part == Part::Folder(self.current);
-            let (fill, ink) = if is_held {
+            let (fill, ink) = if self.drop_on == Some(at) {
+                (theme.drop_target, theme.text_on_drop_target)
+            } else if is_held {
                 (theme.active, theme.text_on_active)
             } else if is_current {
                 (theme.field, theme.text_on_field)

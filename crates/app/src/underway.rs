@@ -10,7 +10,7 @@ use base::{Choice, lock};
 use client::{Job, Report, Task, Tools};
 
 /// After how long a job is slow: one that is done by then needs no window.
-const SLOW: Duration = Duration::from_millis(500);
+pub(crate) const SLOW: Duration = Duration::from_millis(500);
 
 /// Names a job.
 pub type JobId = u64;

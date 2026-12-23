@@ -910,7 +910,7 @@ StartupNotify; client::Starter has one environment for all launches, which has t
 It has NO ACCESSIBILITY interface: user told 2026-12-22, no answer yet; goes on the list of differences for approval.
 Drag and drop is in 6f712cc66ec13467833c81949aadb187c5250d96 (pushed; to be read by us; try with Firefox when the user allows a run). OUR RULE stays: copies whose uri-list was given to a program are never deleted by the
 drag, however it ends (src/dnd.c; many programs copy after saying finished).
-R0 left: measurement harness into tools/, parity checklist, list of undecided behaviours.
+R0 left: measurement harness into tools/. The parity checklist and the differences for the user to accept: docs/parity.md.
 
 ## R4, the window: crates/app (from 2026-12-22)
 FIRST PART (browsing) written: bin `quoin-next` beside the C `quoin` until R5. Modules: files (toolkit View around view::FileView),
@@ -926,7 +926,14 @@ As in GIO, an application chosen ONCE for a type that had none opens it from the
 FOURTH PART: drives (menu, password and choice windows; trait Drives stands between Quoin and desktop::Devices so that tests need no bus;
 a question closed by anybody is answered with Cancel in cancel_unanswered), Trouble in window.rs (the line "Can't reach…"),
 main::watch_services (300 ms after the start: devices, sleep closes connections, a network retries them).
-Not done yet: opening and editing remote files, drag and drop.
+FIFTH PART: editing.rs (files of other machines: fetched, opened, watched by client::Edits; `Work` in jobs.rs names a job or an upload, both have
+the same windows; KeepAlive while anything is watched; activity text in the status line of every window; the mark is a drawn pencil plate + bold).
+SIXTH PART: dragging.rs (out: PLACES + uri-list + text; files of other machines are fetched only when a program asks, "quiet" job without windows:
+a window opening under the pointer would become the drop target; copies given and dropped are watched (is_drop), all others deleted;
+in: always the menu Move/Copy/Cancel; path bar takes drops too; edge scrolling by a 40 ms timer that ends at the end).
+Tests reach a "machine" via tests/fake-ssh, in mode "hang" until Desk::answer; quoin-serve is taken from beside the test binaries.
+The test's application must STAY OPEN (note.stays) or the watcher rightly sees it end and stops watching: that was a flaky test once.
+All parts of the window are there now. Left in R4: trial with the user (stick, encrypted stick, phone, Firefox drag and drop), re-measuring.
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
 MEASURE on the desktop again, wheel included (ask first).
 A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version

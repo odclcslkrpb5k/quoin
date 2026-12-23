@@ -10,6 +10,7 @@ use logic::{
 use paranoid_ui::{Menu, MenuItem};
 
 use crate::drives::Known;
+use crate::editing::Editing;
 use crate::message::{Act, Chosen, Message};
 use crate::shortcuts::Command;
 use crate::window::Showing;
@@ -147,6 +148,7 @@ pub(crate) struct Main<'a> {
     pub(crate) can_reopen: bool,
     pub(crate) hosts: &'a [Host],
     pub(crate) drives: &'a Known,
+    pub(crate) editing: &'a Editing,
 }
 
 impl Main<'_> {
@@ -172,6 +174,7 @@ impl Main<'_> {
             .item(item("New Window", Command::NewWindow).shortcut("Ctrl+N"))
             .item(MenuItem::submenu("Devices", self.drives.menu()))
             .item(MenuItem::submenu("Network", self.network()))
+            .item(MenuItem::submenu("Files Being Edited", self.editing.menu()))
             .separator()
             .item(view("Icons", ViewKind::Icons).shortcut("Ctrl+1"))
             .item(view("Compact", ViewKind::Compact).shortcut("Ctrl+3"))
