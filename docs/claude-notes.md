@@ -945,8 +945,11 @@ own memory 1000 files 9.5/3.2 MB, maximised 9.7/3.2; 100k 27.5/21.3, maximised t
 Rust is ahead in all of these, NOT in CPU: a step of the burst, maximised, 5.3/6.8 ms (it shows some 6 times the frames). At the usual window size
 C hardly drew during the burst in 2 of 3 runs (0 and 1 frames), so its frames and CPU there say nothing. One maximised reading of nine was 10.2 MB;
 probably drawn within the last second, not checked.
-ENCRYPTED IMAGE in place of a stick: out/crypt/stick.img (LUKS1 by qemu-img, password quoin-test), attached with `udisksctl loop-setup -f`.
-DETACH it afterwards: `udisksctl loop-delete -b /dev/loopN`.
+The user on that (2026-12-23): the extra CPU is insignificant for so many more frames. All differences in docs/parity.md accepted; no screen reader; MIT.
+The place button is ✎ (U+270E): the user wanted an icon and suggested ✍ (U+270D), which is hard to make out at 10 pt. Costs no memory (out/pen).
+ENCRYPTED IMAGE in place of a stick: tried by the user 2026-12-23, passed (opened, file changed in it). out/crypt/stick.img (LUKS1 by qemu-img,
+password quoin-test), attached with `udisksctl loop-setup -f`; detached again.
+R4 IS DONE but for the gate of the last change. Next: R5 (independent review, newer toolkit, tables, the switch on the user's yes).
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
 A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version
 queues it, and Cancel waits until ssh gives up: known, not fixed there (it goes with R5).

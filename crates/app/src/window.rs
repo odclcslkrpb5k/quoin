@@ -191,7 +191,7 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let path = ui.add_view(tools, PathBar::default(), PATH_MIN)?;
     let location = ui.add_expanding(tools, Field::new().on_submit(Message::Typed))?;
     ui.set_visible(location, false)?;
-    let edit = ui.add(tools, Button::new("Edit", Message::Do(Command::Location)))?;
+    let edit = ui.add(tools, Button::new("✎", Message::Do(Command::Location)))?;
     ui.set_tip(edit, "Type a location (Ctrl+L)")?;
     let pages = ui.add_expanding(root, Column::new())?;
     let line = ui.add(root, Row::new())?;

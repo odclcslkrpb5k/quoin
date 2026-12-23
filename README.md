@@ -264,3 +264,7 @@ These are checks the build enforces, not guidelines:
   delete never follows symlinks out of the tree being deleted.
 - Tests run under AddressSanitizer and UBSan with GLib warnings made fatal. The parsers are
   fuzzed, and GCC's static analyzer must report nothing.
+
+## Licence
+
+[MIT](LICENSE).

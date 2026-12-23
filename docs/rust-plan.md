@@ -22,8 +22,7 @@ It is one codebase: the Rust grows in this repo, and the C is deleted at the swi
   `paranoid-codecs` was written to fix both. They become the conditions thumbnails must meet (R6).
 - **Stretch goal:** Properties shows a folder's total size, counted live.
 
-**Needed from the user before R5:** a licence for Quoin, which has none. (`paranoid-codecs` is MIT,
-and Paranoid UI has been since `c5a3465`, 2026-12-22.)
+**Licence:** MIT, by the user's decision of 2026-12-23, as `paranoid-codecs` and Paranoid UI have.
 
 ## Acceptance criteria, made measurable
 

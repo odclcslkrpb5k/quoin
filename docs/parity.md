@@ -10,17 +10,17 @@ the user to accept.
 | Look | the desktop's GTK theme | Classic, one look everywhere; icons are still the theme's | yes, with the toolkit |
 | Wheel | GTK's step and smoothness | other steps, and smoother | yes, 2026-12-22 |
 | Right-to-left text | yes | later, if ever | yes, 2026-12-22 |
-| Screen readers | through GTK | none | **open** |
-| Path bar without room | it scrolls, without showing that there is more | "…" opens a menu of the folders that have no room | **open** |
-| Path bar | home and disk icons | names only | **open** |
-| Button to type a place | an icon | the word "Edit" | **open** |
-| Git's colour behind a name | round corners | square | **open** |
-| Menu entries that can't be used | some hidden | shown in grey where they would be | **open** |
-| Properties | details of AppImages on the same page | one page; more pages come in R6 | **open** |
-| Another application | GTK's chooser, with "recommended" and "related" | one list: the usual one, those for the type in bold, all others | **open** |
-| Focus outline | always | only after the keyboard was used | **open** |
-| Mark of a file that is being edited | the theme's pencil icon | a drawn pencil | **open** |
-| Files of another machine, dragged | fetched as soon as the drag starts, dropped again if too early | fetched when a program asks, which then waits | **open** |
+| Screen readers | through GTK | none | yes, 2026-12-23: the user has no use for it |
+| Path bar without room | it scrolls, without showing that there is more | "…" opens a menu of the folders that have no room | yes, 2026-12-23 |
+| Path bar | home and disk icons | names only | yes, 2026-12-23 |
+| Button to type a place | the theme's pencil icon | a pencil, as a character of the font (✎) | asked for, 2026-12-23 |
+| Git's colour behind a name | round corners | square | yes, 2026-12-23 |
+| Menu entries that can't be used | some hidden | shown in grey where they would be | yes, 2026-12-23 |
+| Properties | details of AppImages on the same page | one page; more pages come in R6 | yes, 2026-12-23 |
+| Another application | GTK's chooser, with "recommended" and "related" | one list: the usual one, those for the type in bold, all others | yes, 2026-12-23 |
+| Focus outline | always | only after the keyboard was used | yes, 2026-12-23 |
+| Mark of a file that is being edited | the theme's pencil icon | a drawn pencil | yes, 2026-12-23 |
+| Files of another machine, dragged | fetched as soon as the drag starts, dropped again if too early | fetched when a program asks, which then waits | yes, 2026-12-23 |
 | Cancel while ssh connects | after ssh gives up | at once | better |
 | Links, pictures and text dropped from a browser | ignored | saved as a new file, once it has a name, as pasting does | asked for, 2026-12-23 |
 | Tabs as drop targets | no | no | same |
@@ -63,6 +63,6 @@ window, of the same code.
 | remotewin/git-there, save-there | core: `git_is_heard_here_and_there`, `what_is_pasted_becomes_a_file` |
 
 **Tried by hand** on the user's desktop, 2026-12-23: a USB stick, editing over ssh, drag and drop with
-Firefox both ways, scrolling in both views.
+Firefox both ways, scrolling in both views, and an encrypted disk image attached as a drive.
 
 **Never tried on real hardware:** an encrypted stick and a phone; there is none to try.
