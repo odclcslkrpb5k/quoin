@@ -62,5 +62,5 @@ window, of the same code.
 | remotewin/between-machines | core: `files_go_from_one_machine_to_another_through_this_one` |
 | remotewin/git-there, save-there | core: `git_is_heard_here_and_there`, `what_is_pasted_becomes_a_file` |
 
-**Only tried by hand:** a real stick, an encrypted one, a phone, drag and drop with Firefox, a real
+**Only tried by hand:** a real stick, an encrypted one, a phone, a real
 window manager.

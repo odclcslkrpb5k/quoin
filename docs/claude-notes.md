@@ -936,7 +936,8 @@ The test's application must STAY OPEN (note.stays) or the watcher rightly sees i
 Firefox (the user, 2026-12-23: links and files dragged in did nothing): a LINK comes as text/plain + text/x-moz-url, never uri-list; a PICTURE
 has its http address in uri-list; only a finished download is a file:// uri. Now taken as pasting takes them (name asked, then curl). C never took them.
 Real Firefox runs in the quoin-build container on Xvfb with /snap/firefox/current mounted read-only: out/ff/go.sh (hook.sh = what to do).
-All parts of the window are there now. Left in R4: trial with the user (stick, encrypted stick, phone, Firefox drag and drop), re-measuring.
+All parts of the window are there now. Firefox drag and drop on the real desktop, both ways: the user says all fine (2026-12-23, 3195fa9).
+Left in R4: trial with the user (stick, encrypted stick, phone, editing over ssh, sideways scrolling), re-measuring (ask first).
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
 MEASURE on the desktop again, wheel included (ask first).
 A JOB SENDS NOTHING until its machine has answered (Worker::reach): queued work would still be done there after Cancel. The C version
