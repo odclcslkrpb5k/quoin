@@ -62,5 +62,7 @@ window, of the same code.
 | remotewin/between-machines | core: `files_go_from_one_machine_to_another_through_this_one` |
 | remotewin/git-there, save-there | core: `git_is_heard_here_and_there`, `what_is_pasted_becomes_a_file` |
 
-**Only tried by hand:** a real stick, an encrypted one, a phone, a real
-window manager.
+**Tried by hand** on the user's desktop, 2026-12-23: a USB stick, editing over ssh, drag and drop with
+Firefox both ways, scrolling in both views.
+
+**Never tried on real hardware:** an encrypted stick and a phone; there is none to try.
