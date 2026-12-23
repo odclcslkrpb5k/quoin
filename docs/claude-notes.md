@@ -942,7 +942,9 @@ NOT tried on real hardware, and can't be: encrypted stick (the user has none), p
 RE-MEASURED on the user's desktop 2026-12-23 (3195fa9; canvas freed at rest; machine busy, load 5-8, so all times are higher than on the 22nd), medians C/Rust:
 names, 1000 files 567/262 ms; wheel step 52/4.2 ms, maximised 49/14; frames in the burst, maximised 23/149 (of 250);
 own memory 1000 files 9.5/3.2 MB, maximised 9.7/3.2; 100k 27.5/21.3, maximised the same. While in use and 1 s after, a maximised window has 7-8 MB more.
-Rust is ahead everywhere now. (One maximised reading of 10.2 of nine: it had been drawn within the last second.)
+Rust is ahead in all of these, NOT in CPU: a step of the burst, maximised, 5.3/6.8 ms (it shows some 6 times the frames). At the usual window size
+C hardly drew during the burst in 2 of 3 runs (0 and 1 frames), so its frames and CPU there say nothing. One maximised reading of nine was 10.2 MB;
+probably drawn within the last second, not checked.
 ENCRYPTED IMAGE in place of a stick: out/crypt/stick.img (LUKS1 by qemu-img, password quoin-test), attached with `udisksctl loop-setup -f`.
 DETACH it afterwards: `udisksctl loop-delete -b /dev/loopN`.
 Toolkit f3130ac: a window at rest (1 s) frees its canvas; insert_tab. VmSize then looks large (36 MiB reserved): judge by RssAnon.
