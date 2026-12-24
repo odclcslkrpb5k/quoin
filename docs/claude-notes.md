@@ -996,3 +996,5 @@ DRAFT with a new Cargo.lock: `docker build --target gate -t quoin-rust:draft` of
 D-Bus: header fields must have the type the specification says (fuzzing found a path sent as a text; seed path-as-text).
 A test that starts a helper program waits until that is ready (hold_watch in test-remotewin.c); forced with a slow start.
 Disk: out/rust/plants/full (10 GB) and target-draft (6 GB) are caches of mine, to be deleted when the disk is full.
+12ca6dbb3924 PUBLISHED 2026-12-23 (C window with the review's fixes; installer by SHA256SUMS). The user tries quoin-next; the switch
+(R5 step 4) waits for their word. Their installed Quoin was still 86d8eaa7621f at that time.
