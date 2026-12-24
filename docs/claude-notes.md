@@ -1006,3 +1006,6 @@ MOVED (from 2026-12-24) from the user's laptop flapper to the headless server ta
 come along: images and caches build themselves at the first ./build; clone out/ref/* again when needed. Scripts in out/ name
 /home/gbk/Projects/gbk-file. The user's desktop, and so the trial of quoin-next and any measuring on a real screen, stays on
 flapper: copy a trial build there, don't expect a display here. gh has to be logged in to publish.
+TALOS BUILDS (2026-12-24): the full release gate passed there for e4b992097216, 25 min with the images built from nothing. No ssh key there, so
+its checkout's origin is https (gh's login). Toolkit 4841b94..b4edb1a: path bar, view, menu and font cache changes read, nothing in them breaks
+Quoin (it measures whole names, so kerning is fine). STILL TO READ before the pin moves: kerning itself (crates/text), hotkeys, file dialogs.
