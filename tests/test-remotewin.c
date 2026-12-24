@@ -684,32 +684,52 @@ test_closed_file_ends_watch (void)
   unlink_home ("hold-app");
 }
 
+static bool
+is_there (void *path)
+{
+  return g_file_test (path, G_FILE_TEST_EXISTS);
+}
+
+/* A program watching `dir` as GTK editors do (their GFileMonitor watches the folder), until the
+ * file `hold` goes. It does so by the time this returns: started slowly, it would come after the
+ * copy was seen unused. */
+static void
+hold_watch (const char *dir, const char *hold)
+{
+  g_autofree char *d = g_strdup (dir), *h = g_strdup (hold);
+  g_autofree char *ready = g_strconcat (hold, ".ready", nullptr);
+  g_assert_true (g_file_set_contents (hold, "", -1, nullptr));
+  char script[] = "import ctypes, os, sys, time\n"
+                  "libc = ctypes.CDLL(None, use_errno=True)\n"
+                  "fd = libc.inotify_init1(0)\n"
+                  "assert fd >= 0 and libc.inotify_add_watch(fd, sys.argv[1].encode(), 0x2) >= 0\n"
+                  "open(sys.argv[3], 'w').close()\n"
+                  "while os.path.exists(sys.argv[2]): time.sleep(0.05)\n";
+  char *argv[] = { (char[]) { "python3" }, (char[]) { "-c" }, script, d, h, ready, nullptr };
+  g_autoptr (GError) error = nullptr;
+  g_assert_true (g_spawn_async (nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr,
+                                nullptr, &error));
+  g_assert_no_error (error);
+  g_assert_true (wait_until (is_there, ready));
+  unlink (ready);
+}
+
 /* An app that only watches the file for changes (as GTK editors do, through its folder)
  * keeps it watched, whatever its process is called; when it stops, the watch ends. */
 static void
 test_watched_file_keeps_watch (void)
 {
   put ("data/watched.txt", "w");
+  touch_home ("hold-file");                  /* the opener has it until the watcher is there */
   GbkWindow *w = window_on_remote_data ();
   gbk_view_select_only (gbk_window_view (w), gbk_dir_model_find (model_of (w), "watched.txt"));
   g_signal_emit_by_name (gbk_window_view (w), "activate");
   g_autofree char *copy = opened_copy ("watched.txt");
   g_assert_nonnull (copy);
   g_autofree char *dir = g_path_get_dirname (copy);
-  /* A separate program watching the copy's folder, as a GTK editor does with a file open
-   * (its GFileMonitor watches the folder). It stops when ~/hold-watch goes. */
-  touch_home ("hold-watch");
   g_autofree char *hold = g_build_filename (home, "hold-watch", nullptr);
-  char script[] = "import ctypes, os, sys, time\n"
-                  "libc = ctypes.CDLL(None, use_errno=True)\n"
-                  "fd = libc.inotify_init1(0)\n"
-                  "assert fd >= 0 and libc.inotify_add_watch(fd, sys.argv[1].encode(), 0x2) >= 0\n"
-                  "while os.path.exists(sys.argv[2]): time.sleep(0.05)\n";
-  char *argv[] = { (char[]) { "python3" }, (char[]) { "-c" }, script, dir, hold, nullptr };
-  g_autoptr (GError) error = nullptr;
-  g_assert_true (g_spawn_async (nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr,
-                                nullptr, &error));
-  g_assert_no_error (error);
+  hold_watch (dir, hold);
+  unlink_home ("hold-file");
   run_for (1500);                            /* the opener has long gone; the watcher hasn't */
   g_assert_cmpuint (gbk_edits_count (), ==, 1);
   unlink (hold);
@@ -1449,25 +1469,6 @@ dragged_copy (GbkDragOut *out)
   g_autoptr (GPtrArray) paths = gbk_clip_parse (uris, strlen (uris), false, &cut);
   g_assert_cmpuint (paths->len, ==, 1);
   return g_strdup (g_ptr_array_index (paths, 0));
-}
-
-/* A separate program watching `dir` (as an editor with the file open does) until `hold`
- * goes. */
-static void
-hold_watch (const char *dir, const char *hold)
-{
-  g_assert_true (g_file_set_contents (hold, "", -1, nullptr));
-  char script[] = "import ctypes, os, sys, time\n"
-                  "libc = ctypes.CDLL(None, use_errno=True)\n"
-                  "fd = libc.inotify_init1(0)\n"
-                  "assert fd >= 0 and libc.inotify_add_watch(fd, sys.argv[1].encode(), 0x2) >= 0\n"
-                  "while os.path.exists(sys.argv[2]): time.sleep(0.05)\n";
-  g_autofree char *d = g_strdup (dir), *h = g_strdup (hold);
-  char *argv[] = { (char[]) { "python3" }, (char[]) { "-c" }, script, d, h, nullptr };
-  g_autoptr (GError) error = nullptr;
-  g_assert_true (g_spawn_async (nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr,
-                                nullptr, &error));
-  g_assert_no_error (error);
 }
 
 /* Dropped onto an app: like Open, saves there go back; it ends when the app lets go, or at
