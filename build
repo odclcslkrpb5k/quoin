@@ -25,6 +25,7 @@
 #
 # The environment is Dockerfile + compose.yaml; every command rebuilds the image first
 # (cached), so a run never uses an image older than the Dockerfile.
+# shellcheck enable=check-set-e-suppressed
 set -euo pipefail
 shopt -s inherit_errexit    # else what fails inside $(...) is passed over
 
@@ -101,14 +102,14 @@ staged_release() {
 # The one command that writes outside the repo. Same installer as the curl one-liner.
 install_release() {
   local dist
-  dist=$(staged_release) || exit 1
+  dist=$(staged_release)    # no `||` here: with one, what fails inside is passed over
   QUOIN_FROM=$dist QUOIN_PREFIX=${1:-$HOME/.local} "$root/install.sh"
 }
 
 # A GitHub release named after the hash, marked latest: what install.sh downloads.
 publish_release() {
   local dist hash full
-  dist=$(staged_release) || exit 1
+  dist=$(staged_release)    # no `||` here: with one, what fails inside is passed over
   hash=$(git -C "$root" rev-parse --short=12 HEAD)
   full=$(git -C "$root" rev-parse HEAD)
   git -C "$root" fetch -q origin

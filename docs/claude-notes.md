@@ -977,7 +977,8 @@ FIXED in C and Rust (both had them; comparing the two could not show them):
 - "Your copy stays here" was deleted after 7 days. Now `Declined` in the edit record, never deleted by age.
 Only in Rust: rename/move onto another name of the same file says so; copy into itself through a bind mount; permanent delete
 stays on one disk; no setuid when the owner couldn't be kept; an upload cut off by a lost connection is tried again.
-./build: `x=$(staged_release)` went on after a failed gate (bash drops -e in $(...)). inherit_errexit, `|| exit 1`, lock while staging.
+./build: `x=$(staged_release)` went on after a failed gate (bash drops -e in $(...)). inherit_errexit, `|| exit 1` on the gate's own line, lock while
+staging. NEVER `x=$(f) || exit 1`: left of || errexit is off inside f whatever the option (SC2310 holds it in ./build).
 Second batch: the server narrows a job's session to its own files; floods, windows and name counts are limited; the same machine
 under two names is recognised; a cancelled fetch leaves nothing; script words in .desktop Exec are quoted. A hung mount and tcsh
 can't be tried here.

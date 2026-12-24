@@ -235,13 +235,17 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   whose own settings had `git status` run a program; Replace with a link to the file that is being replaced, which destroyed
   it; and a hard link made to a file that had been replaced since.
 
-## 29. A shell's `-e` doesn't reach into `$(…)`
+## 29. A function left of `||` runs without a shell's `-e`
 
-- **Rule:** with SH. MUST. Engineer.
-- **Claim:** bash turns `errexit` off in command substitutions, unless `shopt -s inherit_errexit` or POSIX mode is on. In
-  `folder=$(release) || exit 1`, with a gate inside `release`, a failed gate is a line of output and the function goes on.
-- **Evidence:** a stand-in for the gate that fails: the release was made from the last build and the script exited 0. With
-  the option it exits 1. Checking for the stamp of this very commit afterwards is what else would have caught it.
+- **Rule:** with SH. MUST. Engineer: ShellCheck's optional `check-set-e-suppressed` (SC2310).
+- **Claim:** two things turn bash's `errexit` off. In `$(…)` it is off unless `shopt -s inherit_errexit` or POSIX mode is on.
+  And in whatever runs left of `||` or `&&`, or as an `if`'s condition, it is off to any depth, with that option too. So
+  `folder=$(release) || exit 1` looks careful, and passes over each failure inside `release` but the last command's.
+- **Evidence:** a gate that fails: the release was made from the last build, exit 0. The first repair added the option and the
+  `|| exit 1`, and held only because the gate's own line got an `|| exit 1` too. An install test added later, in the same
+  function, could fail unnoticed. The standard's session found it by reading the lesson. With stand-ins: installed and exit 0
+  before, stopped with 1 after, once the `||` was gone.
+- **Also:** `local x=$(…)` hides the status as well, so the declaration is a line of its own.
 
 ## 30. Looking at a stranger's repository runs programs
 
@@ -258,3 +262,11 @@ standard's proposal form. Status: **open** (needs evidence), **ready**, **sent**
   nothing calls the library.
 - **Evidence:** icons and names from AppImages: found, cached and tested behind the window, never asked for by it. The
   table had the row, with the parts as its proof. It was seen when a reviewer asked what the names would hide.
+
+## 32. A stand-in refuses what it doesn't know
+
+- **Rule:** with TS. MUST. Engineer.
+- **Claim:** a stand-in for a program that answers every question the same way makes a test pass without testing, as soon as the
+  product asks something new. It fails loudly for an unknown question.
+- **Evidence:** the stand-in for git got a second kind of question and gave it the first kind's answer. Two versions were still
+  "the same" on most seeds; one seed showed that their errors differed.

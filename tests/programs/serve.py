@@ -767,6 +767,8 @@ FAKE_GIT = b"""#!/bin/sh
 case " $* " in
 *' log '*) exec cat .git/log ;;
 *' config '*) cat .git/filters; exit "$(cat .git/filters-status)" ;;
+*' status '*) ;;
+*) echo "the stand-in for git doesn't know: $*" >&2; touch .git/unknown; exit 3 ;;
 esac
 cat .git/answer
 if [ -e .git/fails ]; then cat .git/fails >&2; exit 1; fi
@@ -849,6 +851,7 @@ def test_same_git():
             understood += not got[0][0][0][0] & 1
         for server in pair:
             server.waiting.clear()
+    check(not any(os.path.exists(f"{top}/.git/unknown") for top in tops), "git was asked something new")
     print(f"# SEED={seed}: {count} answers of git, {understood} of them understood")
     check(understood > count / 4, "too few are understood")
 
