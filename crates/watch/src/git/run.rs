@@ -41,6 +41,16 @@ impl Default for Git {
     }
 }
 
+/// What git printed, or why it failed: the last line of what it said about that.
+fn succeeded(output: Output) -> Result<Vec<u8>, Error> {
+    if output.status.success() {
+        return Ok(output.out);
+    }
+    let last = output.last_line();
+    let colon = if last.is_empty() { "" } else { ": " };
+    Err(Error::new(Kind::Failed, format!("git failed{colon}{last}")))
+}
+
 impl Git {
     /// Another program than the `git` in `PATH`, for tests.
     #[must_use]
@@ -99,26 +109,18 @@ impl Git {
         settings: Settings,
         limit: Limit<'_>,
     ) -> Result<Vec<u8>, Error> {
-        let output = self.run(top, arguments, only, settings, limit)?;
-        if output.status.success() {
-            return Ok(output.out);
-        }
-        let last = output.last_line();
-        let colon = if last.is_empty() { "" } else { ": " };
-        Err(Error::new(Kind::Failed, format!("git failed{colon}{last}")))
+        succeeded(self.run(top, arguments, only, settings, limit)?)
     }
 
     /// What keeps `git status` from running the filters that the repository names.
     fn without_filters(&self, top: &Path, limit: Limit<'_>) -> Result<Settings, Error> {
         let output = self.run(top, &QUESTION, OsStr::new(""), Settings::new(), limit)?;
-        // Without any filter git says nothing, and ends with 1. Whatever else is wrong, `status` says.
-        let is_known = output.status.success() || output.status.code() == Some(1);
-        let settings = defused(&output.out).filter(|_| is_known);
-        settings.ok_or_else(|| {
-            let last = output.last_line();
-            let colon = if last.is_empty() { "" } else { ": " };
-            Error::new(Kind::Failed, format!("git failed{colon}{last}"))
-        })
+        // Without any filter git says nothing, and ends with 1.
+        if output.status.code() == Some(1) && output.out.is_empty() {
+            return Ok(Settings::new());
+        }
+        let unknown = || Error::new(Kind::InvalidData, "Unexpected git output: filters");
+        defused(&succeeded(output)?).ok_or_else(unknown)
     }
 
     /// What `git status` says of the work tree `top`, for [`Status::read`]; or only of one path in it,

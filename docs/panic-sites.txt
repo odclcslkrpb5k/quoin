@@ -1720,7 +1720,6 @@ view: <view::shown::FileView>::selected -> llvm.trap (through <[(usize, view::fo
 watch: <base::error::Error>::new::<&str> -> alloc::raw_vec::handle_error (through <&str as core::convert::Into>::into)
 watch: <std::thread::lifecycle::spawn_unchecked<<watch::hub::Hub>::start::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} -> core::panicking::panic_cannot_unwind
 watch: <std::thread::lifecycle::spawn_unchecked<<watch::hub::Hub>::start::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} -> std::sys::backtrace::__rust_begin_short_backtrace::<<watch::hub::Hub>::start::{closure#0}, ()>
-watch: <watch::git::run::Git>::ask -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 watch: <watch::git::run::Git>::at::<&str> -> alloc::raw_vec::handle_error (through <&str as core::convert::Into>::into)
 watch: <watch::git::run::Git>::run -> alloc::raw_vec::handle_error
 watch: <watch::git::run::Git>::run -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsString>::push)
@@ -1728,7 +1727,6 @@ watch: <watch::git::run::Git>::run -> alloc::raw_vec::handle_error (through allo
 watch: <watch::git::run::Git>::run -> core::option::unwrap_failed (through core::ptr::drop_glue)
 watch: <watch::git::run::Git>::run -> llvm.trap (through core::ptr::drop_glue)
 watch: <watch::git::run::Git>::run::{closure#2} -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::clone_into)
-watch: <watch::git::run::Git>::without_filters::{closure#1} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 watch: <watch::git::status::Status>::branch -> alloc::raw_vec::handle_error (through <alloc::string::String as core::clone::Clone>::clone)
 watch: <watch::git::status::Status>::branch -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
 watch: <watch::git::status::Status>::branch -> alloc::raw_vec::handle_error (through alloc::fmt::format)
@@ -1775,6 +1773,7 @@ watch: watch::git::place::read_git_file -> alloc::raw_vec::handle_error (through
 watch: watch::git::place::read_git_file -> core::option::expect_failed (through rustix::fs::at::openat)
 watch: watch::git::place::read_git_file -> core::panicking::panic_fmt (through <core::io::util::Take as alloc::io::read::Read>::read_to_end)
 watch: watch::git::place::read_git_file -> core::slice::index::slice_index_fail (through <core::io::util::Take as alloc::io::read::Read>::read_to_end)
+watch: watch::git::run::succeeded -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 watch: watch::git::status::append -> alloc::raw_vec::handle_error (through <alloc::string::String>::push)
 watch: watch::git::status::unexpected -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 watch: watch::hub::hand_out -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::with_capacity)

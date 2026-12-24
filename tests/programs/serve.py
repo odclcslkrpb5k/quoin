@@ -766,6 +766,7 @@ def without_access(kind, payload):
 FAKE_GIT = b"""#!/bin/sh
 case " $* " in
 *' log '*) exec cat .git/log ;;
+*' config '*) cat .git/filters; exit "$(cat .git/filters-status)" ;;
 esac
 cat .git/answer
 if [ -e .git/fails ]; then cat .git/fails >&2; exit 1; fi
@@ -805,6 +806,16 @@ def test_same_git():
         for top in tops:
             git = Git(rng)
             for name, data in (("answer", git.status()), ("log", git.log())):
+                with open(f"{top}/.git/{name}", "wb") as f:
+                    f.write(data)
+            # As a real one: nothing, and 1. Or some, or nonsense.
+            filters, status = b"", 1
+            if rng.random() < 0.2:
+                some = [rng.choice((b"local", b"global", b"system")) + b"\0filter.a.clean" + rng.choice((b"", b"\n", b"\nx"))
+                        for _ in range(rng.randrange(4))]
+                filters = b"\0".join(some) + rng.choice((b"\0", b"\0", b"", b"\0local\0", b"\0\0"))
+                status = rng.choice((0, 0, 0, 1, 2))
+            for name, data in (("filters", filters), ("filters-status", b"%d" % status)):
                 with open(f"{top}/.git/{name}", "wb") as f:
                     f.write(data)
             if rng.random() < 0.05:
