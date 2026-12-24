@@ -85,6 +85,32 @@ fn a_message_is_read_as_it_was_written() {
     assert_eq!(Message::decode(&huge), Sent::Broken);
 }
 
+/// Found by fuzzing: a path that was sent as a text was taken as one, though it is none.
+#[test]
+fn what_a_message_says_of_itself_has_the_right_type() {
+    let message = Message {
+        kind: MessageKind::Signal,
+        serial: 7,
+        path: "/a".to_owned(),
+        interface: "b.c".to_owned(),
+        member: "d".to_owned(),
+        destination: String::new(),
+        sender: ":1.2".to_owned(),
+        body: vec![Value::text("no")],
+    };
+    let bytes = message.encode();
+    assert_eq!(Message::decode(&bytes), Sent::Whole(Some(message), bytes.len()));
+    // Each field is its number, and then a variant: the length of its type's name, and that.
+    for (code, was, not) in
+        [(1, b'o', b's'), (2, b's', b'o'), (3, b's', b'g'), (7, b's', b'o'), (8, b'g', b's')]
+    {
+        let at = bytes.windows(4).position(|four| four == [code, 1, was, 0]).expect("the field");
+        let mut wrong = bytes.clone();
+        wrong[at.saturating_add(2)] = not;
+        assert_eq!(Message::decode(&wrong), Sent::Broken, "field {code}");
+    }
+}
+
 #[test]
 fn signatures_are_types() {
     for good in ["", "y", "a{sv}", "a{oa{sa{sv}}}", "(i(ss))aay"] {

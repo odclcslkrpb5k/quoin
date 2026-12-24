@@ -993,3 +993,6 @@ last. tools/install-test (from ./build, before install and publish; in the C ima
 over nothing, over others and back, damaged releases, full disk. With older releases: out/r5/rel/* as more arguments (all passed,
 172ead322394 to ba9163f0c9fb and a Rust one). The switch: a new file name must first be known to install.sh on main.
 DRAFT with a new Cargo.lock: `docker build --target gate -t quoin-rust:draft` of the draft, then `bash out/draftrun.sh <<<...`.
+D-Bus: header fields must have the type the specification says (fuzzing found a path sent as a text; seed path-as-text).
+A test that starts a helper program waits until that is ready (hold_watch in test-remotewin.c); forced with a slow start.
+Disk: out/rust/plants/full (10 GB) and target-draft (6 GB) are caches of mine, to be deleted when the disk is full.

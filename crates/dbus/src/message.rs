@@ -137,13 +137,18 @@ fn read(whole: &[u8]) -> Option<Sent> {
         let fields = values.last()?.parts().iter().map(Value::parts);
         let mut fields =
             fields.filter(|field| field.first().and_then(Value::as_number) == Some(code));
-        fields.next()?.get(1)
+        let Value::Variant(value) = fields.next()?.get(1)? else { return None };
+        Some(&**value)
     };
-    let text = |code: u64| match field(code) {
-        None => Some(String::new()),
-        Some(value) => value.as_text().map(str::to_owned),
+    // Each has the type that the specification says, or this is no message.
+    let text = |code: u64| match (code, field(code)) {
+        (_, None) => Some(String::new()),
+        (1, Some(Value::Path(text)))
+        | (2 | 3 | 4 | 6 | 7, Some(Value::Text(text)))
+        | (8, Some(Value::Signature(text))) => Some(text.clone()),
+        _ => None,
     };
-    let answers = || field(5).and_then(Value::as_number).and_then(|to| u32::try_from(to).ok());
+    let answers = || if let Some(Value::U32(to)) = field(5) { Some(*to) } else { None };
     let mut body = Vec::new();
     for kind in Type::parse_all(&text(8)?)? {
         body.push(reader.get(&kind, 0)?);

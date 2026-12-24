@@ -716,7 +716,7 @@ dbus: dbus::bus::wait -> std::process::abort (through <std::sync::mpsc::Receiver
 dbus: dbus::bus::wait -> std::process::abort (through <std::sync::mpsc::Receiver>::recv_timeout)
 dbus: dbus::message::read -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
 dbus: dbus::message::read -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
-dbus: dbus::message::read::{closure#2} -> alloc::raw_vec::handle_error (through <core::option::Option>::map)
+dbus: dbus::message::read::{closure#2} -> alloc::raw_vec::handle_error (through <alloc::string::String as core::clone::Clone>::clone)
 dbus: dbus::message::whole_length -> alloc::raw_vec::handle_error (through <core::iter::adapters::map::Map as core::iter::traits::iterator::Iterator>::collect)
 desktop: <&desktop::icons::Group as core::slice::sort::shared::smallsort::StableSmallSortTypeImpl>::small_sort::<<[&desktop::icons::Group]>::sort_by_key<u32, <desktop::icons::Theme>::find::{closure#0}>::{closure#0}> -> core::slice::sort::shared::smallsort::panic_on_ord_violation (through core::slice::sort::shared::smallsort::small_sort_general_with_scratch)
 desktop: <&desktop::icons::Group as core::slice::sort::shared::smallsort::StableSmallSortTypeImpl>::small_sort::<<[&desktop::icons::Group]>::sort_by_key<u32, <desktop::icons::Theme>::find::{closure#0}>::{closure#0}> -> llvm.trap (through core::slice::sort::shared::smallsort::small_sort_general_with_scratch)
