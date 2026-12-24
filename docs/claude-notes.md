@@ -1002,3 +1002,7 @@ AFTER THE USER'S TRIAL of quoin-next: move the toolkit's pin from 4841b94 to b4e
 green; read the changes first). Brings kerning, and paranoid_ui::PathBar<V, M> (the user decided for it), to replace
 crates/app/src/path_bar.rs but for crumbs(): show(labels and values, current), on_choose, on_menu, takes(judge, take), own "…" menus,
 so PathDid::More goes. Also font cache files by version, and none that names the characters shown (4841b94 writes one).
+MOVED (from 2026-12-24) from the user's laptop flapper to the headless server talos. Build caches and out/ref (clones) weren't meant to
+come along: images and caches build themselves at the first ./build; clone out/ref/* again when needed. Scripts in out/ name
+/home/gbk/Projects/gbk-file. The user's desktop, and so the trial of quoin-next and any measuring on a real screen, stays on
+flapper: copy a trial build there, don't expect a display here. gh has to be logged in to publish.
