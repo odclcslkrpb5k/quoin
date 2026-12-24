@@ -998,3 +998,7 @@ A test that starts a helper program waits until that is ready (hold_watch in tes
 Disk: out/rust/plants/full (10 GB) and target-draft (6 GB) are caches of mine, to be deleted when the disk is full.
 12ca6dbb3924 PUBLISHED 2026-12-23 (C window with the review's fixes; installer by SHA256SUMS). The user tries quoin-next; the switch
 (R5 step 4) waits for their word. Their installed Quoin was still 86d8eaa7621f at that time.
+AFTER THE USER'S TRIAL of quoin-next: move the toolkit's pin from 4841b94 to b4edb1a99834aea938ab401195d141f55377e9dd or newer (its CI
+green; read the changes first). Brings kerning, and paranoid_ui::PathBar<V, M> (the user decided for it), to replace
+crates/app/src/path_bar.rs but for crumbs(): show(labels and values, current), on_choose, on_menu, takes(judge, take), own "…" menus,
+so PathDid::More goes. Also font cache files by version, and none that names the characters shown (4841b94 writes one).
