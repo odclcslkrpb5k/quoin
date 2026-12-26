@@ -102,8 +102,8 @@ plant_sent_half_saved() { sed -i 's/replace(&mut edit.seen, current);/replace(\&
 plant_forgotten_when_unseen() { sed -i 's/Unseen => windows.is_some_and(/Unseen => windows.is_none_or(/' crates/client/src/edits.rs; }
 plant_never_quick_again() { sed -i 's/if matches!(scan, Scan::Chunk { is_last: true, .. })/if scan == Scan::Gone/' crates/client/src/live.rs; }
 plant_another_is_fuzzed() { sed -i '/^dbus = /s/rev = "......../rev = "00000000/' fuzz/Cargo.toml; }
-plant_strangers_drive() { sed -i 's/Rule::new().sender(service).interface(interface)/Rule::new().interface(interface)/' crates/desktop/src/devices.rs; }
-plant_strangers_sleep() { sed -i 's/Rule::new().sender(sender).interface(interface)/Rule::new().interface(interface)/' crates/desktop/src/power.rs; }
+plant_strangers_drive() { sed -i 's/Rule::new().sender(service).interface(interface)/Rule::new().interface(if service.is_empty() { service } else { interface })/' crates/desktop/src/devices.rs; }
+plant_strangers_sleep() { sed -i 's/let rule = Rule::new().sender(sender)/_ = sender;\n            let rule = Rule::new()/' crates/desktop/src/power.rs; }
 plant_another_folders_app() { sed -i 's/is_some_and(|found| found.first < at)/is_some_and(|found| found.first > at)/' crates/desktop/src/applications.rs; }
 plant_ejected_while_reading() { sed -i 's/any(|root| is_held_by_us(root))$/any(|root| is_held_by_us(root) \&\& roots.len() > 4096)/' crates/desktop/src/devices.rs; }
 plant_only_its_own_folder_left() { sed -i 's/&& !one.handles.drive.is_empty()$/\&\& one.handles.drive.is_empty()/' crates/desktop/src/volumes.rs; }

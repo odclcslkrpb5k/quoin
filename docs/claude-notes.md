@@ -1030,3 +1030,6 @@ the connections by a false PrepareForSleep. Tests a_stranger_is_not_heard, a_str
 The C Quoin subscribes by GIO with a sender for sleep; its drives go through GIO itself. Not looked at further, as C goes.
 The plant endless_message went with the crate: message sizes are paranoid-dbus's to test.
 `staged_release` asks the C Quoin for its version in the image: a machine without GTK can't run it. First trial build shared: e7bf759.
+A NEW PLANT must pass every gate step before the one that is to catch it (no unused variable, formatted, no new panic site). Before `./build prove`,
+which takes minutes, apply it to a copy, mount that over /src in the rust image, and run fmt, clippy, panic-sites and the tests at once.
+TRIAL 2 shared: 786e1b3 (2026-12-26). `./build trial` works from start to end. The user's trial and then their yes come before R5.
