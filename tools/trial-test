@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# trial-test BUNDLE BUILD: starts what trial-bundle made, in homes of its own.
+{
+set -euo pipefail
+bundle=$(realpath "$1") build=$2
+work=$(mktemp -d)
+sleeper=""
+trap '[[ -z $sleeper ]] || kill "$sleeper"; rm -rf "$work"' EXIT
+export HOME=$work/home
+unset XDG_DATA_HOME
+all=$HOME/.local/share/quoin-next
+mkdir "$HOME"
+count=0
+ok() { # ok WHAT COMMAND...
+  local what=$1
+  shift
+  "$@" || { echo "trial-test: FAILED: $what" >&2; exit 1; }
+  count=$((count + 1))
+}
+# shellcheck disable=SC2329 # ok calls it by name
+only() { [[ $(ls -A "$all" 2>/dev/null) == "$1" ]]; }
+# shellcheck disable=SC2329 # ok calls it by name
+fails() { # fails REASON COMMAND...
+  local reason=$1 said
+  shift
+  if said=$("$@" 2>&1); then return 1; fi
+  [[ $said == *"$reason"* ]]
+}
+
+ok "it says which build it is" test "$("$bundle" --version)" = "quoin $build"
+ok "nothing else is left" only "$build"
+for name in quoin-next quoin-serve quoin-appimage; do ok "$name is there" test -x "$all/$build/$name"; done
+before=$(stat -c %i "$all/$build/quoin-next")
+ok "it is given what was asked" fails "usage: quoin-next" "$bundle" --nonsense
+ok "it unpacks once" test "$(stat -c %i "$all/$build/quoin-next")" = "$before"
+
+rm -rf "$all"
+starts=()
+for _ in 1 2 3 4 5 6; do "$bundle" --version > /dev/null & starts+=("$!"); done
+for start in "${starts[@]}"; do ok "several first starts at once" wait "$start"; done
+ok "which leave one" only "$build"
+
+rm -rf "$all"
+mkdir -p "$all"/{aaaaaaaaaaaa,bbbbbbbbbbbb,cccccccccccc,mine}
+# Bash waits by itself for what never comes; sleep may be one program with others, which goes by its name.
+cp "$(type -P bash)" "$all/bbbbbbbbbbbb/quoin-next"
+mkfifo "$work/never"
+# shellcheck disable=SC2016 # for the other bash
+"$all/bbbbbbbbbbbb/quoin-next" -c 'read -r -t 300 <> "$0"' "$work/never" &
+sleeper=$!
+for _ in {1..100}; do
+  if [[ $(readlink "/proc/$sleeper/exe") == "$all/"* ]]; then break; fi
+  sleep 0.05
+done
+touch -d '3 days ago' "$all"/{aaaaaaaaaaaa,bbbbbbbbbbbb,mine}
+"$bundle" --version > /dev/null
+ok "an old build goes" test ! -e "$all/aaaaaaaaaaaa"
+ok "one that runs stays" test -e "$all/bbbbbbbbbbbb"
+ok "one that was just used stays" test -e "$all/cccccccccccc"
+ok "what is no build stays" test -e "$all/mine"
+
+rm -rf "$all"
+cp "$bundle" "$work/damaged"
+printf 'x' | dd of="$work/damaged" bs=1 seek=$(($(stat -c %s "$bundle") - 5000)) conv=notrunc status=none
+ok "a damaged one is refused" fails "damaged" "$work/damaged" --version
+ok "and leaves nothing" only ""
+echo "trial-test: $count checks ok"
+exit
+}

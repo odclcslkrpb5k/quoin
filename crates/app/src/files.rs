@@ -427,6 +427,8 @@ impl ui::View<Message> for Files {
                 self.view.scroll_to(position);
                 self.answer()
             }
+            // Held on, it would open whatever comes first in each folder that it gets to.
+            ViewEvent::Key(ui::Key::Enter, _) if cx.is_repeat => Response::none(),
             ViewEvent::Key(pressed, keys) => {
                 let Some(known) = key(pressed, keys) else { return Response::unused() };
                 let did = self.view.key(known, held(keys), self.clock.now());

@@ -1012,3 +1012,13 @@ Quoin (it measures whole names, so kerning is fine). STILL TO READ before the pi
 AGORA (2026-12-26): enrolled as quoin; this file, rust-migration.md and toolkit-needs.md are shared there. Its commit guard is a git hook, so it is
 not installed (house rule: no hooks); run `agora guard check` before a commit that touches the notes.
 JACKSTAY has released its move to Paranoid UI, so the condition for making crates/dbus its own repository (above) is met: ask the user when.
+TOOLKIT 1e4f7161 (2026-12-26; its CI green), codecs 25079f9 for both. Diffs read but for what Quoin doesn't use: films, the shuttle, file
+dialogs, and in the codecs SVG, WebP, fonts and JPEG. PathBar is the toolkit's now (path_bar.rs = crumbs() and the messages).
+HELD KEYS: the toolkit ignores a repeated Enter, Escape and Space in dialogs, but leaves views to us: Files ignores a repeated Enter
+(Context::is_repeat). Tested, and proved by taking it out. Ctrl+V held on still pastes again and again, as in C: not decided.
+TRIAL BUILDS: `./build trial` = the release gate, then quoin-next, quoin-serve and quoin-appimage in ONE file (tools/trial-bundle, trial-head.sh,
+trial-test), given to share-build of ~/Projects/fetch-builds (Galley's session owns that project; it has a README). The desktops
+fetch it within five minutes. It unpacks into ~/.local/share/quoin-next/BUILD, so it never meets the installed Quoin's helpers.
+The user agreed to this in place of `quoin-next` in a folder of its own. Nothing goes there without the full gate.
+Ubuntu 26.04's readlink (uutils) stops at the first file that it can't read: use `find -printf %l` on /proc.
+Tests of crates/app need the WHOLE workspace built: with `-p app` an older quoin-serve is beside them, and everything on "ws" waits in vain.

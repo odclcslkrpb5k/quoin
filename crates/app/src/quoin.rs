@@ -14,8 +14,7 @@ use logic::{
     ssh_hosts,
 };
 use paranoid_ui::{
-    App, Button, Id, Launch, LaunchToken, Menu, MenuItem, Moment, Program, Rect, TabId, UiError,
-    WindowId,
+    App, Button, Id, Launch, LaunchToken, Menu, Moment, Program, Rect, TabId, UiError, WindowId,
 };
 use view::{Folder, Update};
 
@@ -544,16 +543,6 @@ impl Quoin {
                 self.go(program, id, &place, &Going::On)?;
                 match (self.windows.get_mut(&id), program.window(id)) {
                     (Some(window), Some(ui)) => window.stop_typing(ui),
-                    _ => Ok(()),
-                }
-            }
-            PathDid::More(crumbs, by) => {
-                let item = |crumb: crate::path_bar::Crumb| {
-                    MenuItem::new(crumb.label, Message::Path(PathDid::Go(crumb.place)))
-                };
-                let menu = crumbs.into_iter().map(item).fold(Menu::new(), Menu::item);
-                match (self.windows.get(&id), program.window(id)) {
-                    (Some(window), Some(ui)) => ui.open_menu_by(window.parts.path, Some(by), menu),
                     _ => Ok(()),
                 }
             }

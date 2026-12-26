@@ -16,7 +16,7 @@ use crate::files::{Clock, Files};
 use crate::history::History;
 use crate::icons::Icons;
 use crate::message::{Message, TabDid};
-use crate::path_bar::{PathBar, crumbs};
+use crate::path_bar::{PathBar, crumbs, path_bar};
 use crate::shortcuts::{Command, shortcut};
 use crate::status::status;
 
@@ -188,7 +188,7 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let tools = ui.add(root, Row::new())?;
     let main_menu = ui.add(tools, Button::new("≡", Message::Do(Command::MainMenu)))?;
     ui.set_tip(main_menu, "Menu")?;
-    let path = ui.add_view(tools, PathBar::default(), PATH_MIN)?;
+    let path = ui.add_view(tools, path_bar(), PATH_MIN)?;
     let location = ui.add_expanding(tools, Field::new().on_submit(Message::Typed))?;
     ui.set_visible(location, false)?;
     let edit = ui.add(tools, Button::new("✎", Message::Do(Command::Location)))?;
@@ -431,7 +431,8 @@ impl FileWindow {
         ui.set_title(self.showing.title(&tab.place));
         let home = home.filter(|home| tab.place.is_under(home));
         let crumbs = crumbs(&tab.deep, home);
-        ui.update_view(self.parts.path, |path| path.show(crumbs, &tab.place))
+        let current = crumbs.iter().position(|(_, place)| *place == tab.place).unwrap_or(0);
+        ui.update_view(self.parts.path, |path| path.show(crumbs, current))
     }
 
     /// Has the status line say what goes on with files that are open.

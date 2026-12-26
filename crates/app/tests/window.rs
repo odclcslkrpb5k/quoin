@@ -1365,6 +1365,22 @@ fn a_job_that_takes_long_shows_and_can_be_cancelled() {
 }
 
 #[test]
+fn enter_held_on_opens_one_folder_and_no_more() {
+    let mut desk = Desk::new(&["a/b/c/"]);
+    let id = desk.open("a");
+    desk.key(id, Key::Home, PLAIN);
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &desk.place("a/b"));
+    desk.key(id, Key::Home, PLAIN);
+    desk.event(id, Event::KeyRepeats);
+    desk.key(id, Key::Enter, PLAIN);
+    desk.event(id, Event::KeyDown(None));
+    assert!(desk.path(id).ends_with("|a|[b]"), "held on, it went to {}", desk.path(id));
+    desk.key(id, Key::Enter, PLAIN);
+    desk.wait_at(id, &desk.place("a/b/c"));
+}
+
+#[test]
 fn folders_without_room_are_behind_a_button() {
     let long = "a folder with quite a long name";
     let names: Vec<String> = (1..=5).map(|number| format!("{long} {number}")).collect();

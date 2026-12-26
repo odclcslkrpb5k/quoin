@@ -19,6 +19,7 @@
 #   ./build install [prefix]
 #                     install the release binary + .desktop file (default prefix ~/.local);
 #                     runs `release` first unless it already passed for this exact commit.
+#   ./build trial     quoin-next of the same release, as one file, to the user's desktops (fetch-builds)
 #   ./build publish   GitHub release of the release binary for HEAD (what install.sh fetches)
 #   ./build shell     interactive shell in the build image
 #   ./build image     (re)build the build image
@@ -106,6 +107,27 @@ install_release() {
   QUOIN_FROM=$dist QUOIN_PREFIX=${1:-$HOME/.local} "$root/install.sh"
 }
 
+# Quoin in Rust, for the user to try: fetch-builds, a project of its own beside this one, takes it to the
+# desktops. It takes single programs, so ours are put into one.
+share_trial() {
+  local dist hash trial=$root/out/dist/quoin-next next=$root/out/rust/target/release/quoin-next
+  local share=${SHARE_BUILD:-$HOME/Projects/fetch-builds/share-build}
+  if [[ ! -x $share ]]; then
+    echo "trial: no $share" >&2
+    exit 1
+  fi
+  dist=$(staged_release)    # no `||` here: with one, what fails inside is passed over
+  lock_out
+  hash=$(git -C "$root" rev-parse --short=12 HEAD)
+  if [[ $dist != "$root/out/dist/$hash" || $("$next" --version) != "quoin $hash" ]]; then
+    echo "trial: $next is not of $hash" >&2
+    exit 1
+  fi
+  "$root/tools/trial-bundle" "$hash" "$next" "$dist/quoin-serve" "$dist/quoin-appimage" "$trial"
+  "${compose[@]}" run --rm -T build trial-test "out/dist/quoin-next" "$hash"
+  "$share" "$trial" "$hash"
+}
+
 # A GitHub release named after the hash, marked latest: what install.sh downloads.
 publish_release() {
   local dist hash full
@@ -152,8 +174,9 @@ case "$cmd" in
     ;;
   install) install_release "${2:-}"; exit 0 ;;
   publish) publish_release; exit 0 ;;
+  trial) share_trial; exit 0 ;;
   image) build_image; exit 0 ;;
-  *) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 # One run at a time: they share out/, so two at once would judge each other's half-built files. The

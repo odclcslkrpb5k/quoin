@@ -13,7 +13,6 @@ use view::Update;
 use crate::dragging::Dragged;
 use crate::drives::{DriveAct, Drives};
 use crate::jobs::Work;
-use crate::path_bar::Crumb;
 use crate::properties::Known;
 use crate::shortcuts::Command;
 
@@ -159,8 +158,6 @@ pub enum Happened {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PathDid {
     Go(Place),
-    /// The folders that there is no room for are to be shown.
-    More(Vec<Crumb>, Rect),
     Menu(Place, Rect),
 }
 
