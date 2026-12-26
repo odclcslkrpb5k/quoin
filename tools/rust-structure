@@ -28,13 +28,19 @@ awk '
     printf "%s:%d: not inherited from the workspace: %s\n", FILENAME, FNR, $0; bad = 1
   }
   END { exit bad }' crates/*/Cargo.toml || bad=1
-# The fuzz targets have a workspace of their own, and pin their packages themselves.
+# The fuzz targets have a workspace of their own, and pin their packages themselves. What comes from git is
+# the same line as in Cargo.toml: what is fuzzed is what ships.
 awk '
+  FNR == NR { root[$0] = 1; next }
   /^\[/ { deps = ($0 ~ /dependencies\]$/) }
+  deps && /[{,] *git *=/ {
+    if (!($0 in root)) { printf "%s:%d: not as in Cargo.toml: %s\n", FILENAME, FNR, $0; bad = 1 }
+    next
+  }
   deps && /^[A-Za-z0-9_-]/ && !/= *"=[0-9]/ && !/[{,] *path *=/ {
     printf "%s:%d: not an exact pin: %s\n", FILENAME, FNR, $0; bad = 1
   }
-  END { exit bad }' fuzz/Cargo.toml || bad=1
+  END { exit bad }' Cargo.toml fuzz/Cargo.toml || bad=1
 for manifest in crates/*/Cargo.toml; do
   name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest")
   if ! grep -qE "^(# not listed: )?$name( |\$)" tools/panic-crates.txt; then

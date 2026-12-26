@@ -30,8 +30,9 @@ history and 64 MiB of output.
 - **zstd checksums aren't verified:** that is `ruzstd`'s `hash` feature, another package. mksquashfs
   writes none.
 - **Considered for D-Bus:** `zbus`, the usual one, is written for async programs and brings dozens of packages;
-  `dbus` is a wrapper around a C library. Quoin makes five kinds of call, so it has its own client
-  (`crates/dbus`, about 900 lines, fuzzed, tested against the real `dbus-daemon`).
+  `dbus` is a wrapper around a C library. `paranoid-dbus` is the same owner's client, which began as Quoin's own
+  `crates/dbus`: about 2,900 lines, no unsafe, only `rustix`, tested against the real `dbus-daemon` and GLib. Read for
+  Quoin on 2026-12-26 (db629363) but for objects of one's own (`service.rs`), which Quoin has none of. Quoin fuzzes it.
 - **Considered for xz:** `lzma-rust2`, far more widely used, but a release most weeks (the newest two
   days old) and four times the code. `lzma-rs`: last released in January 2023.
 - **SVG text isn't drawn:** `resvg`'s `text` feature needs the system's fonts, which the helper can't

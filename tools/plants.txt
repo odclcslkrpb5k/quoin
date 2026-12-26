@@ -16,6 +16,7 @@ unquoted_variable|shell scripts|SC2086
 script_not_executable|shell scripts|tools/rust-deny: not committed executable
 stale_plant|plants still apply|unformatted +the plant changed nothing
 inexact_fuzz_pin|structure|fuzz/Cargo.toml:[0-9]+: not an exact pin: libfuzzer-sys
+another_is_fuzzed|structure|fuzz/Cargo.toml:[0-9]+: not as in Cargo.toml: dbus
 unformatted|format|^Diff in .*/formats/src/appimage.rs
 unwrap|clippy|used `unwrap\(\)` on
 unsafe_block|clippy|usage of an `unsafe` block
@@ -86,7 +87,6 @@ record_from_elsewhere|tests|nothing_goes_to_another_machine_of_that_name
 sent_half_saved|tests|a_save_that_goes_on_is_sent_at_its_end
 forgotten_when_unseen|tests|a_program_that_is_never_seen_is_waited_for
 never_quick_again|tests|a_lost_folder_comes_back
-endless_message|tests|a_message_is_read_as_it_was_written
 another_folders_app|tests|it_answers_what_gio_does
 ejected_while_reading|tests|a_stick_is_opened_and_ejected
 only_its_own_folder_left|tests|a_stick_is_opened_and_ejected
@@ -130,3 +130,5 @@ only_files_are_taken|tests|what_a_browser_has_is_saved_once_it_has_a_name
 unseen_in_a_name|tests|nothing_unseen_is_passed_over
 icon_of_an_older_file|tests|app_images_have_icons_of_their_own
 failure_passed_over|shell scripts|SC2310
+strangers_drive|tests|a_stranger_is_not_heard
+strangers_sleep|tests|a_strangers_sleep_is_not_heard

@@ -13,7 +13,8 @@ cargo-fuzz = true
 
 [dependencies]
 base = { path = "../crates/base" }
-dbus = { path = "../crates/dbus" }
+# As in ../Cargo.toml.
+dbus = { package = "paranoid-dbus", git = "https://github.com/odclcslkrpb5k/paranoid-dbus", rev = "db629363c6ca814fc0af338e32c3510ba8fc2ae4" }
 formats = { path = "../crates/formats" }
 libfuzzer-sys = "=0.4.13"
 logic = { path = "../crates/logic" }

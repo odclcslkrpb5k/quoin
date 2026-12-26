@@ -77,8 +77,12 @@ staged_release() {
     exit 1
   fi
   # Belt and braces: the binary itself must say it is this commit.
-  if [[ $("$bin" --version) != "quoin $hash" ]]; then
-    echo "$cmd: $bin reports '$("$bin" --version)', expected 'quoin $hash'" >&2
+  # The C one is asked in the image: the machine that builds needs no GTK of its own.
+  build_image >&2
+  local said
+  said=$("${compose[@]}" run --rm -T build version)
+  if [[ $said != "quoin $hash" ]]; then
+    echo "$cmd: $bin reports '$said', expected 'quoin $hash'" >&2
     exit 1
   fi
   if [[ $("$serve" --version) != "quoin-serve $hash "* ]]; then
@@ -95,7 +99,6 @@ staged_release() {
   cp "$bin" "$serve" "$helper" "$root/data/quoin.desktop.in" "$root/data/icons/$icon" "$dist/"
   cp "$notices" "$dist/third-party-licences.txt"
   (cd "$dist" && sha256sum quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" third-party-licences.txt > SHA256SUMS)
-  build_image >&2
   "${compose[@]}" run --rm -T build install-test "out/dist/$hash" >&2
   echo "$dist"
 }

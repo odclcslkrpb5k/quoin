@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use dbus::{Message, MessageKind, Sent, Value};
+use dbus::{Address, Message, MessageKind, Sent, Value, Wishes};
 
 /// So that tests in one process don't share a folder.
 static MADE: AtomicU32 = AtomicU32::new(0);
@@ -45,6 +45,7 @@ fn message(kind: MessageKind, interface: &str, member: &str, body: Vec<Value>) -
         destination: String::new(),
         sender: String::new(),
         body,
+        wishes: Wishes::ALL,
     }
 }
 
@@ -60,10 +61,40 @@ pub(crate) fn reply(asked: &Message, kind: MessageKind, body: Vec<Value>) -> Mes
 /// A service.
 pub(crate) struct Peer(UnixStream);
 
+fn written(message: &Message) -> Vec<u8> {
+    message.encode().expect("a message").bytes
+}
+
+/// A call to the bus itself.
+fn to_bus(member: &str, body: Vec<Value>) -> Message {
+    Message {
+        path: "/org/freedesktop/DBus".to_owned(),
+        destination: "org.freedesktop.DBus".to_owned(),
+        ..message(MessageKind::Call, "org.freedesktop.DBus", member, body)
+    }
+}
+
 impl Peer {
+    fn send(&self, message: &Message) {
+        (&self.0).write_all(&written(message)).expect("written");
+    }
+
     pub(crate) fn say(&self, interface: &str, member: &str, body: Vec<Value>) {
-        let bytes = signal(interface, member, body).encode();
-        (&self.0).write_all(&bytes).expect("written");
+        self.send(&signal(interface, member, body));
+    }
+
+    /// Straight to everybody on the bus, whether they asked for it or not.
+    pub(crate) fn press_on_all(&self, interface: &str, member: &str, body: &[Value]) {
+        // The bus counts who comes, and no test has more. It says so if there is nobody.
+        for number in 0..8 {
+            let destination = format!(":1.{number}");
+            self.send(&Message { destination, ..signal(interface, member, body.to_vec()) });
+        }
+    }
+
+    /// Takes a name.
+    pub(crate) fn take(&self, name: &str) {
+        self.send(&to_bus("RequestName", vec![Value::text(name), Value::U32(0)]));
     }
 }
 
@@ -75,7 +106,7 @@ fn serve(mut stream: UnixStream, mut answers: impl FnMut(&Message) -> Vec<Messag
             input.drain(..length);
             let asked = message.filter(|message| message.kind == MessageKind::Call);
             for answer in asked.map(|asked| answers(&asked)).unwrap_or_default() {
-                stream.write_all(&answer.encode()).expect("the bus is there");
+                stream.write_all(&written(&answer)).expect("the bus is there");
             }
         }
         let mut chunk = [0; 4096];
@@ -97,7 +128,8 @@ impl TestBus {
         let mut address = String::new();
         let said = daemon.stdout.take().expect("its output");
         BufReader::new(said).read_line(&mut address).expect("its address");
-        let socket = dbus::socket_path(address.trim().as_ref()).expect("a socket");
+        let socket = Address::parse(address.trim().as_ref(), None).expect("an address");
+        let socket = socket.path().expect("a file").to_owned();
         Self { daemon, socket, root }
     }
 
@@ -114,20 +146,13 @@ impl TestBus {
         let mut line = [0; 128];
         assert!(stream.read(&mut line).is_ok() && line.starts_with(b"OK "));
         stream.write_all(b"BEGIN\r\n").expect("written");
-        let mut calls = vec![("Hello", Vec::new())];
-        calls.extend(
-            names.iter().map(|name| ("RequestName", vec![Value::text(name), Value::U32(0)])),
-        );
-        for (member, body) in calls {
-            let call = Message {
-                path: "/org/freedesktop/DBus".to_owned(),
-                destination: "org.freedesktop.DBus".to_owned(),
-                ..message(MessageKind::Call, "org.freedesktop.DBus", member, body)
-            };
-            stream.write_all(&call.encode()).expect("written");
-        }
         let theirs = stream.try_clone().expect("two");
+        let peer = Peer(stream);
+        peer.send(&to_bus("Hello", Vec::new()));
+        for name in names {
+            peer.take(name);
+        }
         std::thread::spawn(move || serve(theirs, answers));
-        Peer(stream)
+        peer
     }
 }

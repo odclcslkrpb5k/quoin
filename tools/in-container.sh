@@ -209,6 +209,7 @@ case "${1:-}" in
   bench) bench ;;
   format) format ;;
   install-test) exec tools/install-test "${@:2}" ;;
+  version) exec out/release/src/quoin --version ;;
   trial-test) exec tools/trial-test "${@:2}" ;;
   shell) exec bash ;;
   *) echo "unknown command: ${1:-}" >&2; exit 2 ;;

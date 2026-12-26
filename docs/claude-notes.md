@@ -1022,3 +1022,11 @@ fetch it within five minutes. It unpacks into ~/.local/share/quoin-next/BUILD, s
 The user agreed to this in place of `quoin-next` in a folder of its own. Nothing goes there without the full gate.
 Ubuntu 26.04's readlink (uutils) stops at the first file that it can't read: use `find -printf %l` on /proc.
 Tests of crates/app need the WHOLE workspace built: with `-p app` an older quoin-serve is beside them, and everything on "ws" waits in vain.
+TOOLKIT fde25dd3 and paranoid-dbus db629363 (2026-12-26, the user's yes): crates/dbus is GONE, `dbus` in the manifests is paranoid-dbus. One commit
+of it for Quoin and the toolkit, as with the codecs; fuzz/Cargo.toml must have the very line of Cargo.toml (rust-structure).
+STRANGERS' SIGNALS: any program may send a signal straight to another, whatever that asked for. So every Rule names its sender, and
+paranoid-dbus holds it against who sent it. Before, a program of the session could put a text of its own in the password window of a drive, or close
+the connections by a false PrepareForSleep. Tests a_stranger_is_not_heard, a_strangers_sleep_is_not_heard; plants strangers_*.
+The C Quoin subscribes by GIO with a sender for sleep; its drives go through GIO itself. Not looked at further, as C goes.
+The plant endless_message went with the crate: message sizes are paranoid-dbus's to test.
+`staged_release` asks the C Quoin for its version in the image: a machine without GTK can't run it. First trial build shared: e7bf759.

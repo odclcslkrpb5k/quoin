@@ -3,8 +3,10 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use base::{Error, Kind};
-use dbus::{Bus, Message, Value};
+use base::Error;
+use dbus::{Address, Bus, Message, News, Rule, Value};
+
+use crate::{no_bus, refused};
 
 /// Where the system's bus is, unless `DBUS_SYSTEM_BUS_ADDRESS` says otherwise.
 pub const SYSTEM_BUS: &str = "/run/dbus/system_bus_socket";
@@ -50,19 +52,21 @@ impl SystemWatch {
         tell: impl Fn(SystemNews) + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let was_up = AtomicBool::new(false);
-        let bus = Bus::connect(address, move |message| {
-            if let Some(news) = message.as_ref().and_then(|message| read(message, &was_up)) {
+        let bus = Bus::connect(&Address::of(address), move |news| {
+            if let News::Signal(message) = news
+                && let Some(news) = read(&message, &was_up)
+            {
                 tell(news);
             }
-        })?;
+        })
+        .map_err(|why| no_bus(&why))?;
         for (sender, interface, member) in [
             ("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep"),
             ("org.freedesktop.NetworkManager", "org.freedesktop.NetworkManager", "StateChanged"),
         ] {
-            let rule = format!(
-                "type='signal',sender='{sender}',interface='{interface}',member='{member}'"
-            );
-            bus.follow(&rule).map_err(|refused| Error::new(Kind::Failed, refused.text))?;
+            // The bus passes on what a stranger sends straight to us: that it is none, `dbus` sees.
+            let rule = Rule::new().sender(sender).interface(interface).member(member);
+            bus.follow(&rule).map_err(refused)?.for_good();
         }
         Ok(Self { _bus: bus })
     }

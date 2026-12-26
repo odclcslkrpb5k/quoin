@@ -32,5 +32,6 @@ unknown-git = "deny"
 # The same owner's own decoders and toolkit; tools/rust-structure wants a full commit.
 allow-git = [
   "https://github.com/odclcslkrpb5k/paranoid-codecs",
+  "https://github.com/odclcslkrpb5k/paranoid-dbus",
   "https://github.com/odclcslkrpb5k/paranoid-ui",
 ]

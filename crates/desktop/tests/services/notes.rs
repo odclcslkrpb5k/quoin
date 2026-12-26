@@ -70,3 +70,18 @@ fn sleep_and_a_new_network_are_told() {
     assert_eq!(heard, [SystemNews::NetworkUp, SystemNews::Sleeping, SystemNews::NetworkUp]);
     assert!(news.try_recv().is_err());
 }
+
+#[test]
+fn a_strangers_sleep_is_not_heard() {
+    let bus = TestBus::new();
+    let _service = bus.serve(&["org.freedesktop.login1"], |_| Vec::new());
+    let (tell, news) = channel();
+    let _watch = SystemWatch::new(&bus.socket, move |news| tell.send(news).unwrap_or_default());
+    let stranger = bus.serve(&[], |_| Vec::new());
+    let sleeping = [Value::Bool(true)];
+    stranger.press_on_all("org.freedesktop.login1.Manager", "PrepareForSleep", &sleeping);
+    // Now it is somebody, and what it says comes after what it said before.
+    stranger.take("org.freedesktop.NetworkManager");
+    stranger.say("org.freedesktop.NetworkManager", "StateChanged", vec![Value::U32(70)]);
+    assert_eq!(news.recv_timeout(PATIENCE), Ok(SystemNews::NetworkUp));
+}

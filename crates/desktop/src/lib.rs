@@ -58,3 +58,13 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, Error> {
 fn text(path: &Path) -> Option<String> {
     String::from_utf8(read(path).ok()??).ok()
 }
+
+/// Why there is no bus.
+fn no_bus(why: &std::io::Error) -> Error {
+    why.raw_os_error().map_or_else(|| Error::new(Kind::Failed, why.to_string()), Error::from_errno)
+}
+
+/// What the bus or a service refused, for the user.
+fn refused(why: dbus::Refused) -> Error {
+    Error::new(Kind::Failed, why.text)
+}

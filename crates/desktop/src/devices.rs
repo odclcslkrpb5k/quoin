@@ -9,13 +9,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use base::{Error, Kind, lock};
-use dbus::{Bus, Call, Message, Refused, Value};
+use dbus::{Address, Bus, Call, Following, Message, News, Refused, Rule, Value};
 use logic::KeyFile;
 use programs::{Limits, capture};
 
 use crate::folders::Folders;
-use crate::text;
 use crate::volumes::{Removal, Volume, roots_gone_with, volumes};
+use crate::{no_bus, refused, text};
 
 /// What gvfs's volume services speak, and where each has it.
 const INTERFACE: &str = "org.gtk.Private.RemoteVolumeMonitor";
@@ -491,19 +491,30 @@ impl Devices {
         let (orders, inbox) = channel();
         let heard = orders.clone();
         // Nobody listens only once this was dropped.
-        let bus = Bus::connect(address, move |message| {
-            drop(heard.send(message.map_or(Order::Deaf, Order::Heard)));
-        })?;
-        for interface in [INTERFACE, TRACKER] {
-            bus.follow(&format!("type='signal',interface='{interface}'"))?;
-        }
+        let bus = Bus::connect(&Address::of(address), move |news| {
+            let order = match news {
+                News::Signal(message) => Order::Heard(message),
+                News::Ended => Order::Deaf,
+                // We have no objects and no name that others could want.
+                News::Asked(_) | News::NameLost(_) => return,
+            };
+            drop(heard.send(order));
+        })
+        .map_err(|why| no_bus(&why))?;
+        // Each by its name: any program can send us a signal that says it is about a drive.
+        let hear = |service: &str, interface: &str| {
+            let rule = Rule::new().sender(service).interface(interface);
+            bus.follow(&rule).map(Following::for_good)
+        };
+        hear(TRACKER_SERVICE, TRACKER).map_err(refused)?;
+        let mut services = services(folders);
+        // One whose file says what can't be a name is none, and the others are there still.
+        services.retain(|service| hear(service, INTERFACE).is_ok());
         // A service that comes, or goes and comes again.
-        bus.follow(
-            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',\
-             arg0namespace='org.gtk.vfs'",
-        )?;
+        let rule = Rule::new().sender("org.freedesktop.DBus").member("NameOwnerChanged");
+        bus.follow(&rule.first_below("org.gtk.vfs")).map_err(refused)?.for_good();
         let (known, asked) = (Mutex::default(), Mutex::default());
-        let (tell, services, looking) = (Arc::new(tell), services(folders), Mutex::default());
+        let (tell, looking) = (Arc::new(tell), Mutex::default());
         let shared = Arc::new(Shared { bus, tell, services, looking, known, asked });
         let theirs = Arc::clone(&shared);
         let thread = thread::Builder::new().name("devices".to_owned());
@@ -632,8 +643,11 @@ impl Drop for Devices {
 /// Where the session's bus is, if there is one.
 #[must_use]
 pub fn session_address(get: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let named = get("DBUS_SESSION_BUS_ADDRESS").and_then(|address| dbus::socket_path(&address));
-    named.or_else(|| Some(PathBuf::from(get("XDG_RUNTIME_DIR")?).join("bus")))
+    let runtime = get("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let named = get("DBUS_SESSION_BUS_ADDRESS")
+        .and_then(|address| Address::parse(&address, runtime.as_deref()));
+    let named = named.and_then(|address| address.path().map(Path::to_owned));
+    named.or_else(|| Some(runtime?.join("bus")))
 }
 
 #[cfg(test)]

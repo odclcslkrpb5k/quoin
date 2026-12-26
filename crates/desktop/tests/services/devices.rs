@@ -321,6 +321,32 @@ fn a_password_is_asked_for() {
 }
 
 #[test]
+fn a_stranger_is_not_heard() {
+    let service = Service::new();
+    let watching = service.watch();
+    let devices = watching.list(|devices| !devices.is_empty());
+    let id = named(&devices, "Secret").id;
+    assert!(watching.devices.open(id));
+    while !matches!(watching.next(), DeviceNews::Ask(..)) {}
+    let stranger = service.bus.serve(&[], |_| Vec::new());
+    // It guessed the number of what is under way.
+    let number = service.state().waiting.as_ref().and_then(|call| call.body.get(3).cloned());
+    let mut body = vec![text(SERVICE), number.expect("it is asked"), text("Your bank's, please")];
+    body.extend([text(""), text(""), Value::U32(1)]);
+    stranger.press_on_all(INTERFACE, "MountOpAskPassword", &body);
+    let body = [text(SERVICE), text("m-v1"), mount("v1", "MY_USB", &service.at("plain"))];
+    stranger.press_on_all(INTERFACE, "MountPreUnmount", &body);
+    stranger.press_on_all("org.gtk.vfs.MountTracker", "MountPreUnmount", &body);
+    // Its name is news, which comes after what it said: everything is looked at again.
+    service.state().phone = Some(service.at("plain"));
+    stranger.take("org.gtk.vfs.Stranger");
+    let DeviceNews::List(devices) = watching.next() else { panic!("a stranger was heard") };
+    named(&devices, "Phone");
+    watching.devices.reply(id, &Reply::Cancel).expect("sent");
+    assert_eq!(watching.end().0, End::Told);
+}
+
+#[test]
 fn what_keeps_a_device_is_said() {
     let service = Service::new();
     service.state().plain = Some(service.at("plain"));

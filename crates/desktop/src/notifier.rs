@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use base::Error;
-use dbus::{Bus, Call, Type, Value};
+use dbus::{Address, Bus, Call, Type, Value};
 
 /// What shows a notification, on any desktop.
 const CALL: Call<'_> = Call {
@@ -66,7 +66,7 @@ fn run(address: &std::path::Path, notes: &Receiver<Note>) {
     let mut shown = HashMap::new();
     for note in notes {
         if bus.is_none() {
-            bus = Bus::connect(address, |_| ()).ok();
+            bus = Bus::connect(&Address::of(address), |_| ()).ok();
         }
         let Some(connected) = &bus else { continue };
         let replaces = shown.get(&note.key).copied().unwrap_or_default();

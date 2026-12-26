@@ -69,7 +69,6 @@ crates/
   logic/     (called `core` elsewhere in this plan) paths, entries, natural sort, file types, config, commands, menus, clipboard text  (pure)
   view/      the file view's logic: geometry, selection, cursor, type-ahead, scrolling          (pure)
   proto/     the wire protocol                                              (no-panic, fuzzed)
-  dbus/      a small D-Bus client                                           (no-panic, fuzzed)
   fs/        scanner, inotify, file operations, trash, git status, running programs, downloads
   peer/      asking, answering, remote jobs        (shared by quoin and quoin-serve)
   serve/     bin quoin-serve
@@ -144,7 +143,7 @@ GTK and GIO also did work no widget toolkit will replace. Each gets a small modu
 
 **Risk:** the password prompt for encrypted drives came from GTK; it needs its own dialog. Phones are
 the least certain. Both are tried in R3, and I'll tell you if either can't match today.
-**[RT]** The D-Bus client is our own (`crates/dbus`): the libraries bring tens of packages for five calls.
+**[RT]** The D-Bus client is the user's own (`paranoid-dbus`, once `crates/dbus` here): the libraries bring tens of packages for five calls.
 
 ### File formats and the Properties window
 **A format module describes a file; it never draws anything.** It returns sections of typed fields,
