@@ -157,7 +157,8 @@ impl Quoin {
         dragged: &Arc<Dragged>,
     ) -> Result<DragOut, UiError> {
         let edits = self.editing.edits.as_ref();
-        let copy = |place| edits.and_then(|edits| edits.copy_of(place));
+        let copy =
+            |place| edits.and_then(|edits| Some(edits.open_again(place, Opener::default())?.1));
         let mut out = DragOut {
             dragged: Arc::clone(dragged),
             open: dragged.places.iter().map(copy).collect(),

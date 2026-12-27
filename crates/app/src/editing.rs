@@ -56,6 +56,15 @@ fn basename(program: &str) -> Option<OsString> {
     Path::new(program).file_name().map(OsString::from)
 }
 
+/// The application that a copy goes to.
+fn opener(app: Option<&Arc<App>>) -> Opener {
+    Opener {
+        name: app.map(|app| app.name.clone()).unwrap_or_default(),
+        program: app.and_then(|app| basename(app.program())),
+        is_drop: false,
+    }
+}
+
 /// The copy of an item, as an item of this machine.
 fn copy_of(item: &Item, path: &Path) -> Option<Item> {
     Some(Item { place: Place::here(path)?, ..item.clone() })
@@ -119,19 +128,23 @@ impl Quoin {
         app: Option<&Arc<App>>,
         items: &[Item],
     ) -> Result<(), UiError> {
-        let (far, mut here): (Vec<Item>, Vec<Item>) =
+        let (far, here): (Vec<Item>, Vec<Item>) =
             items.iter().cloned().partition(|item| item.place.host().is_some());
+        let mut here: Vec<_> = here.into_iter().map(|item| (item, None)).collect();
+        let apps = self.applications();
         // One that is open already is opened again: two copies would overwrite each other there.
         let mut wanted = Vec::new();
         for item in far {
-            let copy = self.editing.edits.as_ref().and_then(|edits| edits.copy_of(&item.place));
-            match copy.and_then(|copy| copy_of(&item, &copy)) {
+            let app = app.cloned().or_else(|| apps.default_for(&item.type_name));
+            let again = |edits: &Edits| edits.open_again(&item.place, opener(app.as_ref()));
+            let copy = self.editing.edits.as_ref().and_then(again);
+            match copy.and_then(|(id, copy)| Some((copy_of(&item, &copy)?, Some(id)))) {
                 Some(copy) => here.push(copy),
                 None => wanted.push(item),
             }
         }
         let moment = program.moment();
-        self.start_apps(program, id, app, here.into_iter().map(|item| (item, None)), moment)?;
+        self.start_apps(program, id, app, here.into_iter(), moment)?;
         if wanted.is_empty() { Ok(()) } else { self.fetch(program, id, app, wanted) }
     }
 
@@ -220,11 +233,7 @@ impl Quoin {
         for fetched in &done.fetched {
             let Some(item) = fetching.items.get(fetched.index) else { continue };
             let app = fetching.app.clone().or_else(|| apps.default_for(&item.type_name));
-            let opener = Opener {
-                name: app.as_ref().map(|app| app.name.clone()).unwrap_or_default(),
-                program: app.as_ref().and_then(|app| basename(app.program())),
-                is_drop: false,
-            };
+            let opener = opener(app.as_ref());
             let edits = self.editing.edits.as_ref();
             let number = edits.and_then(|edits| edits.watch(&item.place, fetched, opener));
             copies.extend(copy_of(item, &fetched.here).map(|copy| (copy, number)));

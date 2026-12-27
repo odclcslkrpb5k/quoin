@@ -30,7 +30,7 @@ programs::programs 8
 proto 0
 proto::proto 10
 serve::bin/quoin-serve 2
-serve::client 44
+serve::client 46
 squashfs 0
 squashfs::images 7
 view 1
@@ -39,4 +39,4 @@ view::view 20
 watch 1
 watch::folders 15
 watch::git 12
-watch::status 6
+watch::status 7

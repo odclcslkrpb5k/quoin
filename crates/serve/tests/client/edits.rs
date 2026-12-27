@@ -2,6 +2,7 @@
 
 use std::fs::File;
 use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -63,10 +64,13 @@ impl<'a> Editing<'a> {
 
     /// Opens a file as the window does.
     fn open(&self, path: &str, is_drop: bool) -> (Option<u64>, PathBuf) {
+        self.open_with(path, Opener { name: "Opener".into(), program: None, is_drop })
+    }
+
+    fn open_with(&self, path: &str, opener: Opener) -> (Option<u64>, PathBuf) {
         let asked = self.desk.there(path);
         let folder = self.edits.new_folder().expect("a folder");
         let done = self.desk.quietly(Task::Fetch(vec![(asked.clone(), folder)]));
-        let opener = Opener { name: "Opener".into(), program: None, is_drop };
         let fetched = done.fetched.first().expect("a file");
         (self.edits.watch(&asked, fetched, opener), fetched.here.clone())
     }
@@ -252,6 +256,64 @@ fn a_started_program_counts_by_its_process() {
     drop(holder);
     // Its name may run elsewhere: another test's. That only makes it last longer.
     drop(editing);
+}
+
+/// A program that ended before anybody looked, and maybe left another one running. `name`: under which
+/// it would be found.
+fn ended_at_once(name: &str, leaves: &str) -> (Opener, u32) {
+    let mut shell = Command::new("sh");
+    shell.args(["-c", leaves]).process_group(0);
+    let mut shell = shell.stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("a program");
+    shell.wait().expect("it ends");
+    (Opener { name: "Viewer".into(), program: Some(name.into()), is_drop: false }, shell.id())
+}
+
+/// Longer than the test: how long a file would be waited for if its program were never found.
+fn long_unseen() -> Patience {
+    Patience { unseen: Duration::from_mins(10), ..patience() }
+}
+
+#[test]
+fn a_program_that_closed_before_it_was_seen_keeps_nothing_open() {
+    let desk = Desk::new();
+    desk.machine.put("glance.txt", "1");
+    let editing = Editing::new(&desk, long_unseen());
+    for is_again in [false, true] {
+        let (opener, process) = ended_at_once("no-such-viewer", "true");
+        let id = if is_again {
+            let place = desk.there("glance.txt");
+            editing.edits.open_again(&place, opener).map(|(id, _)| id)
+        } else {
+            editing.open_with("glance.txt", opener).0
+        };
+        editing.edits.launched(id.expect("it is watched"), process);
+        std::thread::sleep(Duration::from_millis(800));
+        assert_eq!(editing.edits.list().len(), 1, "with a window open, a late save goes back");
+    }
+    editing.edits.set_windows(false);
+    editing.ends();
+    assert!(!editing.news.try_iter().any(|news| matches!(news, EditNews::GoesOn(_))));
+}
+
+#[test]
+fn a_program_that_may_have_handed_the_file_on_is_waited_for() {
+    let desk = Desk::new();
+    let editing = Editing::new(&desk, long_unseen());
+    // It left something running; its name runs elsewhere; it can't be known by its name.
+    let own = std::env::current_exe().expect("this test");
+    let own = own.file_name().and_then(|name| name.to_str()).expect("a name");
+    let cases = [("no-such-viewer", "sleep 20 &"), (own, "true"), ("sh", "true")];
+    for (at, (name, leaves)) in cases.into_iter().enumerate() {
+        let file = format!("{at}.txt");
+        desk.machine.put(&file, "1");
+        let (opener, process) = ended_at_once(name, leaves);
+        let (id, _) = editing.open_with(&file, opener);
+        editing.edits.launched(id.expect("it is watched"), process);
+    }
+    editing.edits.set_windows(false);
+    std::thread::sleep(Duration::from_millis(800));
+    let left: Vec<_> = editing.edits.list().into_iter().map(|of| of.name).collect();
+    assert_eq!(left, ["0.txt", "1.txt", "2.txt"]);
 }
 
 #[test]

@@ -67,6 +67,8 @@ pub(crate) struct Usage {
     names: HashSet<OsString>,
     /// The program of each process. Empty where it isn't known.
     programs: HashMap<u32, OsString>,
+    /// The process groups that anything runs in.
+    groups: HashSet<u32>,
 }
 
 impl Usage {
@@ -79,6 +81,11 @@ impl Usage {
     /// What a process runs: nothing if that isn't known, and none if there is no such process.
     pub(crate) fn program(&self, process: u32) -> Option<&OsStr> {
         self.programs.get(&process).map(OsString::as_os_str)
+    }
+
+    /// Does a process run that was started as a group of its own, or anything that it left behind?
+    pub(crate) fn has_group(&self, process: u32) -> bool {
+        self.programs.contains_key(&process) || self.groups.contains(&process)
     }
 }
 
@@ -121,14 +128,17 @@ fn program(process: &Path) -> Option<OsString> {
     Some(OsString::from_vec(name.to_vec()))
 }
 
-/// Has it ended, but for its parent's taking note?
-fn is_dead(process: &Path) -> bool {
-    // "12 (its name) S ...": there may be anything in a name, a ")" too.
-    let state = std::fs::read(process.join("stat")).ok().and_then(|text| {
-        let after = text.iter().rposition(|&byte| byte == b')')?;
-        text.get(after.checked_add(2)?).copied()
-    });
-    state.is_none_or(|state| state == b'Z')
+/// The process group of one that runs. None if it has ended, but for its parent's taking note.
+fn group(process: &Path) -> Option<u32> {
+    // "12 (its name) S 1 12 ...": the state, the parent and the group. There may be anything in a name,
+    // a ")" too.
+    let text = std::fs::read(process.join("stat")).ok()?;
+    let after = text.iter().rposition(|&byte| byte == b')')?.checked_add(1)?;
+    let mut words = std::str::from_utf8(text.get(after..)?).ok()?.split_whitespace();
+    if words.next()? == "Z" {
+        return None;
+    }
+    words.nth(1)?.parse().ok()
 }
 
 /// Looks at every process of this user but this one: a window that shows the copy doesn't count.
@@ -140,9 +150,11 @@ pub(crate) fn look(wanted: &[Wanted]) -> Usage {
         let Some(id) = id else { continue };
         let process = entry.path();
         let is_ours = entry.metadata().is_ok_and(|of| of.uid() == user);
-        if !is_ours || is_dead(&process) {
+        if !is_ours {
             continue;
         }
+        let Some(group) = group(&process) else { continue };
+        usage.groups.insert(group);
         let program = program(&process);
         usage.names.extend(program.clone());
         if let Ok(name) = std::fs::read(process.join("comm")) {
@@ -190,6 +202,7 @@ mod tests {
         let own = usage.program(std::process::id()).unwrap();
         assert!(usage.runs(own));
         assert!(!usage.runs(OsStr::new("no such program")) && usage.program(0).is_none());
+        assert!(usage.has_group(std::process::id()) && !usage.has_group(u32::MAX));
 
         let mut other = std::process::Command::new("sleep");
         let other = other.arg("60").current_dir(&folder);

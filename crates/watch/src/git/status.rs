@@ -104,6 +104,7 @@ impl<'a> Status<'a> {
                     let state = if is_untracked { GitState::Untracked } else { GitState::Ignored };
                     status.paths.push((path, state));
                 }
+                [] | [_, b' ', ..] => return Err(unexpected("record type")),
                 _ => return Err(unexpected("record")),
             }
         }

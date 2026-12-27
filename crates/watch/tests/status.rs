@@ -147,6 +147,16 @@ fn anything_unexpected_is_refused() {
     }
 }
 
+/// In the C version's words.
+#[test]
+fn an_unknown_record_is_told_from_a_broken_one() {
+    let said = |output: &str| Status::read(output.as_bytes()).map(drop).unwrap_err().text;
+    for (output, what) in [("\0", "record type"), ("x thing\0", "record type"), ("?x\0", "record")]
+    {
+        assert_eq!(said(output), format!("Unexpected git output: {what}"), "{output:?}");
+    }
+}
+
 proptest! {
     #[test]
     fn whatever_is_a_name_comes_back(names in prop::collection::btree_set("[^/\0]{1,20}", 1..9)) {

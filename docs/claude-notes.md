@@ -1041,3 +1041,8 @@ pixel, as the toolkit's own eye. Not offered to the toolkit yet: after the user 
 The path bar's home icon needs an icon beside a label in the toolkit's PathBar: not asked for yet.
 STATUS LINE (user, 2026-12-26): a view of ours, status_line.rs. A click shows all of it, the next goes back. The room is shared so that no part is squeezed out;
 what is cut is in its tip. "Opened" and "Dropped" go after 10 s (mention), all else stays (announce).
+CLOSED BEFORE IT WAS SEEN (trial, 2026-12-26): a viewer closed within the 5 s between two looks at the processes counted as "never seen", so Quoin went on for
+10 minutes after its last window, with the notice. Now what was started is followed: if its process, its group and its name are all gone at two looks, the copy
+ends with the last window. With a window open it stays, as does one whose program can't be known by name (sh, flatpak...). The C version has the same fault: left,
+as it goes with the switch. A copy that is opened again starts over (open_again).
+SAME-GIT is random: it found that Rust said "record" where C says "record type". Fixed in Rust, pinned in watch::status. A failure there names its SEED: replay it.

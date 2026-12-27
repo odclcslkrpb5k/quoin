@@ -353,6 +353,7 @@ client: <client::edits::Edits>::names_in -> alloc::raw_vec::handle_error (throug
 client: <client::edits::Edits>::new_edit -> alloc::raw_vec::handle_error (through <alloc::string::String as core::clone::Clone>::clone)
 client: <client::edits::Edits>::new_edit -> alloc::raw_vec::handle_error (through <std::ffi::os_str::OsStr as alloc::borrow::ToOwned>::to_owned)
 client: <client::edits::Edits>::new_edit -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
+client: <client::edits::Edits>::open_again -> alloc::raw_vec::handle_error (through <std::path::PathBuf as core::clone::Clone>::clone)
 client: <client::edits::Edits>::order -> <alloc::vec::Vec<_, _>>::remove::assert_failed (through <std::sync::mpsc::Sender>::send)
 client: <client::edits::Edits>::order -> alloc::alloc::handle_alloc_error (through <std::sync::mpsc::Sender>::send)
 client: <client::edits::Edits>::order -> alloc::raw_vec::handle_error (through <std::sync::mpsc::Sender>::send)

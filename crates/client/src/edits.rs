@@ -225,6 +225,8 @@ pub struct Opener {
 enum Order {
     Watch(Box<Edit>),
     Launched(u64, u32),
+    /// Its copy goes to a program once more: this one, if it is known.
+    Again(u64, Option<OsString>),
     Windows(bool),
     Answer(u64, Choice),
     Cancel(u64),
@@ -298,6 +300,15 @@ impl Edits {
         let list = lock(&self.list);
         let edited = list.iter().find(|of| of.asked == *place || of.real == *place)?;
         Some(edited.copy.clone())
+    }
+
+    /// The same, for a copy that goes to a program once more, and its number for [`Self::launched`].
+    #[must_use]
+    pub fn open_again(&self, place: &Place, opener: Opener) -> Option<(u64, PathBuf)> {
+        let list = lock(&self.list);
+        let edited = list.iter().find(|of| of.asked == *place || of.real == *place)?;
+        self.order(Order::Again(edited.id, opener.program.filter(|name| !is_generic(name))));
+        Some((edited.id, edited.copy.clone()))
     }
 
     /// The names in a folder that are edited here, to mark them.
@@ -407,7 +418,8 @@ impl Drop for Edits {
 /// Numbers for what an earlier Quoin left: far from the others, which are counted from 1.
 const FIRST_OFFERED: u64 = 1 << 32;
 /// Looks at the processes without any sign, before a file that was used counts as closed: a program
-/// may let go of it for a moment while it saves.
+/// may let go of it for a moment while it saves. As many before a program that was never seen counts as
+/// ended: it may be handing the file to another.
 const LOOKS: u32 = 2;
 
 /// The program that has a copy.
@@ -442,6 +454,10 @@ struct Edit {
     started: Instant,
     program: Option<OsString>,
     process: Option<u32>,
+    /// What was started for it, also when that has ended.
+    launched: Option<u32>,
+    /// Looks since nothing of that was left.
+    ended_looks: u32,
     origin: Origin,
     state: Program,
     /// Another process was seen to use the copy itself: from then on, only that counts.
@@ -476,6 +492,8 @@ impl Edit {
             started: Instant::now(),
             program: None,
             process: None,
+            launched: None,
+            ended_looks: 0,
             origin: Origin::Opened,
             state: Program::Starting,
             was_used: false,
@@ -511,8 +529,33 @@ impl Edit {
         self.program.as_ref().is_some_and(|program| usage.runs(program))
     }
 
+    /// Has all that could have the copy ended? Only if it is known what was started, and nothing of it is
+    /// left: no process, none that it started, and none of that name, which it may have handed the file to.
+    fn has_ended(&self, usage: &Usage) -> bool {
+        let is_left = |process| usage.has_group(process);
+        !usage.used.contains(&self.edited.id)
+            && self.launched.is_some_and(|process| !is_left(process))
+            && self.program.as_ref().is_some_and(|program| !usage.runs(program))
+    }
+
+    /// Its copy goes to a program once more.
+    fn restart(&mut self, program: Option<OsString>) {
+        self.launched = None;
+        self.ended_looks = 0;
+        if self.state != Program::Running {
+            self.state = Program::Starting;
+            self.started = Instant::now();
+            self.program = program;
+            self.process = None;
+            self.was_used = false;
+            self.unused_looks = 0;
+        }
+    }
+
     fn judge(&mut self, usage: &Usage, is_fresh: bool, patience: &Patience, now: Instant) {
         let runs = self.runs(usage, is_fresh);
+        self.ended_looks =
+            if self.has_ended(usage) { self.ended_looks.saturating_add(1) } else { 0 };
         let is_drop = self.origin == Origin::Dropped;
         let grace = if is_drop { patience.drop } else { patience.start };
         self.state = match self.state {
@@ -536,7 +579,10 @@ impl Edit {
         if self.origin == Origin::Left {
             return is_settled || self.failed.is_some();
         }
+        // Closed before it was ever seen. With a window open there is time, and a save would still go back.
+        let was_missed = windows.is_some() && is_settled && self.ended_looks >= LOOKS;
         match self.state {
+            Program::Starting | Program::Unseen if was_missed => true,
             Program::Starting | Program::Running => false,
             Program::Gone(since) => is_settled || since.elapsed() >= patience.unsent,
             Program::Unseen => windows.is_some_and(|since| since.elapsed() >= patience.unseen),
@@ -618,6 +664,13 @@ impl Watcher {
             Order::Launched(id, process) => {
                 if let Some(edit) = self.find(id) {
                     edit.process = Some(process);
+                    edit.launched = Some(process);
+                    edit.ended_looks = 0;
+                }
+            }
+            Order::Again(id, program) => {
+                if let Some(edit) = self.find(id) {
+                    edit.restart(program);
                 }
             }
             Order::Windows(true) => {
