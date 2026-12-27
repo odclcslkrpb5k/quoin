@@ -136,6 +136,7 @@ plant_once_is_always() { sed -i 's/choose(app, name, is_default)/choose(app, nam
 plant_waits_for_no_answer() { sed -i 's/            if !is_open {/            if !is_open \&\& hand_is_deaf {/; s/let Some(hand) = &self.drives.hand else { return };/let Some(hand) = \&self.drives.hand else { return };\n        let hand_is_deaf = self.windows.is_empty();/' crates/app/src/drives.rs; }
 plant_stays_on_the_stick() { sed -i 's/tab.place.is_under(&root)/tab.place == root/' crates/app/src/drives.rs; }
 plant_gits_words_told_otherwise() { sed -i 's/unexpected("rename")/unexpected("renamed")/' crates/watch/src/git/status.rs; }
+plant_changes_seen_late() { sed -i -E 's/^(const (QUIET|DELAY_MAX): Duration = Duration::from_millis)\([0-9]+\)/\1(150)/' crates/watch/src/folder.rs; }
 plant_opened_twice() { sed -i 's/let copy = self.editing.edits.as_ref().and_then(again);/let copy = self.editing.edits.as_ref().and_then(again).filter(|of| of.0 == 0);/' crates/app/src/editing.rs; }
 plant_waits_for_what_was_closed() { sed -i 's/windows.is_some() \&\& is_settled \&\& self.ended_looks >= LOOKS;/windows.is_none() \&\& is_settled \&\& self.ended_looks > LOOKS;/' crates/client/src/edits.rs; }
 plant_marks_another_of_that_name() { sed -i '/^        self.mark_edited(program, id)?;$/d' crates/app/src/quoin.rs; }

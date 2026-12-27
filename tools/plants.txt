@@ -56,6 +56,7 @@ deleted_too_early|programs|deleted before the copy was on the disk
 way_out_of_a_folder|programs|not ok [0-9]+ golden
 leftovers_accepted|programs|not ok [0-9]+ golden
 gits_words_told_otherwise|programs|not ok [0-9]+ golden-git
+changes_seen_late|speed|TOO MUCH a new file is seen after
 rename_in_two_steps|tests|what_is_gone_is_told_before_what_is_new
 name_no_file_can_have|tests|a_name_that_no_file_can_have_is_left_out
 removed_though_changed|programs|not ok [0-9]+ sessions

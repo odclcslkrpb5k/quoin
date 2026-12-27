@@ -17,11 +17,18 @@ path = "src/bin/proto-driver.rs"
 name = "logic-driver"
 path = "src/bin/logic-driver.rs"
 
+[[bin]]
+name = "speed"
+path = "src/bin/speed.rs"
+
 [dependencies]
 base.workspace = true
 fs.workspace = true
 logic.workspace = true
 proto.workspace = true
+rustix.workspace = true
+view.workspace = true
+watch.workspace = true
 
 [lints]
 workspace = true

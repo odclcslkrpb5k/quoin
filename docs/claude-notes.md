@@ -1052,5 +1052,9 @@ now centred when open too, tested pixel by pixel. The icons are offered to the t
 GIT GOLDEN: tests/golden/git.txt, 306 answers of the C quoin-serve, written with `serve.py --write` (SERVE_REFEREE = the C one), asked by golden-git.
 crates/watch/tests/status.rs had named that file since R2, and it wasn't there. It catches the "record type" difference by itself.
 The program tests need no Meson: tools/program-tests is a step of the Rust gate.
-STILL TO DO: the Rust benchmark with limits in the gate; a mutation run with the misses read; what only the C tests hold; a rehearsal.
+SPEED: crates/fs-driver/src/bin/speed.rs, a step of the Rust gate (8 s): 100k files listed, sorted, laid out, scrolled, followed. Processor time, best of 5.
+On the build computer, idle / beside another build: listing 430/600 ms, 184/194 bytes a file, sorting twice 55/85 ms, hidden files on and off 36/53, layout 19/28,
+a step of scrolling 19/41 us, a new file seen 11.6/12.1 ms. Limits about 3 times the idle ones. All tests pass with changes seen 150 ms late (plant changes_seen_late).
+It doesn't draw: frames are the toolkit's. tools/window-bench measures a real window by hand.
+STILL TO DO: a mutation run with the misses read; what only the C tests hold; a rehearsal.
 COMPACT BUTTONS for the status row (20 px, not 27): the toolkit's session puts it to its owner. With edges or flat: asked, no answer yet.
