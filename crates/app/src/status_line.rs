@@ -176,7 +176,14 @@ impl View<Message> for StatusLine {
         let is_other = self.width != cx.size.w();
         self.width = cx.size.w();
         self.placed = if self.shows_all {
-            self.all_lines(text, self.width)
+            let mut placed = self.all_lines(text, self.width);
+            // In the middle, where the one line is that this may have been.
+            let high = placed.last().map_or(0, |last| last.rect.bottom()).saturating_add(PAD_Y);
+            let down = Rect::new(0, 0, 0, cx.size.h()).middle(high).max(0);
+            for line in &mut placed {
+                line.rect = line.rect.moved(0, down);
+            }
+            placed
         } else {
             self.one_line(text, self.width, cx.size.h())
         };

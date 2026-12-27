@@ -1432,6 +1432,19 @@ fn a_click_on_the_status_line_shows_all_of_it() {
 }
 
 #[test]
+fn one_line_of_status_stays_where_it_is_when_all_is_shown() {
+    let mut desk = Desk::new(&["a.txt"]);
+    let id = desk.open(".");
+    desk.step();
+    let whole = desk.seen(id).status;
+    assert_eq!(desk.status_lines(id), [whole.as_str()]);
+    let before = desk.canvas.to_ppm();
+    desk.click(id, Point::new(20, 425), MouseButton::Left);
+    assert_eq!(desk.status_lines(id), [whole.as_str()]);
+    assert!(desk.canvas.to_ppm() == before, "not a pixel moves");
+}
+
+#[test]
 fn every_part_of_the_status_line_can_be_read() {
     let mut desk = Desk::new(&["a.txt"]);
     let id = desk.open(".");

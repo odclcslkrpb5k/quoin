@@ -1046,3 +1046,5 @@ CLOSED BEFORE IT WAS SEEN (trial, 2026-12-26): a viewer closed within the 5 s be
 ends with the last window. With a window open it stays, as does one whose program can't be known by name (sh, flatpak...). The C version has the same fault: left,
 as it goes with the switch. A copy that is opened again starts over (open_again).
 SAME-GIT is random: it found that Rust said "record" where C says "record type". Fixed in Rust, pinned in watch::status. A failure there names its SEED: replay it.
+TRIAL 3 (19be9b2), the user, 2026-12-27: icons perfect, the open status line good, the viewer bug gone. One line of status moved by some pixels on a click:
+now centred when open too, tested pixel by pixel. The icons are offered to the toolkit.
