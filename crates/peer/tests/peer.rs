@@ -334,3 +334,126 @@ fn only_so_much_is_done_at_once() {
     window.files.details(101, shared.session(), &path);
     assert!(is_busy(next_said(&window).as_ref(), 101));
 }
+
+/// All that was said so far, and to whom.
+fn all_said(out: &Outbox) -> Vec<(u64, Message)> {
+    let mut said = Vec::new();
+    let keep = |bytes: &[u8]| {
+        said.extend_from_slice(bytes);
+        Ok(bytes.len())
+    };
+    out.send(keep).expect("it is kept");
+    let mut rest = said.as_slice();
+    let mut messages = Vec::new();
+    while let Some(frame) = next_frame(rest).expect("whole frames") {
+        messages.push((frame.channel, decode(&frame).expect("a message")));
+        rest = rest.get(frame.size..).unwrap_or_default();
+    }
+    messages
+}
+
+#[test]
+fn what_is_no_longer_wanted_is_called_off() {
+    let out = Arc::new(Outbox::new().expect("an outbox"));
+    let asker = Arc::new(Asker::of_window(Arc::clone(&out)));
+    let session = asker.open_session(false);
+    let mut source = session.source(|| false);
+    let open = |source: &mut peer::Asked| {
+        let file = source.open(Path::new("/f")).expect("asked, at least");
+        let said = all_said(&out);
+        let read = said.iter().find(|(_, message)| matches!(message, Message::Read { .. }));
+        (file, read.expect("the question").0)
+    };
+
+    // One that is given up says so.
+    let (file, channel) = open(&mut source);
+    drop(file);
+    assert_eq!(all_said(&out), [(channel, Message::Cancel)]);
+    let late = Message::Data(vec![0]);
+    assert_eq!(asker.take(channel, late.clone()), Ok(Some(late)), "nobody waits for it");
+
+    // One that was read to its end doesn't.
+    let (mut file, channel) = open(&mut source);
+    let end = Message::End { has_changed: false, was_read: base::Token::default() };
+    for message in [Message::Data(b"text".to_vec()), end] {
+        assert_eq!(asker.take(channel, message), Ok(None));
+    }
+    let mut buffer = [0; 16];
+    assert_eq!(file.read(&mut buffer), Ok(4));
+    assert_eq!(file.read(&mut buffer), Ok(0));
+    assert!(file.state().is_some());
+    drop(file);
+    assert_eq!(all_said(&out), []);
+
+    // The session ends with the last who uses it.
+    drop(session);
+    assert_eq!(all_said(&out), []);
+    drop(source);
+    assert!(matches!(all_said(&out).as_slice(), [(_, Message::Forget)]));
+}
+
+#[test]
+fn whoever_reads_asks_for_more_in_time() {
+    /// What asker.rs lets the other side send ahead, and the most that a message holds.
+    const AHEAD: usize = 1 << 20;
+    const PIECE: usize = 1 << 16;
+    let out = Arc::new(Outbox::new().expect("an outbox"));
+    let asker = Arc::new(Asker::of_window(Arc::clone(&out)));
+    let mut source = asker.open_session(false).source(|| false);
+    let mut file = source.open(Path::new("/f")).expect("asked, at least");
+    let channel = all_said(&out).last().expect("the question").0;
+    let mut buffer = vec![0; PIECE];
+    let mut said = Vec::new();
+    for _ in 0..AHEAD / PIECE {
+        assert_eq!(asker.take(channel, Message::Data(vec![0; PIECE])), Ok(None));
+        assert_eq!(file.read(&mut buffer), Ok(PIECE));
+        said.extend(all_said(&out));
+    }
+    let half = Message::Credit(u32::try_from(AHEAD / 2).expect("it is small"));
+    assert_eq!(said, [(channel, half.clone()), (channel, half)]);
+}
+
+#[test]
+fn nothing_is_lost_or_kept_however_it_is_sent() {
+    let out = Outbox::new().expect("an outbox");
+    let all: Vec<u8> = (0..=255).cycle().take(5 << 20).collect();
+    out.put_bytes(&all);
+    let mut sent = Vec::new();
+    // Pieces of odd sizes, some of them larger than what is taken out at once.
+    for size in [1, 70_001, 1_500_003].into_iter().cycle() {
+        if out.is_empty() {
+            break;
+        }
+        let take = |bytes: &[u8]| {
+            let piece = bytes.get(..size).unwrap_or(bytes);
+            sent.extend_from_slice(piece);
+            Ok(piece.len())
+        };
+        out.send(take).expect("it is taken");
+    }
+    assert!(sent == all, "it isn't the same");
+
+    // With much waiting, a list waits, until there is room, nobody wants it, or all is over.
+    let message = Message::Listing { entries: Vec::new(), is_last: true };
+    let waits = |is_wanted: bool, end: &dyn Fn()| {
+        out.put_bytes(&all);
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| out.answer_in_turn(1, &message, || is_wanted));
+            std::thread::sleep(Duration::from_millis(50));
+            assert_eq!(waiting.is_finished(), !is_wanted);
+            end();
+        });
+        let mut left = Vec::new();
+        let keep = |bytes: &[u8]| {
+            left.extend_from_slice(bytes);
+            Ok(bytes.len())
+        };
+        out.send(keep).expect("it is kept");
+        left.len()
+    };
+    assert_eq!(waits(false, &|| ()), all.len(), "it isn't said");
+    let room = || out.send(|bytes| Ok(bytes.len())).expect("it is taken");
+    assert!((1..100).contains(&waits(true, &room)), "it is said alone");
+    // The list itself may still be put there, for nobody.
+    assert!(waits(true, &|| out.close()) < 100, "what waited is dropped");
+}

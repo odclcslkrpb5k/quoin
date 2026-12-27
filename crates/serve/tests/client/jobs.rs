@@ -249,6 +249,36 @@ fn a_cancelled_file_is_not_there_to_be_opened() {
 }
 
 #[test]
+fn a_cancelled_copy_stops_on_the_other_machine() {
+    /// So many that they aren't all copied before the word to stop comes.
+    const FILES: usize = 20_000;
+    let desk = Desk::new();
+    let from = desk.machine.folder("many");
+    desk.machine.folder("into");
+    for number in 0..FILES {
+        std::fs::write(from.join(number.to_string()), "x").expect("a file");
+    }
+    let task = Task::Copy { what: vec![desk.there("many")], into: desk.there("into") };
+    let (job, reports) = desk.start(task);
+    let is_under_way = |report| matches!(report, Report::Progress { done, .. } if done > 0);
+    assert!(reports.iter().any(is_under_way));
+    job.cancel();
+    let result = reports.iter().find_map(|report| match report {
+        Report::Finished(_, result) => Some(result),
+        Report::Progress { .. } | Report::Question(_) => None,
+    });
+    assert_eq!(result, Some(Err(Error::cancelled())));
+    let count = || {
+        let copied = std::fs::read_dir(desk.machine.at("into/many"));
+        copied.map_or(0, Iterator::count)
+    };
+    let copied = count();
+    assert!(copied < FILES, "it went on to the end");
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(count(), copied, "it goes on");
+}
+
+#[test]
 fn commands_run_there_until_one_fails() {
     let desk = Desk::new();
     desk.machine.put("run/f", "");

@@ -25,13 +25,13 @@ logic 0
 logic::app_image 4
 logic::logic 24
 peer 1
-peer::peer 8
+peer::peer 11
 programs 0
 programs::programs 8
 proto 0
 proto::proto 10
 serve::bin/quoin-serve 2
-serve::client 52
+serve::client 53
 squashfs 0
 squashfs::images 7
 view 1
