@@ -40,6 +40,8 @@ pub(crate) struct Editing {
     pub(crate) fetching: std::collections::BTreeMap<Work, Fetching>,
     /// The last thing that happened to one, for the status line of every window.
     pub(crate) said: String,
+    /// It needs no answer and goes by itself after a while.
+    pub(crate) is_passing: bool,
     /// While any is watched, the program goes on without windows.
     keep: Option<KeepAlive>,
     /// Says that it goes on.
@@ -229,7 +231,7 @@ impl Quoin {
         }
         let Fetching { owner, app, moment, .. } = fetching;
         self.start_apps(program, owner, app.as_ref(), copies.into_iter(), moment)?;
-        self.announce(program, format!("Opened {what}"))
+        self.mention(program, format!("Opened {what}"))
     }
 
     /// Shows in every window what has happened to a file that is open.
@@ -238,10 +240,41 @@ impl Quoin {
         program: &mut Program<Message>,
         text: String,
     ) -> Result<(), UiError> {
+        self.tell_all(program, text, false)
+    }
+
+    /// The same for what went well and needs no answer: it goes by itself.
+    pub(crate) fn mention(
+        &mut self,
+        program: &mut Program<Message>,
+        text: String,
+    ) -> Result<(), UiError> {
+        self.tell_all(program, text, true)
+    }
+
+    /// Something that was mentioned has been there for long enough, unless it is something else by now.
+    pub(crate) fn passed(
+        &mut self,
+        program: &mut Program<Message>,
+        text: &str,
+    ) -> Result<(), UiError> {
+        if self.editing.is_passing && self.editing.said == text {
+            return self.tell_all(program, String::new(), false);
+        }
+        Ok(())
+    }
+
+    fn tell_all(
+        &mut self,
+        program: &mut Program<Message>,
+        text: String,
+        is_passing: bool,
+    ) -> Result<(), UiError> {
         self.editing.said = text;
+        self.editing.is_passing = is_passing;
         for (&id, window) in &self.windows {
             if let Some(ui) = program.window(id) {
-                window.show_activity(ui, &self.editing.said)?;
+                window.show_activity(ui, &self.editing.said, is_passing)?;
             }
         }
         Ok(())

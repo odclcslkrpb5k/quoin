@@ -31,6 +31,7 @@ use crate::naming::Naming;
 use crate::path_bar::PathBar;
 use crate::properties::Properties;
 use crate::shortcuts::Command;
+use crate::status_line::StatusLine;
 use crate::underway::Underway;
 use crate::window::{FileWindow, Showing, mode, next_sort};
 
@@ -80,6 +81,7 @@ pub struct Seen {
     pub files: Id<Files>,
     pub main_menu: Id<Button<Message>>,
     pub path: Id<PathBar>,
+    pub status_line: Id<StatusLine>,
     /// The folders of all tabs, from left to right.
     pub tabs: Vec<Place>,
     /// Which of them is shown.
@@ -143,6 +145,7 @@ impl Quoin {
             activity: self.editing.said.clone(),
             files: tab.files,
             path: window.parts.path,
+            status_line: window.parts.status,
             main_menu: window.parts.main_menu,
             tabs: window.tabs.iter().map(|tab| tab.place.clone()).collect(),
             active: window.active_at(),
@@ -170,7 +173,7 @@ impl Quoin {
         let opened = program.open(showing.window(place), |ui| FileWindow::new(ui, showing))?;
         let Some((id, window)) = opened else { return Ok(()) };
         if let Some(ui) = program.window(id) {
-            window.show_activity(ui, &self.editing.said)?;
+            window.show_activity(ui, &self.editing.said, self.editing.is_passing)?;
         }
         self.windows.insert(id, window);
         self.count_windows();
@@ -1195,6 +1198,7 @@ impl Quoin {
                 Ok(())
             }
             Message::ShowEdited(number) => self.show_edited(program, id, number),
+            Message::Passed(text) => self.passed(program, &text),
             Message::AppChosen => self.app_chosen(program, id),
             Message::Drive(device, act) => {
                 self.drive(program, id, device, act);

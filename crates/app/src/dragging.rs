@@ -269,7 +269,7 @@ impl Quoin {
             _ => format!("{} files", watched.len()),
         };
         let host = host.unwrap_or_default();
-        self.announce(program, format!("Dropped {what} from {host}: saves there go back"))
+        self.mention(program, format!("Dropped {what} from {host}: saves there go back"))
     }
 
     /// A job has ended that fetched what nobody wants any more.

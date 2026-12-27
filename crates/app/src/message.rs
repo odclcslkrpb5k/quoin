@@ -116,6 +116,8 @@ pub enum Message {
     ShowEdited(u64),
     /// What to do with what an earlier Quoin didn't send. True: and shows it.
     Settle(Settle, bool),
+    /// This was in the status line for long enough.
+    Passed(String),
     /// The selected application is the one.
     AppChosen,
     /// Something was read: there is nothing to do.

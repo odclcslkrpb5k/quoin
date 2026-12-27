@@ -1036,3 +1036,8 @@ TRIAL 2 shared: 786e1b3 (2026-12-26). `./build trial` works from start to end. T
 TRIAL FINDINGS (user, 2026-12-26): 1. padding: DONE, margin and spacing 4 in file windows (window.rs), dialogs keep the toolkit's. 2. the menu and pencil
 buttons need real icons, not letters (the pencil is a box in fonts without it); options asked. 3. the status line is squeezed by git's and
 the activity's text, 300 px each, and a git summary that is cut can't be read anywhere, as its tip says something else; options asked.
+ICONS (user, 2026-12-26): our own, made so that they can be given to the toolkit: symbols.rs has nothing but the toolkit's types, and a character for each
+pixel, as the toolkit's own eye. Not offered to the toolkit yet: after the user has seen them. Its Color hides its parts, so the ink is three numbers.
+The path bar's home icon needs an icon beside a label in the toolkit's PathBar: not asked for yet.
+STATUS LINE (user, 2026-12-26): a view of ours, status_line.rs. A click shows all of it, the next goes back. The room is shared so that no part is squeezed out;
+what is cut is in its tip. "Opened" and "Dropped" go after 10 s (mention), all else stays (announce).

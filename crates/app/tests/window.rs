@@ -10,13 +10,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use app::{AppReader, Clock, DriveAct, Drives, Icons, Message, News, Quoin, Seen, Setup, Underway};
+use app::{
+    AppReader, Clock, DriveAct, Drives, Icons, Message, News, Quoin, Seen, Setup, StatusLine,
+    Underway,
+};
 use base::{Error, Kind, lock};
 use client::{EditNews, Edited, Ended, Machines, Met, Patience, Ssh, State, Times};
 use desktop::{
     Device, DeviceId, DeviceNews, End, Folders, Question, Removal, Reply, load_config, load_types,
 };
 use logic::{Host, Place};
+use paranoid_ui::View as _;
 use paranoid_ui::theme::CLASSIC;
 use paranoid_ui::{
     Action, Canvas, ClipboardAsk, Desktop, DragEnd, DragOver, Event, FontFiles, Fonts, Got, Key,
@@ -414,6 +418,20 @@ impl Desk {
             (item.row.shown() == name).then(|| Point::new(x, y))
         };
         self.items(id, middle).into_iter().flatten().next().expect("an item in sight")
+    }
+
+    /// What the status line has room for, a text for each line or part.
+    fn status_lines(&mut self, id: WindowId) -> Vec<String> {
+        self.step();
+        let line = self.seen(id).status_line;
+        let ui = self.program.window(id).expect("open");
+        ui.view(line).expect("a view").lines().into_iter().map(str::to_owned).collect()
+    }
+
+    /// Lets time pass for the windows.
+    fn wait_out(&mut self, time: Duration) {
+        self.program.advance(&mut self.quoin, time).expect("no error");
+        self.step();
     }
 
     fn click(&mut self, id: WindowId, at: Point, button: MouseButton) {
@@ -1378,6 +1396,77 @@ fn enter_held_on_opens_one_folder_and_no_more() {
     assert!(desk.path(id).ends_with("|a|[b]"), "held on, it went to {}", desk.path(id));
     desk.key(id, Key::Enter, PLAIN);
     desk.wait_at(id, &desk.place("a/b/c"));
+}
+
+#[test]
+fn a_click_on_the_status_line_shows_all_of_it() {
+    let long = format!("{}.txt", ["many words"; 20].join(" "));
+    let mut desk = Desk::new(&[&long, "z.txt"]);
+    let id = desk.open(".");
+    let files = desk.seen(id).files;
+    let height = |desk: &mut Desk| {
+        desk.step();
+        desk.program.window(id).expect("open").rect(files).expect("a view").h()
+    };
+    desk.key(id, Key::Home, PLAIN);
+    let (before, whole) = (height(&mut desk), desk.seen(id).status);
+    assert!(whole.starts_with(&long), "{whole}");
+    let cut = desk.status_lines(id);
+    assert!(cut.len() == 1 && cut.concat().ends_with('…'), "{cut:?}");
+    let below = Point::new(20, 425);
+    desk.click(id, below, MouseButton::Left);
+    let lines = desk.status_lines(id);
+    assert!(lines.len() > 1, "{lines:?}");
+    let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(words(&lines.join(" ")), words(&whole), "nothing is left out");
+    assert!(height(&mut desk) < before, "the files make room");
+    desk.keep("status-all");
+    // The keyboard is with the files still. What is said now needs one line.
+    desk.key(id, Key::End, PLAIN);
+    assert_eq!(desk.selected(id), ["z.txt"]);
+    assert_eq!(desk.status_lines(id), [desk.seen(id).status]);
+    desk.click(id, below, MouseButton::Left);
+    desk.key(id, Key::Home, PLAIN);
+    assert_eq!(desk.status_lines(id), cut);
+    assert_eq!(height(&mut desk), before);
+}
+
+#[test]
+fn every_part_of_the_status_line_can_be_read() {
+    let mut desk = Desk::new(&["a.txt"]);
+    let id = desk.open(".");
+    let summary = format!("main ↑2 · 201 modified · 188 untracked{}", " · 1 more".repeat(12));
+    let line = desk.seen(id).status_line;
+    let show = |line: &mut StatusLine| line.show_git(summary.clone(), "About git".to_owned());
+    desk.program.window(id).expect("open").update_view(line, show).expect("a view");
+    let lines = desk.status_lines(id);
+    // It has far too much to say, and what is said of the folder is all there.
+    assert_eq!(lines.first(), Some(&desk.seen(id).status));
+    assert!(lines.last().is_some_and(|git| git.starts_with("main ↑2") && git.ends_with('…')));
+    let ui = desk.program.window(id).expect("open");
+    let rect = ui.rect(line).expect("a view");
+    let at = Point::new(rect.w().saturating_sub(30), rect.h() / 2);
+    let tip = ui.view(line).expect("a view").tip(at).map(|(_, text)| text);
+    assert_eq!(tip, Some(format!("{summary}. About git")));
+    desk.keep("status-git");
+}
+
+#[test]
+fn what_went_well_goes_by_itself() {
+    let mut desk = Desk::new(&[]);
+    desk.answer(&["a.txt"]);
+    let id = desk.open_there("");
+    let copy = desk.copy_of(id, "a.txt");
+    desk.wait_activity(id, "Opened a.txt from ws");
+    desk.wait_out(Duration::from_secs(9));
+    assert_eq!(desk.seen(id).activity, "Opened a.txt from ws");
+    desk.wait_out(Duration::from_secs(1));
+    assert_eq!(desk.seen(id).activity, "");
+    // That something is safe over there stays to be read.
+    desk.save(&copy, "edited");
+    desk.wait_activity(id, "Saved a.txt to ws at ");
+    desk.wait_out(Duration::from_secs(60));
+    assert!(desk.seen(id).activity.starts_with("Saved a.txt"));
 }
 
 #[test]

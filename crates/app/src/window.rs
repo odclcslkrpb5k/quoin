@@ -19,6 +19,8 @@ use crate::message::{Message, TabDid};
 use crate::path_bar::{PathBar, crumbs, path_bar};
 use crate::shortcuts::{Command, shortcut};
 use crate::status::status;
+use crate::status_line::StatusLine;
+use crate::symbols::Symbol;
 
 /// How large a window opens, as the C version's does.
 const SIZE: Size = Size::new(700, 440);
@@ -32,10 +34,14 @@ const PATH_MIN: Size = Size::new(100, 1);
 const MARGIN: u8 = 4;
 /// Between the tools, the files and the status line, as in the C version.
 const SPACING: u16 = 4;
-/// The most room that git's summary asks for.
-const GIT_WIDTH: u16 = 300;
+/// The least room for the status line. Its height is its own to say.
+const STATUS_MIN: Size = Size::new(100, 1);
 /// How many closed tabs can be had back.
 const CLOSED_MAX: usize = 25;
+
+/// The colour of the text on buttons, for the symbols on them: that of the toolkit's theme, which has its
+/// colours' parts to itself.
+const INK: [u8; 3] = [0; 3];
 
 /// The widgets of a window.
 #[derive(Clone, Copy, Debug)]
@@ -47,10 +53,7 @@ pub(crate) struct Parts {
     pub(crate) location: Id<Field<Message>>,
     /// The tabs' pages are in it.
     pages: Id<Column>,
-    status: Id<Label>,
-    git: Id<Label>,
-    /// What goes on with files of other machines that are open.
-    activity: Id<Label>,
+    pub(crate) status: Id<StatusLine>,
     sort: Id<Button<Message>>,
     hidden: Id<Toggle<Message>>,
 }
@@ -192,24 +195,32 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
         .on_move(|_, _| Message::Tab(TabDid::Move));
     let bar = ui.add(root, bar)?;
     let tools = ui.add(root, Row::new().spacing(SPACING))?;
-    let main_menu = ui.add(tools, Button::new("≡", Message::Do(Command::MainMenu)))?;
+    let main_menu = ui.add(
+        tools,
+        Button::new("", Message::Do(Command::MainMenu)).icon(Symbol::Menu.image(INK)),
+    )?;
     ui.set_tip(main_menu, "Menu")?;
     let path = ui.add_view(tools, path_bar(), PATH_MIN)?;
     let location = ui.add_expanding(tools, Field::new().on_submit(Message::Typed))?;
     ui.set_visible(location, false)?;
-    let edit = ui.add(tools, Button::new("✎", Message::Do(Command::Location)))?;
+    let edit = ui.add(
+        tools,
+        Button::new("", Message::Do(Command::Location)).icon(Symbol::Edit.image(INK)),
+    )?;
     ui.set_tip(edit, "Type a location (Ctrl+L)")?;
     let pages = ui.add_expanding(root, Column::new())?;
-    let line = ui.add(root, Row::new())?;
-    let status = ui.add_expanding(line, Label::default().shortened(0))?;
-    let git = ui.add(line, Label::default().shortened(GIT_WIDTH))?;
-    let activity = ui.add(line, Label::default().shortened(GIT_WIDTH))?;
-    ui.set_visible(activity, false)?;
+    let line = ui.add(root, Row::new().spacing(SPACING))?;
+    let status = ui.add_view(line, StatusLine::default(), STATUS_MIN)?;
+    // A click there leaves the keyboard with the files.
+    ui.keep_from_keyboard(status)?;
+    // The buttons stay as they are, at the bottom, when the line shows more than one.
+    let beside = ui.add(line, Column::new().spacing(0))?;
+    ui.add_expanding(beside, Column::new())?;
+    let line = ui.add(beside, Row::new().spacing(SPACING))?;
     let sort = ui.add(line, Button::new("", Message::Do(Command::NextSort)))?;
     let hidden = Toggle::button(".*").on_change(|_| Message::Do(Command::ToggleHidden));
     let hidden = ui.add(line, hidden)?;
     ui.set_tip(hidden, "Show hidden files (Ctrl+H)")?;
-    ui.set_visible(git, false)?;
     ui.on_menu(line, Message::Do(Command::FolderMenu))?;
     ui.on_key(|key: Key, held: Modifiers| {
         let command = shortcut(key, held).map(Message::Shortcut);
@@ -220,8 +231,7 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
         MouseButton::Forward => Some(Message::Do(Command::Forward)),
         MouseButton::Left | MouseButton::Middle | MouseButton::Right => None,
     });
-    let parts =
-        Parts { bar, main_menu, path, location, pages, status, git, activity, sort, hidden };
+    let parts = Parts { bar, main_menu, path, location, pages, status, sort, hidden };
     parts.show_showing(ui, showing)?;
     Ok(parts)
 }
@@ -442,10 +452,13 @@ impl FileWindow {
     }
 
     /// Has the status line say what goes on with files that are open.
-    pub(crate) fn show_activity(&self, ui: &mut Ui<Message>, text: &str) -> Result<(), UiError> {
-        ui.set_visible(self.parts.activity, !text.is_empty())?;
-        ui.set_text(self.parts.activity, text)?;
-        ui.set_tip(self.parts.activity, text)
+    pub(crate) fn show_activity(
+        &self,
+        ui: &mut Ui<Message>,
+        text: &str,
+        is_passing: bool,
+    ) -> Result<(), UiError> {
+        ui.update_view(self.parts.status, |line| line.show_activity(text.to_owned(), is_passing))
     }
 
     /// Has the status line say what holds.
@@ -463,13 +476,21 @@ impl FileWindow {
             }
             (None, None) => "Git: the branch and its changes".to_owned(),
         };
-        ui.set_text(self.parts.status, &text)?;
-        self.said = text;
+        self.said.clone_from(&text);
+        ui.update_view(self.parts.status, |line| line.show_folder(text))?;
         if let Some(tab) = self.active() {
             tab.trouble.show(ui, &tab.place, &state)?;
         }
-        ui.set_visible(self.parts.git, summary.is_some())?;
-        ui.set_text(self.parts.git, &summary.unwrap_or_default())?;
-        ui.set_tip(self.parts.git, tip)
+        ui.update_view(self.parts.status, |line| line.show_git(summary.unwrap_or_default(), tip))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn symbols_are_in_the_colour_of_the_text_beside_them() {
+        let [red, green, blue] = super::INK;
+        let ink = paranoid_ui::Color::rgb(red, green, blue);
+        assert_eq!(ink, paranoid_ui::theme::CLASSIC.text);
     }
 }
