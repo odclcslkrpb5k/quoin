@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """quoin-serve judged from outside: this is the window's end of the wire, written from the
-protocol's description. Two judges:
+protocol's description. Three judges:
 
 - What each test here expects of $QUOIN_SERVE, whatever language that is written in.
 - $SERVE_REFEREE, if set: the other version, asked the same questions about the same files, and given
   the same answers of git, most of them invented (SECONDS_EACH seconds of them).
 
-ONLY_RUST=1 adds what the C version never promised. Prints TAP."""
+- tests/golden/git.txt: words of git's, and what the C version made of them. It outlives the C.
 
+ONLY_RUST=1 adds what the C version never promised. Prints TAP.
+`serve.py --write` writes the golden file (from $SERVE_REFEREE)."""
+
+import json
 import os
 import random
 import re
@@ -789,71 +793,154 @@ def git_message(server, channel):
             return head, sorted(names)
 
 
+def invent(rng):
+    """One question about git, and all that a stand-in for git says to it."""
+    git = Git(rng)
+    case = {"answer": git.status(), "log": git.log(), "filters": b"", "filters-status": b"1", "fails": None}
+    # As a real one: nothing, and 1. Or some, or nonsense.
+    if rng.random() < 0.2:
+        some = [rng.choice((b"local", b"global", b"system")) + b"\0filter.a.clean" + rng.choice((b"", b"\n", b"\nx"))
+                for _ in range(rng.randrange(4))]
+        case["filters"] = b"\0".join(some) + rng.choice((b"\0", b"\0", b"", b"\0local\0", b"\0\0"))
+        case["filters-status"] = b"%d" % rng.choice((0, 0, 0, 1, 2))
+    if rng.random() < 0.05:
+        case["fails"] = rng.choice((b"", b"fatal: no\n", b"one\ntwo \xff\n\n"))
+    case["folder"] = rng.choice(("", "/dir", "/dir/sub", "/ü", "/build")).encode()
+    case["file"] = rng.choice(("", "/a", "/dir", "/dir/x", "/build")).encode()
+    return case
+
+
+# One answer has so many repositories at once, of which so many are also asked about a file: no more at
+# once are answered.
+REPOSITORIES = 48
+FILES_AT_ONCE = 14
+
+
+def repositories():
+    """Folders that the stand-in for git speaks of, and the environment that has it."""
+    os.chmod(make("bin/git", FAKE_GIT), 0o755)
+    for n in range(REPOSITORIES):
+        for rel in ("dir/sub/", "ü/", "build/", ".git/"):
+            make(f"repo{n}/{rel}")
+        make(f"repo{n}/a"), make(f"repo{n}/dir/x")
+    return [at(f"repo{n}") for n in range(REPOSITORIES)], {"PATH": f"{at('bin')}:{os.environ['PATH']}"}
+
+
+def git_answers(servers_, tops, cases):
+    """What each server says to each case: of its folder, and the kind and payload about its file."""
+    for top, case in zip(tops, cases):
+        for name in ("answer", "log", "filters", "filters-status", "fails"):
+            if case[name] is not None:
+                with open(f"{top}/.git/{name}", "wb") as f:
+                    f.write(case[name])
+            elif os.path.exists(f"{top}/.git/{name}"):
+                os.remove(f"{top}/.git/{name}")
+    channels = []
+    for server in servers_:     # each works on its own, at the same time
+        asked = []
+        for top, case in zip(tops, cases):
+            watch, info = server.channel(), server.channel()
+            server.send(watch, "watch", string(top + case["folder"].decode()))
+            if len(asked) < FILES_AT_ONCE:
+                server.send(info, "get_info", string(top + case["file"].decode()))
+            asked.append((watch, info))
+        channels.append(asked)
+    answers = []
+    for i in range(len(cases)):
+        got = []
+        for server, asked in zip(servers_, channels):
+            watch, info = asked[i]
+            kind, payload = server.answer(info) if i < FILES_AT_ONCE else ("", b"")
+            got.append((git_message(server, watch), kind, payload))
+            server.send(watch, "unwatch")
+        answers.append(got)
+    for server in servers_:
+        server.waiting.clear()
+    check(not any(os.path.exists(f"{top}/.git/unknown") for top in tops), "git was asked something new")
+    return answers
+
+
 def test_same_git():
     """The same words of git's, invented, read by both."""
     seed = int(os.environ.get("SEED", time.time_ns()))
     rng, count, understood = random.Random(seed), 0, 0
-    os.chmod(make("bin/git", FAKE_GIT), 0o755)
-    env = {"PATH": f"{at('bin')}:{os.environ['PATH']}"}
+    tops, env = repositories()
     pair = [Server(program, env) for program in (REFEREE, SERVE)]
-    tops = []
-    for n in range(48):
-        for rel in ("dir/sub/", "ü/", "build/", ".git/"):
-            make(f"repo{n}/{rel}")
-        make(f"repo{n}/a"), make(f"repo{n}/dir/x")
-        tops.append(at(f"repo{n}"))
     end = time.monotonic() + float(os.environ.get("SECONDS_EACH", "15"))
     while time.monotonic() < end:
-        questions = []
-        for top in tops:
-            git = Git(rng)
-            for name, data in (("answer", git.status()), ("log", git.log())):
-                with open(f"{top}/.git/{name}", "wb") as f:
-                    f.write(data)
-            # As a real one: nothing, and 1. Or some, or nonsense.
-            filters, status = b"", 1
-            if rng.random() < 0.2:
-                some = [rng.choice((b"local", b"global", b"system")) + b"\0filter.a.clean" + rng.choice((b"", b"\n", b"\nx"))
-                        for _ in range(rng.randrange(4))]
-                filters = b"\0".join(some) + rng.choice((b"\0", b"\0", b"", b"\0local\0", b"\0\0"))
-                status = rng.choice((0, 0, 0, 1, 2))
-            for name, data in (("filters", filters), ("filters-status", b"%d" % status)):
-                with open(f"{top}/.git/{name}", "wb") as f:
-                    f.write(data)
-            if rng.random() < 0.05:
-                with open(f"{top}/.git/fails", "wb") as f:
-                    f.write(rng.choice((b"", b"fatal: no\n", b"one\ntwo \xff\n\n")))
-            elif os.path.exists(f"{top}/.git/fails"):
-                os.remove(f"{top}/.git/fails")
-            questions.append((top, rng.choice(("", "/dir", "/dir/sub", "/ü", "/build")),
-                              rng.choice(("", "/a", "/dir", "/dir/x", "/build"))))
-        channels = []
-        for server in pair:     # each works on its own, at the same time
-            asked = []
-            for top, folder, file in questions:
-                watch, info = server.channel(), server.channel()
-                server.send(watch, "watch", string(top + folder))
-                if len(asked) < 14:     # no more at once are answered
-                    server.send(info, "get_info", string(top + file))
-                asked.append((watch, info))
-            channels.append(asked)
-        for i, (top, folder, file) in enumerate(questions):
-            got = []
-            for server, asked in zip(pair, channels):
-                watch, info = asked[i]
-                kind, payload = server.answer(info) if i < 14 else ("", b"")
-                got.append((git_message(server, watch), kind, without_access(kind, payload)))
-                server.send(watch, "unwatch")
+        cases = [invent(rng) for _ in tops]
+        for case, answers in zip(cases, git_answers(pair, tops, cases)):
+            got = [(folder, kind, without_access(kind, payload)) for folder, kind, payload in answers]
             if got[0] != got[1]:
-                raise Wrong(f"SEED={seed}: {folder!r} {file!r} {content(top + '/.git/answer')!r}, "
-                            f"{content(top + '/.git/log')!r}:\n#   {got[0]!r}\n#   {got[1]!r}")
+                raise Wrong(f"SEED={seed}: {case}:\n#   {got[0]!r}\n#   {got[1]!r}")
             count += 1
             understood += not got[0][0][0][0] & 1
-        for server in pair:
-            server.waiting.clear()
-    check(not any(os.path.exists(f"{top}/.git/unknown") for top in tops), "git was asked something new")
     print(f"# SEED={seed}: {count} answers of git, {understood} of them understood")
     check(understood > count / 4, "too few are understood")
+
+
+# ---- the C version's answers, which outlive it ----
+
+GOLDEN = os.environ.get("GOLDEN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../golden/git.txt")
+# How many invented ones are kept: about a second of asking, and half a megabyte.
+GOLDEN_COUNT = 280
+# What only just isn't as git documents it, or only just is: invented ones seldom are.
+NEARLY = [b"\0", b"x thing\0", b"?x\0", b"x\0", b"?\0", b"? \0", b"? a", b"#\0", b"# \0", b"# branch.ab +1\0",
+          b"1 .X N... 100644 100644 100644 aaaa bbbb a\0", b"1 .M N... 100644 a\0",
+          b"1 .M N...  100644 100644 aaaa bbbb a b\0", b"? /etc/passwd\0", b"? a/../b\0", b"? ./a\0", b"? a//b\0",
+          b"? a//\0", b"1 .M N... 100644 100644 100644 aaaa bbbb dir/\0",
+          b"2 R. N... 100644 100644 100644 aaaa bbbb R100 new\0",
+          b"2 R. N... 100644 100644 100644 aaaa bbbb R100 new\0../old\0",
+          b"2 R. N... 100644 100644 100644 aaaa bbbb R100 dir/new\0a\0", b"# branch.ab +1 -1 -1\0",
+          b"# branch.ab ++1 -1\0", b"# branch.ab +4294967296 -1\0", b"# branch.ab +4294967295 -1\0"]
+
+
+def git_part(kind, payload):
+    """What an answer about a file says of git. The rest is the file's own: tokens, times and owners."""
+    if kind != "info":
+        return payload
+    r = Reader(payload)
+    flags = r.take("B")
+    r.take("IQIIqqqq")
+    for bit in (8, 16, 32):     # the owner, the group, and where a link leads
+        if flags & bit:
+            r.string()
+    return payload[r.at:] if flags & 64 else b""
+
+
+def golden_answers(program, cases):
+    tops, env = repositories()
+    server, lines = Server(program, env), []
+    for start in range(0, len(cases), FILES_AT_ONCE):
+        some = cases[start:start + FILES_AT_ONCE]
+        for [(((flags, others, texts), names), kind, payload)] in git_answers([server], tops, some):
+            hexes = [text.hex() for text in texts], [[name.hex(), state] for name, state in names]
+            lines.append(json.dumps([flags, others, *hexes, kind, git_part(kind, payload).hex()]))
+    return lines
+
+
+def write_golden():
+    """Asks the C version, $SERVE_REFEREE."""
+    rng = random.Random(1)
+    plain = {"log": b"abc1234\0Ann\x001700000000\0Subject\n", "filters": b"", "filters-status": b"1", "fails": None,
+             "folder": b"", "file": b"/a"}
+    cases = [{**plain, "answer": answer} for answer in NEARLY] + [invent(rng) for _ in range(GOLDEN_COUNT)]
+    with open(GOLDEN, "w", encoding="ascii") as f:
+        for case, line in zip(cases, golden_answers(REFEREE, cases)):
+            f.write(json.dumps({name: value if value is None else value.hex() for name, value in case.items()}))
+            f.write(f"\n{line}\n")
+
+
+def test_golden_git():
+    """The words of git's that the C version was given, and what it made of them."""
+    with open(GOLDEN, encoding="ascii") as f:
+        lines = f.read().splitlines()
+    cases = [{name: value if value is None else bytes.fromhex(value) for name, value in json.loads(line).items()}
+             for line in lines[::2]]
+    check(len(cases) == len(NEARLY) + GOLDEN_COUNT, "cases are missing:", len(cases))
+    for case, want, got in zip(cases, lines[1::2], golden_answers(SERVE, cases)):
+        check(got == want, f"{case}:\n#   {want}\n#   {got}")
+    print(f"# {len(cases)} answers of git")
 
 
 def test_same_answers():
@@ -924,7 +1011,7 @@ def test_same_answers():
 def main():
     global root
     tests = [test_greeting, test_shell, test_misunderstood, test_busy, test_sessions, test_window_reads,
-             test_copy_from_the_window, test_lying_window, test_questions, test_run, test_goes_away, test_idle]
+             test_copy_from_the_window, test_lying_window, test_questions, test_run, test_goes_away, test_idle, test_golden_git]
     if ONLY_RUST:
         tests += [test_slow_window, test_few_files, test_old_kernel]
     if REFEREE:
@@ -932,6 +1019,10 @@ def main():
     tests = [t for t in tests if t.__name__.removeprefix("test_").replace("_", "-") in sys.argv[1:] or not sys.argv[1:]]
     os.environ["HOME"] = make("home/")
     signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    if sys.argv[1:] == ["--write"]:
+        write_golden()
+        shutil.rmtree(SESSION, ignore_errors=True)
+        return 0
     print(f"1..{len(tests)}")
     bad = 0
     for number, test in enumerate(tests, 1):

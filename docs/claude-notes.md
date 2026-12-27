@@ -1048,3 +1048,9 @@ as it goes with the switch. A copy that is opened again starts over (open_again)
 SAME-GIT is random: it found that Rust said "record" where C says "record type". Fixed in Rust, pinned in watch::status. A failure there names its SEED: replay it.
 TRIAL 3 (19be9b2), the user, 2026-12-27: icons perfect, the open status line good, the viewer bug gone. One line of status moved by some pixels on a click:
 now centred when open too, tested pixel by pixel. The icons are offered to the toolkit.
+## Preparing the switch (from 2026-12-27; the switch itself waits for the user's yes)
+GIT GOLDEN: tests/golden/git.txt, 306 answers of the C quoin-serve, written with `serve.py --write` (SERVE_REFEREE = the C one), asked by golden-git.
+crates/watch/tests/status.rs had named that file since R2, and it wasn't there. It catches the "record type" difference by itself.
+The program tests need no Meson: tools/program-tests is a step of the Rust gate.
+STILL TO DO: the Rust benchmark with limits in the gate; a mutation run with the misses read; what only the C tests hold; a rehearsal.
+COMPACT BUTTONS for the status row (20 px, not 27): the toolkit's session puts it to its owner. With edges or flat: asked, no answer yet.
