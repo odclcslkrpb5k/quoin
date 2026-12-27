@@ -1056,7 +1056,9 @@ SPEED: crates/fs-driver/src/bin/speed.rs, a step of the Rust gate (8 s): 100k fi
 On the build computer, idle / beside another build: listing 430/600 ms, 184/194 bytes a file, sorting twice 55/85 ms, hidden files on and off 36/53, layout 19/28,
 a step of scrolling 19/41 us, a new file seen 11.6/12.1 ms. Limits about 3 times the idle ones. All tests pass with changes seen 150 ms late (plant changes_seen_late).
 It doesn't draw: frames are the toolkit's. tools/window-bench measures a real window by hand.
-STILL TO DO: a mutation run with the misses read; what only the C tests hold; a rehearsal.
+REAL SSH: crates/serve/tests/client/sshd.rs, sshd on 127.0.0.1. Only test-sshd.c had it, and a misspelt option of ssh got past all else.
+Every other C test has its like in Rust (looked through by name, 2026-12-27).
+STILL TO DO: a mutation run with the misses read (cargo-mutants 27.1.0 in an image of its own, about 5000 mutants; fs, peer, client first); a rehearsal.
 COMPACT BUTTONS for the status row (20 px, not 27): the toolkit's session puts it to its owner. The user (2026-12-27): with edges, strongly; flat buttons
 are bad ("flat design was a mistake" is the motto of the Classic theme). Told to the toolkit's session.
 BEFORE A COMMIT that adds a crate, a program or a step: `./build rust`, all of it. Its steps done by hand once left out the test floor.

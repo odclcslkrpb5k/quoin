@@ -31,7 +31,7 @@ programs::programs 8
 proto 0
 proto::proto 10
 serve::bin/quoin-serve 2
-serve::client 46
+serve::client 48
 squashfs 0
 squashfs::images 7
 view 1
