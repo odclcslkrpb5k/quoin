@@ -1036,7 +1036,7 @@ TRIAL 2 shared: 786e1b3 (2026-12-26). `./build trial` works from start to end. T
 TRIAL FINDINGS (user, 2026-12-26): 1. padding: DONE, margin and spacing 4 in file windows (window.rs), dialogs keep the toolkit's. 2. the menu and pencil
 buttons need real icons, not letters (the pencil is a box in fonts without it); options asked. 3. the status line is squeezed by git's and
 the activity's text, 300 px each, and a git summary that is cut can't be read anywhere, as its tip says something else; options asked.
-ICONS (user, 2026-12-26): our own, made so that they can be given to the toolkit: symbols.rs has nothing but the toolkit's types, and a character for each
+ICONS (user, 2026-12-26; since 7791079 they are the toolkit's, see below): our own, made so that they can be given to the toolkit: symbols.rs has nothing but the toolkit's types, and a character for each
 pixel, as the toolkit's own eye. Not offered to the toolkit yet: after the user has seen them. Its Color hides its parts, so the ink is three numbers.
 The path bar's home icon needs an icon beside a label in the toolkit's PathBar: not asked for yet.
 STATUS LINE (user, 2026-12-26): a view of ours, status_line.rs. A click shows all of it, the next goes back. The room is shared so that no part is squeezed out;
@@ -1063,6 +1063,6 @@ COMPACT BUTTONS for the status row (20 px, not 27): the toolkit's session puts i
 are bad ("flat design was a mistake" is the motto of the Classic theme). Told to the toolkit's session.
 BEFORE A COMMIT that adds a crate, a program or a step: `./build rust`, all of it. Its steps done by hand once left out the test floor.
 TOOLKIT 7791079 (2026-12-27; codecs and dbus as before): Button and Toggle .compact() for the status row, 19 px. It has our two icons as Icon::Menu (the
-same pixels) and Icon::Edit (smooth edges); the user has to say whether theirs replace symbols.rs. PathBar::icons (Icon::Home) is there too: the user
+same pixels) and Icon::Edit (smooth edges). The user chose theirs (2026-12-27: "more visually appealing"), so symbols.rs is gone. PathBar::icons (Icon::Home) is there too: the user
 had chosen names only (parity.md). Read but for what Quoin doesn't use: tables, trees, split panes, lists of choices, film.
 sshd.rs has ssh start its server through a pipe (ProxyCommand): with a port, tests beside each other took it from one another.

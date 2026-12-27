@@ -43,3 +43,18 @@ impl AsFd for Ticks {
         self.0.as_fd()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_is_time_once_and_then_not_until_the_next() {
+        // Long enough that the second time doesn't come while this looks.
+        let ticks = Ticks::every(Duration::from_millis(500)).unwrap();
+        assert!(!ticks.take(), "not yet");
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(ticks.take());
+        assert!(!ticks.take(), "that was it");
+    }
+}

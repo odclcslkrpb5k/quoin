@@ -13,7 +13,7 @@ the user to accept.
 | Screen readers | through GTK | none | yes, 2026-12-23: the user has no use for it |
 | Path bar without room | it scrolls, without showing that there is more | "…" opens a menu of the folders that have no room | yes, 2026-12-23 |
 | Path bar | home and disk icons | names only | yes, 2026-12-23 |
-| Menu button, and button to type a place | the theme's icons | icons of our own | yes, 2026-12-27 |
+| Menu button, and button to type a place | the theme's icons | the toolkit's icons, first drawn here | yes, 2026-12-27 |
 | Status line | one line, shortened | the same, and a click shows all of it | asked for, 2026-12-26 |
 | Git's colour behind a name | round corners | square | yes, 2026-12-23 |
 | Menu entries that can't be used | some hidden | shown in grey where they would be | yes, 2026-12-23 |

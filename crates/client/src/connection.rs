@@ -696,3 +696,26 @@ impl Incoming<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::needs_login;
+
+    #[test]
+    fn only_what_a_person_can_settle_asks_for_a_login() {
+        for said in [
+            "me@ws: Permission denied (publickey).\r\n",
+            "Host key verification failed.\r\n",
+            "No ED25519 host key is known for ws and you have requested strict checking.\r\n",
+        ] {
+            assert!(needs_login(said.as_bytes()), "{said}");
+        }
+        for said in [
+            "",
+            "ssh: connect to host ws port 22: Connection refused\r\n",
+            "ssh: Could not resolve hostname ws: Name or service not known\r\n",
+        ] {
+            assert!(!needs_login(said.as_bytes()), "{said}");
+        }
+    }
+}

@@ -83,6 +83,18 @@ impl Usage {
         self.programs.get(&process).map(OsString::as_os_str)
     }
 
+    /// What a look would have found: the copies that are used, and each process with its program.
+    #[cfg(test)]
+    pub(crate) fn found(used: &[u64], processes: &[(u32, &str)]) -> Self {
+        let programs = processes.iter().map(|&(id, name)| (id, name.into()));
+        Self {
+            used: used.iter().copied().collect(),
+            names: processes.iter().map(|&(_, name)| name.into()).collect(),
+            programs: programs.collect(),
+            groups: processes.iter().map(|&(id, _)| id).collect(),
+        }
+    }
+
     /// Does a process run that was started as a group of its own, or anything that it left behind?
     pub(crate) fn has_group(&self, process: u32) -> bool {
         self.programs.contains_key(&process) || self.groups.contains(&process)

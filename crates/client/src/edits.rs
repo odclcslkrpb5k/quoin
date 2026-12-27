@@ -871,3 +871,148 @@ impl Watcher {
         self.says(edit, how);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    /// The number of the copy, the process that was started for it, and its program.
+    const ID: u64 = 7;
+    const PROCESS: u32 = 4242;
+    const VIEWER: &str = "viewer";
+
+    /// A copy in a folder of its own, as if it had just been opened.
+    struct Opened {
+        cache: PathBuf,
+        edit: Edit,
+    }
+
+    impl Opened {
+        /// `name`: of the test, for its folder.
+        fn new(name: &str) -> Self {
+            let cache = format!("quoin-edits-{}-{name}", std::process::id());
+            let cache = std::env::temp_dir().join(cache);
+            let store = Store::new(&cache);
+            let folder = store.new_folder().unwrap();
+            let copy = folder.join("notes.txt");
+            std::fs::write(&copy, "text").unwrap();
+            let synced = fs::details(&copy).unwrap().token();
+            let host = logic::Host::new("ws").unwrap();
+            let real = Place::there(&host, Path::new("/notes.txt")).unwrap();
+            let record = Record {
+                id: folder.file_name().unwrap().to_str().unwrap().to_owned(),
+                name: "notes.txt".into(),
+                real: real.clone(),
+                machine: "machine".to_owned(),
+                uid: 1000,
+                app: String::new(),
+                base: synced,
+                synced,
+                is_declined: false,
+            };
+            let lock = store.lock(&record.id).unwrap();
+            Self { cache, edit: Edit::new(ID, &store, record, lock, real) }
+        }
+
+        /// Judges it at `now`, with no window closed since.
+        fn judge(&mut self, usage: &Usage, now: Instant) -> Program {
+            self.edit.judge(usage, false, &Patience::default(), now);
+            self.edit.state
+        }
+    }
+
+    impl Drop for Opened {
+        fn drop(&mut self) {
+            drop(std::fs::remove_dir_all(&self.cache));
+        }
+    }
+
+    #[test]
+    fn a_used_copy_may_be_let_go_of_for_one_look() {
+        let mut opened = Opened::new("looks");
+        let (used, unused) = (Usage::found(&[ID], &[]), Usage::found(&[], &[]));
+        assert!(opened.edit.runs(&used, false));
+        assert!(opened.edit.runs(&unused, false), "it may be saving");
+        assert!(!opened.edit.runs(&unused, false), "that was two looks");
+        assert!(opened.edit.runs(&used, false), "and there it is again");
+        assert!(opened.edit.runs(&unused, false), "which counts from the start");
+        assert!(opened.edit.runs(&used, false));
+        assert!(!opened.edit.runs(&unused, true), "without a window, one look is enough");
+    }
+
+    #[test]
+    fn a_launcher_tells_the_program_that_it_becomes() {
+        let mut opened = Opened::new("launcher");
+        opened.edit.process = Some(PROCESS);
+        // "sh" may be anybody's, and "" is one that can't be looked at.
+        for (name, known) in
+            [("sh", None), ("", None), (VIEWER, Some(VIEWER)), ("cat", Some(VIEWER))]
+        {
+            assert!(opened.edit.runs(&Usage::found(&[], &[(PROCESS, name)]), false), "{name}");
+            assert_eq!(opened.edit.program.as_deref(), known.map(OsStr::new), "{name}");
+        }
+        // It handed the file to one of the same name, and ended.
+        assert!(opened.edit.runs(&Usage::found(&[], &[(1, VIEWER)]), false));
+        assert!(!opened.edit.runs(&Usage::found(&[], &[(1, "other")]), false));
+    }
+
+    #[test]
+    fn a_program_has_its_time_to_be_seen() {
+        let mut opened = Opened::new("time");
+        let nothing = Usage::found(&[], &[]);
+        let started = opened.edit.started;
+        let limit = started.checked_add(Patience::default().start).unwrap();
+        let before = limit.checked_sub(Duration::from_millis(1)).unwrap();
+        assert_eq!(opened.judge(&nothing, before), Program::Starting);
+        assert_eq!(opened.judge(&nothing, limit), Program::Unseen);
+        // Better late than never; and then it is as with any other.
+        assert_eq!(opened.judge(&Usage::found(&[ID], &[]), limit), Program::Running);
+        assert_eq!(opened.judge(&nothing, limit), Program::Running);
+        assert_eq!(opened.judge(&nothing, limit), Program::Gone(limit));
+    }
+
+    #[test]
+    fn a_copy_that_is_opened_again_begins_anew_unless_its_program_runs() {
+        let mut opened = Opened::new("again");
+        let used = Usage::found(&[ID], &[]);
+        let now = Instant::now();
+        opened.edit.process = Some(PROCESS);
+        assert_eq!(opened.judge(&used, now), Program::Running);
+        opened.edit.restart(Some("other".into()));
+        assert_eq!((opened.edit.state, &opened.edit.program), (Program::Running, &None));
+        assert!(opened.edit.was_used && opened.edit.process.is_some());
+
+        opened.edit.state = Program::Gone(now);
+        opened.edit.unused_looks = LOOKS;
+        opened.edit.launched = Some(PROCESS);
+        opened.edit.ended_looks = LOOKS;
+        opened.edit.restart(Some("other".into()));
+        assert_eq!(opened.edit.state, Program::Starting);
+        assert_eq!(opened.edit.program.as_deref(), Some(OsStr::new("other")));
+        assert!(opened.edit.started >= now && !opened.edit.was_used);
+        assert_eq!((opened.edit.process, opened.edit.launched), (None, None));
+        assert_eq!((opened.edit.unused_looks, opened.edit.ended_looks), (0, 0));
+    }
+
+    #[test]
+    fn the_status_bar_says_how_a_save_went() {
+        let opened = Opened::new("words");
+        let failed = Error::new(Kind::Failed, "The disk is full");
+        for (how, words) in [
+            (Saving::Waits, "Waiting for ws to save notes.txt there"),
+            (Saving::Sends, "Saving notes.txt to ws\u{2026}"),
+            (Saving::Asks, "Saving \u{201c}notes.txt\u{201d} to ws needs you"),
+            (Saving::Saved(None), "Saved notes.txt to ws at 9:41"),
+            (
+                Saving::Saved(Some("notes 2.txt".into())),
+                "Saved notes.txt to ws as \u{201c}notes 2.txt\u{201d} at 9:41",
+            ),
+            (Saving::Declined, "Not uploaded: notes.txt (your copy stays here)"),
+            (Saving::Failed(failed), "Couldn't save notes.txt to ws: The disk is full"),
+        ] {
+            assert_eq!(how.status(&opened.edit.edited, "9:41"), words);
+        }
+    }
+}

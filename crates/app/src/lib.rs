@@ -23,7 +23,6 @@ mod shortcuts;
 mod sorry;
 mod status;
 mod status_line;
-mod symbols;
 mod underway;
 mod window;
 mod words;

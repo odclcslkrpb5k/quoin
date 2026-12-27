@@ -7,8 +7,8 @@ use base::Entry;
 use client::LiveFolder;
 use logic::{Address, Config, Item, Place, SortBy, TypeTable, ViewKind};
 use paranoid_ui::{
-    Button, Column, Entry as Field, Id, Key, Label, Modifiers, MouseButton, Row, Size, TabBar,
-    TabId, Toggle, Ui, UiError, Window,
+    Button, Column, Entry as Field, Icon, Id, Key, Label, Modifiers, MouseButton, Row, Size,
+    TabBar, TabId, Toggle, Ui, UiError, Window,
 };
 use view::{Folder, Mode, Row as FileRow, State};
 
@@ -20,7 +20,6 @@ use crate::path_bar::{PathBar, crumbs, path_bar};
 use crate::shortcuts::{Command, shortcut};
 use crate::status::status;
 use crate::status_line::StatusLine;
-use crate::symbols::Symbol;
 
 /// How large a window opens, as the C version's does.
 const SIZE: Size = Size::new(700, 440);
@@ -38,10 +37,6 @@ const SPACING: u16 = 4;
 const STATUS_MIN: Size = Size::new(100, 1);
 /// How many closed tabs can be had back.
 const CLOSED_MAX: usize = 25;
-
-/// The colour of the text on buttons, for the symbols on them: that of the toolkit's theme, which has its
-/// colours' parts to itself.
-const INK: [u8; 3] = [0; 3];
 
 /// The widgets of a window.
 #[derive(Clone, Copy, Debug)]
@@ -195,18 +190,13 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
         .on_move(|_, _| Message::Tab(TabDid::Move));
     let bar = ui.add(root, bar)?;
     let tools = ui.add(root, Row::new().spacing(SPACING))?;
-    let main_menu = ui.add(
-        tools,
-        Button::new("", Message::Do(Command::MainMenu)).icon(Symbol::Menu.image(INK)),
-    )?;
+    let main_menu =
+        ui.add(tools, Button::new("", Message::Do(Command::MainMenu)).icon(Icon::Menu))?;
     ui.set_tip(main_menu, "Menu")?;
     let path = ui.add_view(tools, path_bar(), PATH_MIN)?;
     let location = ui.add_expanding(tools, Field::new().on_submit(Message::Typed))?;
     ui.set_visible(location, false)?;
-    let edit = ui.add(
-        tools,
-        Button::new("", Message::Do(Command::Location)).icon(Symbol::Edit.image(INK)),
-    )?;
+    let edit = ui.add(tools, Button::new("", Message::Do(Command::Location)).icon(Icon::Edit))?;
     ui.set_tip(edit, "Type a location (Ctrl+L)")?;
     let pages = ui.add_expanding(root, Column::new())?;
     let line = ui.add(root, Row::new().spacing(SPACING))?;
@@ -482,15 +472,5 @@ impl FileWindow {
             tab.trouble.show(ui, &tab.place, &state)?;
         }
         ui.update_view(self.parts.status, |line| line.show_git(summary.unwrap_or_default(), tip))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn symbols_are_in_the_colour_of_the_text_beside_them() {
-        let [red, green, blue] = super::INK;
-        let ink = paranoid_ui::Color::rgb(red, green, blue);
-        assert_eq!(ink, paranoid_ui::theme::CLASSIC.text);
     }
 }

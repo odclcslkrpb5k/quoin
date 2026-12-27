@@ -213,6 +213,26 @@ fn what_a_lost_connection_cut_off_is_sent_again() {
 }
 
 #[test]
+fn a_file_is_known_by_its_link_and_by_itself() {
+    let desk = Desk::new();
+    desk.machine.put("real.txt", "1");
+    desk.machine.put("other.txt", "1");
+    std::os::unix::fs::symlink("real.txt", desk.machine.at("link.txt")).expect("a link");
+    let editing = Editing::new(&desk, long_unseen());
+    let (id, copy) = editing.open("link.txt", false);
+    let id = id.expect("it is watched");
+    let opener = || Opener { name: "Opener".into(), program: None, is_drop: false };
+    for name in ["link.txt", "real.txt"] {
+        let place = desk.there(name);
+        assert_eq!(editing.edits.copy_of(&place).as_ref(), Some(&copy), "{name}");
+        assert_eq!(editing.edits.open_again(&place, opener()), Some((id, copy.clone())), "{name}");
+    }
+    let other = desk.there("other.txt");
+    assert_eq!(editing.edits.copy_of(&other), None);
+    assert_eq!(editing.edits.open_again(&other, opener()), None);
+}
+
+#[test]
 fn a_closed_file_ends_it_without_a_word() {
     let desk = Desk::new();
     desk.machine.put("held.txt", "held");
