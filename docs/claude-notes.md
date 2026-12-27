@@ -1069,3 +1069,8 @@ sshd.rs has ssh start its server through a pipe (ProxyCommand): with a port, tes
 REHEARSED (2026-12-27): install-test with the Rust quoin 266283097e9b as the release: over 12ca6dbb3924, ba9163f0c9fb, bc0b7147c8b8, 86d8eaa7621f,
 172ead322394, and back to each: ok. The helper still had its old name there; quoin-inspect was only a stand-in. Still to rehearse: deleting the C.
 MUTANTS: 22 "caught" ones were caught only by the ssh tests' port race, so that run was thrown away. The image has to have the tree's dependencies.
+SWITCH REHEARSED WHOLE (2026-12-27, in a clone, nothing published): out/switch.sh (untracked) does it all from a clean tree: deletes the C, renames to
+quoin and quoin-inspect, one Dockerfile and one gate (tools/gate). `./build release` passed there without any C; trial-test ok; install-test over
+12ca6dbb3924 and ba9163f0c9fb and back ok (needs the C image: the old quoin wants GTK, so run it before the C image goes). It moves what only the C
+gate had: hardening of quoin and quoin-inspect, desktop-file-validate, install-test, trial-test; and the licence notices now cover quoin itself.
+Left for the day itself: README.md, CLAUDE.md, install.sh's text, docs that name the C; run ./build format; then the full gate.
