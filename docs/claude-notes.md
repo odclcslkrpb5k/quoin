@@ -1033,3 +1033,6 @@ The plant endless_message went with the crate: message sizes are paranoid-dbus's
 A NEW PLANT must pass every gate step before the one that is to catch it (no unused variable, formatted, no new panic site). Before `./build prove`,
 which takes minutes, apply it to a copy, mount that over /src in the rust image, and run fmt, clippy, panic-sites and the tests at once.
 TRIAL 2 shared: 786e1b3 (2026-12-26). `./build trial` works from start to end. The user's trial and then their yes come before R5.
+TRIAL FINDINGS (user, 2026-12-26): 1. padding: DONE, margin and spacing 4 in file windows (window.rs), dialogs keep the toolkit's. 2. the menu and pencil
+buttons need real icons, not letters (the pencil is a box in fonts without it); options asked. 3. the status line is squeezed by git's and
+the activity's text, 300 px each, and a git summary that is cut can't be read anywhere, as its tip says something else; options asked.

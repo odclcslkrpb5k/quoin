@@ -27,6 +27,11 @@ const FILES_MIN: Size = Size::new(200, 100);
 /// The least room for the folders that lead here: one button, shortened. It is as high as those
 /// beside it.
 const PATH_MIN: Size = Size::new(100, 1);
+/// Between the window's edge and what is in it. The toolkit's 10 is for dialogs: here it is room that files
+/// could have, and the C version has 7 at the top and less below.
+const MARGIN: u8 = 4;
+/// Between the tools, the files and the status line, as in the C version.
+const SPACING: u16 = 4;
 /// The most room that git's summary asks for.
 const GIT_WIDTH: u16 = 300;
 /// How many closed tabs can be had back.
@@ -178,14 +183,15 @@ impl Showing {
 
 /// Puts the widgets of a window together.
 fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
-    let root = ui.root();
+    ui.set_margin(MARGIN);
+    let root = ui.add_expanding(ui.root(), Column::new().spacing(SPACING))?;
     let bar = TabBar::new()
         .hides_single()
         .on_select(|tab| Message::Tab(TabDid::Select(tab)))
         .on_close(|tab| Message::Tab(TabDid::Close(tab)))
         .on_move(|_, _| Message::Tab(TabDid::Move));
     let bar = ui.add(root, bar)?;
-    let tools = ui.add(root, Row::new())?;
+    let tools = ui.add(root, Row::new().spacing(SPACING))?;
     let main_menu = ui.add(tools, Button::new("≡", Message::Do(Command::MainMenu)))?;
     ui.set_tip(main_menu, "Menu")?;
     let path = ui.add_view(tools, path_bar(), PATH_MIN)?;
