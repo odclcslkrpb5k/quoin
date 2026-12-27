@@ -1066,3 +1066,6 @@ TOOLKIT 7791079 (2026-12-27; codecs and dbus as before): Button and Toggle .comp
 same pixels) and Icon::Edit (smooth edges). The user chose theirs (2026-12-27: "more visually appealing"), so symbols.rs is gone. PathBar::icons (Icon::Home) is there too: the user
 had chosen names only (parity.md). Read but for what Quoin doesn't use: tables, trees, split panes, lists of choices, film.
 sshd.rs has ssh start its server through a pipe (ProxyCommand): with a port, tests beside each other took it from one another.
+REHEARSED (2026-12-27): install-test with the Rust quoin 266283097e9b as the release: over 12ca6dbb3924, ba9163f0c9fb, bc0b7147c8b8, 86d8eaa7621f,
+172ead322394, and back to each: ok. The helper still had its old name there; quoin-inspect was only a stand-in. Still to rehearse: deleting the C.
+MUTANTS: 22 "caught" ones were caught only by the ssh tests' port race, so that run was thrown away. The image has to have the tree's dependencies.

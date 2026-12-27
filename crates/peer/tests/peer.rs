@@ -272,3 +272,65 @@ fn not_everything_can_be_shared() {
         assert_eq!(shared.map_err(|why| why.kind).err(), Some(Kind::InvalidArgument), "{path}");
     }
 }
+
+/// The next thing that is said, and to whom. None if nothing comes for a while.
+fn next_said(window: &Window) -> Option<(u64, Message)> {
+    let started = Instant::now();
+    let mut said = lock(&window.said);
+    while started.elapsed() < Duration::from_millis(500) {
+        let keep = |bytes: &[u8]| {
+            said.extend_from_slice(bytes);
+            Ok(bytes.len())
+        };
+        window.out.send(keep).expect("it is kept");
+        if let Some(frame) = next_frame(&said).expect("whole frames") {
+            let (size, next) = (frame.size, (frame.channel, decode(&frame).expect("a message")));
+            drop(said.drain(..size));
+            return Some(next);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    None
+}
+
+fn is_busy(said: Option<&(u64, Message)>, asked: u64) -> bool {
+    matches!(said, Some((channel, Message::Failed(why))) if *channel == asked && why.kind == Kind::Busy)
+}
+
+#[test]
+fn only_so_much_is_done_at_once() {
+    /// What files.rs allows.
+    const AT_ONCE: u64 = 16;
+    let folder = Folder::new("at-once");
+    folder.put("f", "text");
+    let path = folder.0.join("f");
+    let window = Window::new();
+    let shared = window.share(path.clone(), false);
+    // Without leave to send anything, they wait.
+    let read = |channel| window.files.read(channel, shared.session(), &path, 0);
+    assert_eq!(read(0), Err(Malformed), "that is nobody's");
+    for channel in 1..=AT_ONCE {
+        assert_eq!(read(channel), Ok(()));
+    }
+    assert_eq!(read(1), Err(Malformed), "it is in use");
+    assert_eq!(next_said(&window), None);
+    window.files.details(100, shared.session(), &path);
+    assert!(is_busy(next_said(&window).as_ref(), 100));
+
+    // One that goes on makes room, and so does one that is cancelled, of which nothing is said.
+    window.files.allow(1, 100);
+    assert_eq!(next_said(&window), Some((1, Message::Data(b"text".to_vec()))));
+    assert!(matches!(next_said(&window), Some((1, Message::End { has_changed: false, .. }))));
+    window.files.cancel(2);
+    assert_eq!(next_said(&window), None);
+    for channel in [1, 2] {
+        assert_eq!(read(channel), Ok(()));
+    }
+    assert_eq!(next_said(&window), None, "there was room for both");
+
+    // Once the other side is gone, all of them end, and nothing begins.
+    window.files.end();
+    assert_eq!(next_said(&window), None);
+    window.files.details(101, shared.session(), &path);
+    assert!(is_busy(next_said(&window).as_ref(), 101));
+}

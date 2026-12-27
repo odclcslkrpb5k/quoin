@@ -1015,4 +1015,17 @@ mod tests {
             assert_eq!(how.status(&opened.edit.edited, "9:41"), words);
         }
     }
+
+    #[test]
+    fn what_was_not_sent_is_kept_for_a_while() {
+        let mut opened = Opened::new("unsent");
+        let store = Store::new(&opened.cache);
+        opened.edit.state = Program::Gone(Instant::now());
+        let (long, none) =
+            (Patience::default(), Patience { unsent: Duration::ZERO, ..Patience::default() });
+        assert!(opened.edit.is_over(&store, &long, None), "nothing was changed");
+        std::fs::write(&opened.edit.edited.copy, "longer text").unwrap();
+        assert!(!opened.edit.is_over(&store, &long, None));
+        assert!(opened.edit.is_over(&store, &none, None));
+    }
 }

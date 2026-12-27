@@ -129,6 +129,49 @@ fn files_of_several_machines_do_not_go_together() {
     assert!(desk.machine.has("r/f"));
 }
 
+/// Both names, and this machine itself, are the same one: what each calls itself tells.
+#[test]
+fn a_folder_does_not_go_into_itself_by_way_of_another_machine() {
+    let desk = Desk::new();
+    desk.machine.put("d/f", "keep");
+    desk.machine.folder("d/sub");
+    let other = |path: &str| Place::there(&host("ws2"), &desk.machine.at(path)).expect("a place");
+    for (what, into) in [
+        (desk.here("d"), desk.there("d/sub")),
+        (desk.there("d"), desk.here("d/sub")),
+        (desk.there("d"), other("d/sub")),
+    ] {
+        for is_move in [false, true] {
+            let (what, into) = (vec![what.clone()], into.clone());
+            let case = format!("{what:?} into {into:?}, a move: {is_move}");
+            let task = if is_move { Task::Move { what, into } } else { Task::Copy { what, into } };
+            let (_, result, questions) = desk.work(task, Choice::Cancel);
+            let why = result.expect_err(&case);
+            assert!(why.text.contains("inside itself"), "{case}: {why:?}");
+            assert_eq!(questions, [], "{case}");
+            assert!(desk.machine.has("d/f") && !desk.machine.has("d/sub/d"), "{case}");
+        }
+    }
+}
+
+#[test]
+fn what_has_no_trash_is_only_deleted_if_the_user_says_so() {
+    for (answer, stays) in [(Choice::Skip, true), (Choice::Cancel, true), (Choice::Replace, false)]
+    {
+        let desk = Desk::new();
+        // Where the trash would be is a file: this user's here, and that of the one there.
+        desk.machine.put("home/data/Trash", "");
+        desk.machine.put(".local/share/Trash", "");
+        for (name, file) in [("here", desk.here("here/f")), ("there", desk.there("there/f"))] {
+            let path = format!("{name}/f");
+            desk.machine.put(&path, "keep");
+            let (_, _, questions) = desk.work(Task::Trash(vec![file]), answer);
+            assert!(matches!(questions.as_slice(), [Question::Untrashable(_)]), "{questions:?}");
+            assert_eq!(desk.machine.has(&path), stays, "{name}, {answer:?}");
+        }
+    }
+}
+
 #[test]
 fn a_machine_out_of_reach_changes_nothing_here() {
     let desk = Desk::new();

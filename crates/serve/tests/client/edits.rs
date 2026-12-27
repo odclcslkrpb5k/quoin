@@ -295,12 +295,14 @@ fn long_unseen() -> Patience {
 
 #[test]
 fn a_program_that_closed_before_it_was_seen_keeps_nothing_open() {
-    let desk = Desk::new();
-    desk.machine.put("glance.txt", "1");
-    let editing = Editing::new(&desk, long_unseen());
     for is_again in [false, true] {
+        let desk = Desk::new();
+        desk.machine.put("glance.txt", "1");
+        let editing = Editing::new(&desk, long_unseen());
         let (opener, process) = ended_at_once("no-such-viewer", "true");
         let id = if is_again {
+            // At first with a program that isn't known.
+            editing.open("glance.txt", false);
             let place = desk.there("glance.txt");
             editing.edits.open_again(&place, opener).map(|(id, _)| id)
         } else {
@@ -309,10 +311,10 @@ fn a_program_that_closed_before_it_was_seen_keeps_nothing_open() {
         editing.edits.launched(id.expect("it is watched"), process);
         std::thread::sleep(Duration::from_millis(800));
         assert_eq!(editing.edits.list().len(), 1, "with a window open, a late save goes back");
+        editing.edits.set_windows(false);
+        editing.ends();
+        assert!(!editing.news.try_iter().any(|news| matches!(news, EditNews::GoesOn(_))));
     }
-    editing.edits.set_windows(false);
-    editing.ends();
-    assert!(!editing.news.try_iter().any(|news| matches!(news, EditNews::GoesOn(_))));
 }
 
 #[test]

@@ -127,3 +127,27 @@ fn git_is_heard_here_and_there() {
         });
     }
 }
+
+/// What git says of very many files comes in parts, and is told as one.
+#[test]
+fn git_is_heard_of_more_files_than_one_message_holds() {
+    /// Names of 200 bytes, so that they take three messages.
+    const FILES: usize = 2 * proto::FRAME_MAX / 200 + 1000;
+    let desk = Desk::new();
+    let folder = desk.machine.folder("many");
+    for number in 0..FILES {
+        std::fs::write(folder.join(format!("{number:0>200}")), "").expect("a file");
+    }
+    let mut git = Command::new("git");
+    git.current_dir(&folder).args(["init", "-q"]);
+    git.env("HOME", Path::new("/nonexistent")).env("GIT_CONFIG_NOSYSTEM", "1");
+    assert!(git.status().expect("git runs").success());
+    let (_folder, news) = look(&desk, &desk.there("many"));
+    let mut count = 0;
+    hear(&news, |news| {
+        let FolderNews::Git(Some(git)) = news else { return false };
+        count = git.names.iter().filter(|(_, state)| *state == GitState::Untracked).count();
+        true
+    });
+    assert_eq!(count, FILES, "the first that is told is all of it");
+}

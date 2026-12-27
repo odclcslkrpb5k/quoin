@@ -104,7 +104,7 @@ mod tests {
     use std::io::Write as _;
     use std::process::{Command, Stdio};
 
-    use super::{INSTALLED, put_base64, script};
+    use super::{INSTALLED, SERVE_MAX, put_base64, read, script};
     use crate::Ssh;
 
     /// A connection may break anywhere: what is there afterwards is all of the program, or nothing.
@@ -155,5 +155,17 @@ mod tests {
             put_base64(&mut out, bytes.as_bytes());
             assert_eq!(String::from_utf8_lossy(&out), text);
         }
+    }
+
+    #[test]
+    fn a_server_of_no_size_or_too_much_is_not_sent() {
+        let path = std::env::temp_dir().join(format!("quoin-serve-size-{}", std::process::id()));
+        let file = std::fs::File::create(&path).unwrap();
+        for (size, is_fine) in [(0, false), (1, true), (SERVE_MAX, true), (SERVE_MAX + 1, false)] {
+            file.set_len(u64::try_from(size).unwrap()).unwrap();
+            assert_eq!(read(Some(&path)).is_ok(), is_fine, "{size}");
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(read(Some(&path)).is_err() && read(None).is_err());
     }
 }

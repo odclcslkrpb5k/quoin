@@ -767,4 +767,52 @@ mod tests {
         }
         assert!(check(Some("m1"), Some("m1"), "/h/dd") && check(Some("m1"), Some("m1"), "/h"));
     }
+
+    /// A worker, and what it says.
+    fn worker() -> (Worker, std::sync::mpsc::Receiver<Report>) {
+        let ssh = crate::Ssh { command: Vec::new(), serve: None, build: String::new() };
+        let machines = Arc::new(Machines::new(ssh, crate::Times::default(), |_, _| ()));
+        let tools = Tools { machines, settings: Settings::default(), cache: PathBuf::new() };
+        let (tell, reports) = std::sync::mpsc::channel();
+        let worker = Worker {
+            tools,
+            control: Arc::default(),
+            tell: Arc::new(move |report| drop(tell.send(report))),
+            told: None,
+            is_over: false,
+        };
+        (worker, reports)
+    }
+
+    #[test]
+    fn a_job_that_breaks_off_says_so() {
+        let (worker, reports) = worker();
+        drop(worker);
+        assert!(matches!(reports.try_recv(), Ok(Report::Finished(_, Err(_)))));
+        assert!(reports.try_recv().is_err(), "once");
+    }
+
+    #[test]
+    fn a_cancelled_job_knows_it() {
+        let (mut worker, _reports) = worker();
+        assert!(!worker.is_cancelled() && worker.check().is_ok() && !worker.cancelled()());
+        Job(Arc::clone(&worker.control)).cancel();
+        assert!(worker.is_cancelled() && worker.check().is_err() && worker.cancelled()());
+    }
+
+    #[test]
+    fn progress_is_told_now_and_then() {
+        let (mut worker, reports) = worker();
+        for done in 0..100 {
+            worker.progress(done, 100, Path::new("/a/file"));
+        }
+        let first = Report::Progress { done: 0, total: 100, current: "file".into() };
+        assert_eq!(reports.try_recv(), Ok(first));
+        assert!(reports.try_iter().count() < 10, "a hundred take no time");
+        thread::sleep(PROGRESS_EVERY);
+        worker.progress(100, 100, Path::new("/a/file"));
+        assert!(
+            reports.try_iter().any(|report| matches!(report, Report::Progress { done: 100, .. }))
+        );
+    }
 }
