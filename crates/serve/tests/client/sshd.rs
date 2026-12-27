@@ -1,13 +1,13 @@
-//! A real OpenSSH: its server on 127.0.0.1 as this user, with keys and settings of its own. The tests'
+//! A real OpenSSH: its server as this user, with keys and settings of its own. ssh starts it and speaks to it
+//! through a pipe: another test could take a port before the server has it. The tests'
 //! user has no name in the container, and both ssh and sshd look it up: `nss_wrapper` gives it one.
 //!
 //! What a stand-in can't show: that the real ssh takes every option that is forced on it, that the server is
 //! sent through a real login shell, and what it says to a wrong key.
 
 use std::ffi::OsString;
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 
@@ -19,14 +19,6 @@ use crate::common::{Machine, PATIENCE, host, wait_until};
 /// Its machine has the files for ssh in "ssh/", and its user's home in "home/".
 struct Sshd {
     machine: Machine,
-    server: Child,
-}
-
-impl Drop for Sshd {
-    fn drop(&mut self) {
-        drop(self.server.kill());
-        drop(self.server.wait());
-    }
 }
 
 impl Sshd {
@@ -43,17 +35,13 @@ impl Sshd {
             keygen.args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(machine.at("ssh").join(key));
             assert!(keygen.status().expect("ssh-keygen runs").success());
         }
-        // Nothing listens there once this is dropped. Another program could take it: a small risk.
-        let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = port.local_addr().expect("its number").port();
-        let known =
-            |key: &str| format!("[127.0.0.1]:{port} {}", machine.text(&format!("ssh/{key}.pub")));
+        let known = |key: &str| format!("machine {}", machine.text(&format!("ssh/{key}.pub")));
         machine.put("ssh/known", known("host"));
         machine.put("ssh/wrongly-known", known("other"));
         machine.put(
             "ssh/sshd_config",
             format!(
-                "ListenAddress 127.0.0.1:{port}\nHostKey {files}/host\n\
+                "HostKey {files}/host\n\
                  AuthorizedKeysFile {files}/client.pub\nPidFile none\nUsePAM no\nStrictModes no\n\
                  PasswordAuthentication no\nKbdInteractiveAuthentication no\n"
             ),
@@ -61,7 +49,8 @@ impl Sshd {
         // "ws" is as it should be, "stranger" has another key than is known, "refused" doesn't know ours.
         let host = |name: &str, key: &str, known: &str| {
             format!(
-                "Host {name}\n  HostName 127.0.0.1\n  Port {port}\n  User tester\n  IdentitiesOnly yes\n  \
+                "Host {name}\n  HostName machine\n  User tester\n  \
+                 ProxyCommand /usr/sbin/sshd -i -f {files}/sshd_config\n  IdentitiesOnly yes\n  \
                  GlobalKnownHostsFile /dev/null\n  IdentityFile {files}/{key}\n  \
                  UserKnownHostsFile {files}/{known}\n"
             )
@@ -72,15 +61,7 @@ impl Sshd {
             host("refused", "other", "known"),
         ];
         machine.put("ssh/config", hosts.concat());
-
-        let words = Self::with_names(&machine);
-        let (env, words) = words.split_first().expect("env");
-        let mut sshd = Command::new(env);
-        sshd.args(words).args(["/usr/sbin/sshd", "-D", "-e", "-f"]);
-        sshd.arg(machine.at("ssh/sshd_config")).stdin(Stdio::null()).stderr(Stdio::null());
-        let server = sshd.spawn().expect("sshd starts");
-        wait_until("sshd", || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok());
-        Self { machine, server }
+        Self { machine }
     }
 
     /// Starts a program that finds the user's name.

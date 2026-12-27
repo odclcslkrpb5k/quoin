@@ -217,8 +217,8 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let beside = ui.add(line, Column::new().spacing(0))?;
     ui.add_expanding(beside, Column::new())?;
     let line = ui.add(beside, Row::new().spacing(SPACING))?;
-    let sort = ui.add(line, Button::new("", Message::Do(Command::NextSort)))?;
-    let hidden = Toggle::button(".*").on_change(|_| Message::Do(Command::ToggleHidden));
+    let sort = ui.add(line, Button::new("", Message::Do(Command::NextSort)).compact())?;
+    let hidden = Toggle::button(".*").compact().on_change(|_| Message::Do(Command::ToggleHidden));
     let hidden = ui.add(line, hidden)?;
     ui.set_tip(hidden, "Show hidden files (Ctrl+H)")?;
     ui.on_menu(line, Message::Do(Command::FolderMenu))?;

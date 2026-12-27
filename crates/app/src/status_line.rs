@@ -16,8 +16,9 @@ use crate::shortcuts::Command;
 const STYLE: TextStyle = TextStyle::Regular;
 /// Between the edge and the text, to the left and right.
 const PAD_X: i32 = 4;
-/// Above and below the lines when all is shown.
-const PAD_Y: i32 = 2;
+/// Above and below the lines when all is shown: as much as a compact button beside them has, so that one line
+/// needs no more room open than closed.
+const PAD_Y: i32 = 1;
 /// Between two parts on one line: about two letters, so that they don't read as one.
 const GAP: i32 = 18;
 /// The most lines that one part gets when all is shown: a path of 4096 bytes would fill the window.

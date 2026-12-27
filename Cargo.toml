@@ -31,7 +31,7 @@ paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev =
 # The same owner's D-Bus client, no unsafe: the commit that the toolkit uses. Only crates/desktop names it.
 dbus = { package = "paranoid-dbus", git = "https://github.com/odclcslkrpb5k/paranoid-dbus", rev = "db629363c6ca814fc0af338e32c3510ba8fc2ae4" }
 # The same owner's toolkit: windows, widgets and text, no unsafe of its own. Only crates/app names it.
-paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "fde25dd3b440d68ff3b2aa8bf1bb4d98e3fc5b54" }
+paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "7791079d05a22af05f4d95c231b150b1b3531228" }
 # SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
 resvg = { version = "=0.51.0", default-features = false }
 # System calls: file operations, and the helper's limits. The system-call filter, and the numbers of

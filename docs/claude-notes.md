@@ -1062,3 +1062,7 @@ STILL TO DO: a mutation run with the misses read (cargo-mutants 27.1.0 in an ima
 COMPACT BUTTONS for the status row (20 px, not 27): the toolkit's session puts it to its owner. The user (2026-12-27): with edges, strongly; flat buttons
 are bad ("flat design was a mistake" is the motto of the Classic theme). Told to the toolkit's session.
 BEFORE A COMMIT that adds a crate, a program or a step: `./build rust`, all of it. Its steps done by hand once left out the test floor.
+TOOLKIT 7791079 (2026-12-27; codecs and dbus as before): Button and Toggle .compact() for the status row, 19 px. It has our two icons as Icon::Menu (the
+same pixels) and Icon::Edit (smooth edges); the user has to say whether theirs replace symbols.rs. PathBar::icons (Icon::Home) is there too: the user
+had chosen names only (parity.md). Read but for what Quoin doesn't use: tables, trees, split panes, lists of choices, film.
+sshd.rs has ssh start its server through a pipe (ProxyCommand): with a port, tests beside each other took it from one another.
