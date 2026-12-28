@@ -1081,3 +1081,6 @@ MUTANTS, RESULT (2026-12-27): client+peer 681 planted, fs 548; no bug of Quoin's
 Left on purpose: in fs 60, of which the only one that could lose anything is copy.rs `settle` -> Ok (needs a real network drive; the rule for which
 drives need it is tested); the rest are `|` for `^` with distinct bits (the same), depth limits off by one, names that differ in case only on FAT.
 In peer+client: timing, exact size limits, clean-up after a crash. The peer+client ones left were read, not each proven harmless.
+C KEEPS SETUID (found 2026-12-27 by a new test): copying e.g. /usr/bin/su with the C version leaves a copy that is the user's and setuid. The Rust one drops it,
+as cp does. Not fixed in C, which goes at the switch; the last C release has it. For the release notes. The gate's C half runs fileops.py too:
+run `./build check`, not only `./build rust`, after changing tests/programs.
