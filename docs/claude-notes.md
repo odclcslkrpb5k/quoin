@@ -1074,3 +1074,6 @@ quoin and quoin-inspect, one Dockerfile and one gate (tools/gate). `./build rele
 12ca6dbb3924 and ba9163f0c9fb and back ok (needs the C image: the old quoin wants GTK, so run it before the C image goes). It moves what only the C
 gate had: hardening of quoin and quoin-inspect, desktop-file-validate, install-test, trial-test; and the licence notices now cover quoin itself.
 Left for the day itself: README.md, CLAUDE.md, install.sh's text, docs that name the C; run ./build format; then the full gate.
+MOUNT TEST NEVER RAN (found 2026-12-27): fileops.py what-is-mounted wanted `unshare`, which the container forbids, printed "not checked" and passed. Quoin
+was right all along. Now compose.yaml mounts the disks (/disks, tests/programs/fstab) and the test FAILS without them; other disks' trash is tested there
+too. Running fileops.py by hand needs those mounts: use the `rust` service. Don't write tests that pass over themselves.

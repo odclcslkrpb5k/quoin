@@ -47,3 +47,15 @@ impl fmt::Display for WallTime {
         write!(f, "{:04}-{:02}-{:02} {}", self.year, self.month, self.day, self.time())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::WallTime;
+
+    #[test]
+    fn every_number_has_all_its_digits() {
+        let time = WallTime { year: 2026, month: 1, day: 2, hour: 3, minute: 4, second: 5 };
+        assert_eq!(time.time(), "03:04:05");
+        assert_eq!(time.to_string(), "2026-01-02 03:04:05");
+    }
+}

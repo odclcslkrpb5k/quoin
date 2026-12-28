@@ -274,7 +274,13 @@ impl Run<'_> {
 mod tests {
     use std::ffi::OsStr;
 
-    use super::{escaped, name_in_trash};
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    use rustix::fs::CWD;
+
+    use super::{check_removable, dev_of, escaped, name_in_trash, own_folder, top_of};
+    use crate::{DEPTH_MAX, sys};
 
     #[test]
     fn paths_are_written_as_glib_writes_them() {
@@ -286,6 +292,66 @@ mod tests {
         assert_eq!(name_in_trash(OsStr::new("a.tar.gz"), 1), "a.tar.gz");
         assert_eq!(name_in_trash(OsStr::new("a.tar.gz"), 3), "a.3.tar.gz");
         assert_eq!(name_in_trash(OsStr::new("plain"), 2), "plain.2");
+    }
+
+    #[test]
+    fn a_long_name_loses_its_beginning_and_no_half_letters() {
+        // 255 bytes at most, and ".trashinfo" has 10 of them.
+        let fits = "a".repeat(245);
+        assert_eq!(name_in_trash(OsStr::new(&fits), 1), *fits);
+        assert_eq!(name_in_trash(OsStr::new(&"a".repeat(246)), 1), *fits);
+        // Two bytes each: the 123rd would be cut in half.
+        assert_eq!(name_in_trash(OsStr::new(&"ü".repeat(127)), 1), *"ü".repeat(122));
+        // One that began like that stays as it is.
+        let strange = OsStr::from_bytes(b"\x80a");
+        assert_eq!(name_in_trash(strange, 1), strange);
+    }
+
+    #[test]
+    fn a_trash_is_a_folder_of_the_users_own() {
+        let root = std::env::temp_dir().join(format!("quoin-own-{}", std::process::id()));
+        std::fs::create_dir(&root).expect("a folder");
+        let uid = rustix::process::geteuid().as_raw();
+        let other = uid.wrapping_add(1);
+        let (new, file, link) = (root.join("new"), root.join("file"), root.join("link"));
+        assert_eq!(own_folder(new.clone(), other), None);
+        assert!(!new.exists(), "what isn't ours in the end is taken away again");
+        assert_eq!(own_folder(new.clone(), uid), Some(new.clone()));
+        assert_eq!(own_folder(new.clone(), uid), Some(new.clone()), "it is there already");
+        assert_eq!(own_folder(new.clone(), other), None);
+        std::fs::write(&file, "").expect("a file");
+        std::os::unix::fs::symlink(&new, &link).expect("a link");
+        assert_eq!(own_folder(file, uid), None);
+        assert_eq!(own_folder(link, uid), None);
+        std::fs::remove_dir_all(&root).expect("cleaned up");
+    }
+
+    #[test]
+    fn what_could_not_be_emptied_again_is_not_trashed() {
+        let root = std::env::temp_dir().join(format!("quoin-removable-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("child")).expect("folders");
+        std::fs::write(root.join("file"), "").expect("a file");
+        let uid = rustix::process::geteuid().as_raw();
+        let other = uid.wrapping_add(1);
+        let check = |is_ours, uid, depth| {
+            let folder = sys::open_folder_at(CWD, &root).expect("a folder");
+            check_removable(&folder, is_ours, uid, depth).is_ok()
+        };
+        assert!(check(true, other, 0), "a folder of somebody else's, but empty");
+        assert!(!check(false, uid, 0));
+        std::fs::write(root.join("child/file"), "").expect("a file");
+        assert!(check(true, uid, 0));
+        assert!(!check(true, other, 0), "it holds something");
+        assert!(check(true, uid, DEPTH_MAX - 1));
+        assert!(!check(true, uid, DEPTH_MAX), "its child is too deep");
+        std::fs::remove_dir_all(&root).expect("cleaned up");
+    }
+
+    #[test]
+    fn a_disk_begins_where_it_is_mounted() {
+        let inside = Path::new("/proc/self/task");
+        let dev = dev_of(inside).expect("there is one");
+        assert_eq!(top_of(inside, dev), Path::new("/proc"));
     }
 
     #[test]

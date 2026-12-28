@@ -4,6 +4,7 @@ it is spoken to), in whatever language that is written. The driver waits at ever
 a test changes files in the middle of an operation simply by doing it before answering.
 Prints TAP."""
 
+import calendar
 import os
 import re
 import shutil
@@ -613,39 +614,126 @@ def test_a_file_is_not_its_other_name():
     holds({"h/a": "A", "h/b": "A", "h/sub/a": "A"})
 
 
+def disks():
+    """What compose.yaml mounts for these tests, emptied. Without it they fail: a check that is passed
+    over looks like one that passed."""
+    check(os.path.ismount("/disks/stick"), "no /disks here: run it with the mounts of compose.yaml")
+    for top in ("/disks/stick", "/disks/data/A/sub", "/disks/data/A", "/disks/data/mine/theirs", "/disks/data/mine",
+                "/disks/data"):
+        for name in os.listdir(top):
+            path = os.path.join(top, name)
+            if path in ("/disks/data/A", "/disks/data/A/sub", "/disks/data/mine", "/disks/data/mine/theirs"):
+                continue
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+
+
 def test_what_is_mounted():
-    """In a mount namespace of our own: a folder seen in two places, and a disk in a folder."""
+    """A folder seen in two places, a part of it in a third, and a disk in a folder."""
     if not ONLY_RUST:
         return
-    if "QUOIN_MOUNTED" not in os.environ:
-        env = {**os.environ, "QUOIN_MOUNTED": "1"}
-        run = subprocess.run(["unshare", "-rm", sys.executable, "-B", __file__, "what-is-mounted"], env=env, check=False,
-                             capture_output=True, text=True)
-        if "unshare failed" in run.stderr or "unshare: " in run.stderr:
-            print("# no mount namespace here: not checked")
-            return
-        check(run.returncode == 0, run.stdout, run.stderr)
-        return
-    make("data/A/f", "F")
-    make("data/A/sub/")
-    make("bind/")
-    make("work/mnt/")
-    make("work/x", "x")
-    subprocess.run(["mount", "--bind", at("data"), at("bind")], check=True)
-    subprocess.run(["mount", "-t", "tmpfs", "none", at("work/mnt")], check=True)
-    make("work/mnt/precious", "P")
+    disks()
+    make("/disks/data/A/f", "F")
     for kind in ("copy", "move"):
-        fails(None, kind, at("bind/A/sub"), at("data/A"), other_disk=True)
-    same("inside", os.listdir(at("data/A/sub")), [])
+        fails(None, kind, "/disks/bind/A/sub", "/disks/data/A", other_disk=True)
+    same("inside", os.listdir("/disks/data/A/sub"), [])
     # A part of the source, mounted elsewhere: no path to it names the source.
-    make("part/")
-    subprocess.run(["mount", "--bind", at("data/A/sub"), at("part")], check=True)
-    same("errors", works("copy", at("part"), at("data/A"), error="skip").count("error"), 1)
-    same("once", content("data/A/sub/A/f"), "F")
-    check(not os.path.exists(at("data/A/sub/A/sub/A")), "copied into itself")
-    done = works("delete", at("work"), error="skip")
-    check(done.count("error") >= 1, "nothing was said")
-    holds({"work/mnt/precious": "P"})
+    same("errors", works("copy", "/disks/part", "/disks/data/A", error="skip").count("error"), 1)
+    same("once", content("/disks/data/A/sub/A/f"), "F")
+    check(not os.path.exists("/disks/data/A/sub/A/sub/A"), "copied into itself")
+    make("/disks/data/mine/x", "x")
+    make("/disks/data/mine/theirs/precious", "P")
+    done = works("delete", "/disks/data/mine", error="skip")
+    check(any(q[1] == "/disks/data/mine/theirs" for q in done.asked), "nothing was said:", done.asked)
+    holds({"/disks/data/mine/theirs/precious": "P", "/disks/data/mine/x": None})
+
+
+def test_trash_of_other_disks():
+    """In a folder of the user's own at the top of the disk, which other programs find, too."""
+    if not ONLY_RUST:
+        return
+    disks()
+    stick, uid = "/disks/stick", os.geteuid()
+    own, shared = f"{stick}/.Trash-{uid}", f"{stick}/.Trash"
+
+    def goes_to(trash):
+        works("trash", make(f"{stick}/d/a b.txt", "bye"))
+        holds({f"{stick}/d/a b.txt": None, f"{trash}/files/a b.txt": "bye"})
+        note = content(f"{trash}/info/a b.txt.trashinfo")
+        check("\nPath=d/a%20b.txt\n" in note, "where it came from isn't recorded:", note)
+        same("who may look into it", mode(trash), 0o700)
+        shutil.rmtree(trash)
+
+    goes_to(own)
+    # One for everybody counts only if nobody can delete what is another's.
+    os.mkdir(shared)
+    os.chmod(shared, 0o777)
+    goes_to(own)
+    os.chmod(shared, 0o1777)
+    goes_to(f"{shared}/{uid}")
+    os.mkdir(f"{stick}/elsewhere")
+    os.symlink(f"{stick}/elsewhere", f"{shared}/{uid}")
+    goes_to(own)
+    same("through a link", os.listdir(f"{stick}/elsewhere"), [])
+    # Nowhere to put it: it asks.
+    make(own, "a file")
+    path = make(f"{stick}/f", "x")
+    same("asked", works("trash", path, untrashable="keep").asked, [("untrashable", path)])
+    holds({f"{stick}/f": "x"})
+    # What the user couldn't empty out of the trash again stays where it is.
+    make("/disks/data/mine/theirs/f", "x")
+    done = works("trash", "/disks/data/mine", error="skip")
+    check(any("Unable to trash child file f" in " ".join(q) for q in done.asked), "it said:", done.asked)
+    holds({"/disks/data/mine/theirs/f": "x"})
+
+
+def test_when_it_was_trashed():
+    zone = os.environ.get("TZ")
+    try:
+        for hours, name in ((5, "ABC5"), (-3, "ABC-3")):
+            os.environ["TZ"] = name
+            works("trash", make(f"w/{name}", "x"))
+            note = content(os.path.join(DATA, "Trash", "info", f"{name}.trashinfo"))
+            said = re.search(r"\nDeletionDate=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\n", note)
+            check(said, "no date:", note)
+            when = calendar.timegm(time.strptime(said[1], "%Y-%m-%dT%H:%M:%S")) + hours * 3600
+            check(abs(time.time() - when) < SECONDS, name, "is wrong:", note)
+    finally:
+        if zone is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = zone
+
+
+def test_a_folder_is_not_a_file():
+    """Neither replaces the other, whatever the answer; and both stay whole."""
+    make("k/src/a", "file")
+    make("k/src/b/inner", "in a folder")
+    make("k/dst/a/inner", "in a folder")
+    make("k/dst/b", "file")
+    for kind in ("copy", "move"):
+        for other in (False, True):
+            done = works(kind, at("k/dst"), at("k/src/a"), at("k/src/b"), conflict="replace", error="skip",
+                         other_disk=other)
+            same("errors", [q[2] for q in done.asked if q[0] == "error"], ["exists", "exists"])
+            holds({"k/src/a": "file", "k/src/b/inner": "in a folder",
+                   "k/dst/a/inner": "in a folder", "k/dst/b": "file"})
+    no_leftovers("k")
+
+
+def test_a_copy_of_somebody_elses():
+    """It is the user's own, so it mustn't run as whoever owned the first one."""
+    make("o/")
+    for path in ("/etc/passwd", "/usr/bin/su"):
+        first = os.stat(path)
+        check(first.st_uid != os.geteuid(), path, "is the user's own")
+        works("copy", at("o"), path)
+        there = os.stat(at("o/" + os.path.basename(path)))
+        same("owner", there.st_uid, os.geteuid())
+        same("mode", oct(stat.S_IMODE(there.st_mode)), oct(stat.S_IMODE(first.st_mode) & 0o777))
+    check(first.st_mode & stat.S_ISUID, "su isn't setuid here: nothing was tried")
 
 
 def test_create():
@@ -757,7 +845,7 @@ def test_upload():
 def main():
     global root
     # Root ignores permissions, which would make several of these tests pass for nothing.
-    check(os.geteuid() != 0 or "QUOIN_MOUNTED" in os.environ, "run as root")
+    check(os.geteuid() != 0, "run as root")
     os.umask(0o022)
     os.mkdir(DATA, 0o700)
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]

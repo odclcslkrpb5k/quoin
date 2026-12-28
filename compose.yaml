@@ -42,6 +42,15 @@ services:
     volumes:
       - .:/src:ro
       - ./out/rust:/src/.cache
+      # For tests/programs/fileops.py, which may not mount anything itself: one folder seen in two
+      # places and a part of it in a third, and disks of their own, which may have a trash.
+      - ./out/rust/disks:/disks/data
+      - ./out/rust/disks:/disks/bind
+      - ./out/rust/disks/A/sub:/disks/part
+      - ./tests/programs/fstab:/etc/fstab:ro
+    tmpfs:
+      - /disks/stick:mode=1777
+      - /disks/data/mine/theirs:mode=1777
     command: ["tools/rust-gate"]
   # Fuzzes the readers of strangers' files. An image on top of the other one.
   rust-fuzz:

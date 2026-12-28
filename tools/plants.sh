@@ -150,3 +150,5 @@ plant_only_files_are_taken() { sed -i 's/find_map(clip_url).map(at_url);/skip(9)
 plant_unseen_in_a_name() { sed -i 's/if !text.contains(is_unseen) {/if !text.contains(is_unseen) || text.len() < 4096 {/' crates/base/src/text.rs; }
 plant_icon_of_an_older_file() { sed -i 's/filter(|known| known.file == file)/filter(|known| known.file.path == file.path)/' crates/app/src/apps.rs; }
 plant_failure_passed_over() { sed -i 's,(staged_release) .*,(staged_release) || exit 1,' build; }
+plant_enters_another_disk() { sed -i 's/ResolveFlags::NO_XDEV | ResolveFlags::NO_SYMLINKS/ResolveFlags::NO_SYMLINKS/' "$sys"; }
+plant_deletes_here_instead() { sed -i 's/Job::Trash | Job::Delete if source.is_local() =>/Job::Trash | Job::Delete if source.is_local() || !sources.is_empty() =>/' crates/fs/src/run.rs; }

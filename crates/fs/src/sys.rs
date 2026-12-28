@@ -162,3 +162,51 @@ pub(crate) fn split(path: &Path) -> (&Path, &OsStr) {
     };
     (folder, path.file_name().unwrap_or(path.as_os_str()))
 }
+
+#[cfg(test)]
+mod tests {
+    use rustix::io::{FdFlags, fcntl_getfd};
+
+    use super::*;
+    use crate::reach::{Reach, Root};
+
+    /// A link may take a folder's place between the look at it and the opening.
+    #[test]
+    fn no_folder_is_opened_through_a_link() {
+        let root = std::env::temp_dir().join(format!("quoin-links-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("folder/inner")).expect("folders");
+        std::fs::write(root.join("folder/file"), "").expect("a file");
+        std::os::unix::fs::symlink("folder", root.join("link")).expect("a link");
+        std::os::unix::fs::symlink("file", root.join("folder/other")).expect("a link");
+        let root = std::fs::canonicalize(&root).expect("a path without links");
+        let dir = open_parent(&root).expect("it is there");
+        let is_closed_by_exec = |file: &OwnedFd| fcntl_getfd(file) == Ok(FdFlags::CLOEXEC);
+        assert!(is_closed_by_exec(&dir));
+        let both = |name: &str| [open_folder_at(&dir, name), open_same_disk(&dir, name)];
+        for folder in both("folder") {
+            assert!(is_closed_by_exec(&folder.expect("a folder")));
+        }
+        assert!(both("link").iter().all(Result::is_err));
+        assert!(both("folder/file").iter().all(Result::is_err), "it isn't a folder");
+        assert!(open_parent(&root.join("link")).is_ok(), "the way there may be one");
+        assert!(open_parent(&root.join("folder/file")).is_err());
+
+        // The same for what the other side names, with a limit to where it leads and without.
+        let allowed = Root::new(&root).expect("a tidy path");
+        let allowed = |path: &Path| allowed.reach(path).expect("inside");
+        let both = |name: &str| {
+            let path = root.join(name);
+            [Reach::anywhere(&path), allowed(&path)]
+        };
+        assert!(both("folder").iter().all(|reach| reach.open_folder().is_ok()));
+        assert!(both("link").iter().all(|reach| reach.open_folder().is_err()));
+        assert!(both("folder/file").iter().all(|reach| reach.open_folder().is_err()));
+        assert!(both("folder/file").iter().all(|reach| reach.open().is_ok()));
+        assert!(both("folder/other").iter().all(|reach| reach.open().is_err()));
+        assert!(allowed(&root.join("folder/file")).open_parent().is_ok());
+        assert!(allowed(&root.join("link/file")).open_parent().is_err());
+        assert!(allowed(&root.join("folder/file/x")).open_parent().is_err());
+        assert!(allowed(&root.join("link/file")).open().is_err());
+        std::fs::remove_dir_all(&root).expect("cleaned up");
+    }
+}

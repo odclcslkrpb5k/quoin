@@ -212,7 +212,7 @@ tty=()
 # compose.yaml: no network (nothing can be fetched at build time), and the invoking user,
 # so build output in the repo is theirs, not root's.
 run=("${compose[@]}" run --build --quiet-build --rm "${tty[@]}")
-mkdir -p "$root/out/rust" "$root/.cache"    # else docker makes them, as root
+mkdir -p "$root/out/rust/disks/A/sub" "$root/out/rust/disks/mine/theirs" "$root/.cache"    # else docker makes them, as root
 case "$cmd" in
   rust) exec "${run[@]}" rust ;;
   prove) exec "${run[@]}" rust prove-checks "${@:2}" ;;
