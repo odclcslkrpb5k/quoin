@@ -1086,3 +1086,7 @@ In peer+client: timing, exact size limits, clean-up after a crash. The peer+clie
 C KEEPS SETUID (found 2026-12-27 by a new test): copying e.g. /usr/bin/su with the C version leaves a copy that is the user's and setuid. The Rust one drops it,
 as cp does. Not fixed in C, which goes at the switch; the last C release has it. For the release notes. The gate's C half runs fileops.py too:
 run `./build check`, not only `./build rust`, after changing tests/programs.
+R5 IS DONE (2026-12-27): published cfbf79e2a733, the first Rust release, installed from GitHub into an empty folder and compared. Its notes were written by
+hand (gh release edit). Never tried on real hardware: encrypted stick, phone, network drive, sleep with a remote folder open. NEXT: R6 (thumbnails, picture
+properties), after the user has lived with it; re-read the standard first. Reviewed Galley's Chase plan the same day (views of one application inside
+another): sent, nothing built, the user decides.
