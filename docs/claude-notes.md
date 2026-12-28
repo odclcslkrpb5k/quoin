@@ -1090,3 +1090,7 @@ R5 IS DONE (2026-12-27): published cfbf79e2a733, the first Rust release, install
 hand (gh release edit). Never tried on real hardware: encrypted stick, phone, network drive, sleep with a remote folder open. NEXT: R6 (thumbnails, picture
 properties), after the user has lived with it; re-read the standard first. Reviewed Galley's Chase plan the same day (views of one application inside
 another): sent, nothing built, the user decides.
+CHASE, state of 2026-12-28: the contract is docs/forme.md in paranoid-ui (read twice for Quoin; all points taken). The widget for the host is on its
+main at eae7e096c0713d74e7a1c0fdba45779ac087f484: `crates/chase`, example host `crates/gallery/src/bin/host.rs`. Not reviewed or tried here. Still
+missing there: finding formes in the fixed folder. Quoin's part (a tab that shows a file) waits for the user's word. To put to the user then: a link
+to a file opens a folder or what has a forme, and only selects anything else, so that a link starts no program.
