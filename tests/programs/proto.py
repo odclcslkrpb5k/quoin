@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The wire protocol, judged from outside. $PROTO_DRIVER reads inputs and says what it understood
-(tests/proto-driver.c). Two judges:
+(crates/fs-driver/src/bin/proto-driver.rs). Two judges:
 
 - tests/golden/proto.txt: inputs with the C version's answers. It outlives the C.
 - $PROTO_REFEREE, if set: the other version, on SECONDS_EACH seconds of new random inputs.
@@ -8,7 +8,7 @@
 The inputs are messages of every kind, written here from the format's description, and then often
 damaged: a byte changed, bytes taken out or put in, the length wrong or put right again.
 
-`proto.py --write` writes the golden file (from the C driver), `proto.py --seeds DIR` one file of
+`proto.py --write` writes the golden file (from $PROTO_DRIVER), `proto.py --seeds DIR` one file of
 each kind for the fuzzers."""
 import os
 import random

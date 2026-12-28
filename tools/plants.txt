@@ -1,6 +1,6 @@
 # One planted bug per check of the Rust gate, and what must catch it: `name|gate step|reason`
-# (TS-5). A new check in tools/rust-gate gets a line here and a function in tools/plants.sh.
-gate: tools/rust-gate
+# (TS-5). A new check in tools/gate gets a line here and a function in tools/plants.sh.
+gate: tools/gate
 ceiling-seconds: 600
 
 unreviewed_tool|tool reviews|docs/tool-reviews.md has no "## 0{40}"

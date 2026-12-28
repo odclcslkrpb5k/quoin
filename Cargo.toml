@@ -1,4 +1,4 @@
-# The Rust port (docs/rust-plan.md). Checked by ./build rust; the C is built by meson.build.
+# Checked by ./build check.
 [workspace]
 resolver = "3"
 members = ["crates/*"]

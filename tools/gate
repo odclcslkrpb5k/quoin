@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Every check of the Rust under crates/, each judged by its own exit status, stopping at the first
-# that fails (TC-5). `./build check` and `release` run it before the C gate; `./build rust` runs it
-# alone. prove-checks runs it in copies of the tree, so nothing here may name /src.
+# that fails (TC-5). `./build check` and `release` run it. prove-checks runs it in copies of the tree, so nothing here may name /src.
 {
 set -euo pipefail
 IFS=$'\n\t'
@@ -23,11 +22,26 @@ clippy() {
   if grep '^warning' .cache/clippy.log; then return 1; fi
 }
 
-step "tool reviews" rust-checks tool-reviews Dockerfile.rust 'PARANOID_TOOLS_REV='
+# Which libraries each may load; the server loads none (tools/static-server).
+# shellcheck disable=SC2329 # step calls it by name
+hardening() {
+  local name
+  for name in quoin quoin-inspect; do
+    tools/check-binary.sh "$CARGO_TARGET_DIR/release/$name" '^(libc|libm|libgcc_s|ld-linux-x86-64)\.so\.[0-9]+$'
+  done
+}
+
+# shellcheck disable=SC2329 # step calls it by name
+desktop_entry() {
+  sed "s|@BIN@|/usr/bin/quoin|g" data/quoin.desktop.in > .cache/quoin.desktop
+  desktop-file-validate .cache/quoin.desktop
+}
+
+step "tool reviews" rust-checks tool-reviews Dockerfile 'PARANOID_TOOLS_REV='
 step "structure" tools/rust-structure
 step "workspace lints" rust-checks workspace-lints
 # Fuzzing's seeds are bytes that programs must survive, not text for a reader.
-step "hidden characters" rust-checks hidden-chars --binary '*.png' ':!tests/fuzz/seeds' ':!fuzz/seeds'
+step "hidden characters" rust-checks hidden-chars --binary '*.png' ':!fuzz/seeds'
 step "constants" rust-checks constants
 step "secrets" tools/secrets
 step "shell scripts" tools/shell-scripts
@@ -38,6 +52,8 @@ step "clippy" clippy
 step "dependencies" tools/rust-deny
 step "release build" cargo build --workspace --release --locked
 step "static server" tools/static-server
+step "hardening" hardening
+step "desktop entry" desktop_entry
 step "licences" tools/licences
 step "panic sites" panic-sites --check
 step "tests" cargo nextest run --workspace --locked --no-fail-fast

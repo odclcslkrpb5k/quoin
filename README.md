@@ -1,13 +1,17 @@
 # Quoin
 <img src="data/icons/io.github.odclcslkrpb5k.Quoin.svg" width="96" alt="" align="right">
 
-A small, fast file manager for Linux desktops (X11, GTK 3), modelled on
-[Thunar](https://docs.xfce.org/xfce/thunar/start)'s compact view. It is written in C for
-one person's daily use. The goals are to start instantly, stay instant in huge folders,
+A small, fast file manager for Linux desktops (X11), modelled on
+[Thunar](https://docs.xfce.org/xfce/thunar/start)'s compact view. It is written in Rust, on
+[Paranoid UI](https://github.com/odclcslkrpb5k/paranoid-ui), for one person's daily use. The goals are to start instantly, stay instant in huge folders,
 use little memory, and never crash.
 
 A *quoin* is a wedge: in a ship's hold it keeps the cargo from shifting, and in a printer's
 forme it locks the type in place. (Formerly gbk-file; the installer replaces an old install.)
+
+Until December 2026 Quoin was written in C, on GTK 3. That version is in this repository's
+history (`09f72a39d3d3` is the last commit that has it), and its last release can still be
+[installed](#going-back-to-the-c-version).
 
 ## Install
 
@@ -19,7 +23,7 @@ This installs the latest release into `~/.local`. It needs no root and copies fi
 
 - `~/.local/bin/quoin`
 - `~/.local/bin/quoin-serve` (sent to other machines you browse)
-- `~/.local/bin/quoin-appimage` (reads AppImages' icons and names, in a process of its own)
+- `~/.local/bin/quoin-inspect` (reads AppImages' icons and names, in a process of its own)
 - `~/.local/share/applications/quoin.desktop`
 - `~/.local/share/icons/hicolor/scalable/apps/io.github.odclcslkrpb5k.Quoin.svg`
 
@@ -38,12 +42,22 @@ example, `curl … | QUOIN_VERSION=<hash> bash`.
 | `QUOIN_PREFIX=<dir>` | Install under `<dir>` instead of `~/.local`. |
 | `QUOIN_ANY_OS=1` | Skip the Ubuntu 26.04 check (see below). |
 
-To uninstall, run `rm ~/.local/bin/quoin ~/.local/bin/quoin-serve ~/.local/bin/quoin-appimage ~/.local/share/applications/quoin.desktop ~/.local/share/icons/hicolor/scalable/apps/io.github.odclcslkrpb5k.Quoin.svg`.
+To uninstall, run `rm ~/.local/bin/quoin ~/.local/bin/quoin-serve ~/.local/bin/quoin-inspect ~/.local/share/applications/quoin.desktop ~/.local/share/icons/hicolor/scalable/apps/io.github.odclcslkrpb5k.Quoin.svg`. If Quoin was there before December 2026, `~/.local/bin/quoin-appimage` can go too.
 
-**Supported systems.** Release binaries are built on **Ubuntu 26.04, x86_64**, against
-that release's GTK and GLib. The installer refuses other systems rather than leave you a
+**Supported systems.** Release binaries are built on **Ubuntu 26.04, x86_64**, and need
+nothing but that release's C library. The installer refuses other systems rather than leave you a
 program that won't start. On anything else, [build from source](#building). The machines you
 browse over ssh can run **any x86_64 Linux from 5.8 on** (2020): quoin-serve brings the rest.
+
+### Going back to the C version
+
+Any release can be installed over any other:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/odclcslkrpb5k/quoin/main/install.sh | QUOIN_VERSION=12ca6dbb3924 bash
+```
+
+Your configuration stays as it is. That release needs GTK 3, which Ubuntu's desktops have.
 
 ## What it does
 
@@ -53,18 +67,18 @@ browse over ssh can run **any x86_64 Linux from 5.8 on** (2020): quoin-serve bri
   applications, say). Switch with Ctrl+1 (Icons) and Ctrl+3 (Compact), or from the ☰
   menu; each folder remembers its own. In the Icons view, **AppImages** show their own icon
   and their name and version ("FreeCAD 1.1.3") instead of the long file name. These are
-  read in the background by a small helper program, `quoin-appimage`, that never runs the
+  read in the background by a small helper program, `quoin-inspect`, that never runs the
   AppImage and can't harm Quoin if a file is broken or hostile; until it answers, and if
-  it can't, you see the usual icon and the file name. Icons are cached as standard
-  thumbnails (`~/.cache/thumbnails/`), names in `~/.cache/quoin/appimage/`. Sort by name,
+  it can't, you see the usual icon and the file name. Both are kept in
+  `~/.cache/quoin/labels/`. Sort by name,
   date modified or size, always with folders first.
 - **Show a file in its folder:** `quoin --select PATH...` opens a window on each path's
   folder with it selected and scrolled into view; paths in the same folder share a window.
   It takes `file://` URIs too. A hidden file turns on showing hidden files in that window.
 - **Live updates:** the view follows changes on disk as they happen; there is no polling
   and no refresh button.
-- **Big folders:** a folder of 100,000 files shows its first items within milliseconds and
-  uses about 150 bytes per entry.
+- **Big folders:** a folder of 100,000 files is listed in about half a second and uses
+  about 190 bytes for each. The release gate measures both.
 - **No thumbnails.** File types are decided by extension alone, so the program never reads
   a file's contents just to show the folder.
 - **Tabs.** Each tab has its own path bar. Right-click a path bar button for that folder's
@@ -85,7 +99,7 @@ browse over ssh can run **any x86_64 Linux from 5.8 on** (2020): quoin-serve bri
 - **Devices** in the ☰ menu: File System (/), then USB sticks, other partitions, phones
   and the like. Open one (mounting it first if needed, with a password prompt if the
   system asks), unmount it, or eject it. Before a device is unmounted, tabs showing it move off it, so Quoin itself
-  never keeps it busy. Uses udisks2 through gvfs where installed, as Thunar does.
+  never keeps it busy. Uses gvfs where installed, as Thunar does.
 - **Other machines, over ssh, without mounting anything.** Type `ws1:` (that machine's
   home), `ws1:/srv/music` or `ws1:notes` in the location bar (Ctrl+L), run
   `quoin ws1:/srv`, or pick a machine from **Network** in the ☰ menu (the hosts in your
@@ -112,20 +126,18 @@ browse over ssh can run **any x86_64 Linux from 5.8 on** (2020): quoin-serve bri
   (briefly for a save, until dismissed for a failure or a question). Quoin keeps running
   after its last window closes while a file is still open in an app, and says so (it can
   tell when an editor closes the file, even if the editor keeps running). Files being
-  edited show in bold, with a small emblem, in their folder, and **Files Being Edited** in the ☰ menu
+  edited show in bold, with a small pencil, in their folder, and **Files Being Edited** in the ☰ menu
   lists them. A save it couldn't upload is offered the next time Quoin starts. **Drag and
   drop** works with folders there as here: between them and this machine, either way,
   and between Quoin windows. Drag files from there to another application (a browser's
   upload, an editor, the desktop) and it gets copies downloaded here, into
-  `~/.cache/quoin/remote/`; the download starts as you start dragging, so it's normally
-  done by the time you drop (if not, the status bar asks you to drop again). A dropped file
+  `~/.cache/quoin/remote/`; the download starts when that application asks for the files. A dropped file
   is like one you opened: save it in that application and the save goes back to `ws1`
   (with the same checks), for as long as the application keeps the file open. If nothing
   holds on to it (a browser's upload, a drop on the desktop), that ends by itself after
   a few seconds, sending back any change first. A file you already have open is dragged
   as that same copy. This is for files up to 64 MB in all; folders, and anything bigger,
-  go to other applications as their `ws1:/path` text only. A download nobody took is
-  removed when the drag ends.
+  go to other applications as their `ws1:/path` text only.
 - **Git status, at a glance.** In a folder inside a git work tree, names are shown in
   bold on a colour: **pale blue** untracked, **light green** new and staged, **yellow**
   changes staged, **orange** changes not yet staged (even if some are), **red** a merge
@@ -153,14 +165,15 @@ browse over ssh can run **any x86_64 Linux from 5.8 on** (2020): quoin-serve bri
   - Executable scripts run in a terminal that stays open, so you see their output.
   - Other executables run directly.
   - Everything else opens in its default application. A file with none asks which
-    application to use (GTK's standard chooser), and can make the choice the default.
+    application to use, and can make the choice the default.
   - The right-click menu also offers Execute, Execute in Terminal and Open With, whose
-    **Other Application…** opens the same chooser.
+    **Other Application…** opens the same list.
 - **Your own right-click actions** per file type, such as "Extract Here" for archives
   (see [Configuration](#configuration)), with an optional `RemoteCommand` for files on
   other machines.
 - **Status bar:** folder and file counts, the selection's size and free space on the left.
-  On the right are the sort button (click to cycle) and the `.*` hidden-files toggle.
+  On the right are the sort button (click to cycle) and the `.*` hidden-files toggle. A text
+  too long for one line is shortened: click it to see all of it.
 
 ### Keyboard
 
@@ -218,52 +231,45 @@ host requirements are Docker with Compose, and bash. Nothing is fetched during a
 versions are git hashes.
 
 ```sh
-./build check     # every check: everything below but bench, then the hardened build's tests
-./build debug     # AddressSanitizer + UBSan build, all tests
-./build analyze   # GCC static analyzer; any finding fails
-./build fuzz 60   # libFuzzer on every parser, 60 s each
-./build bench     # scan / sort / memory benchmark
-./build release   # check (20 s fuzzing) on a clean tree, marking the binary releasable
-./build install   # install the release build into ~/.local (runs release if needed)
-./build publish   # upload the release build as a GitHub release (maintainer)
+./build check       # every check, then fuzzing for 20 s a target
+./build prove       # plant each bug in tools/plants.txt, and see its check refuse it
+./build fuzz 60     # fuzz the readers of strangers' files, 60 s each
+./build advisories  # known vulnerabilities in the packages used (needs the network)
+./build format      # rewrite the sources with rustfmt
+./build release     # check on a clean tree, marking the programs releasable
+./build install     # install the release build into ~/.local (runs release if needed)
+./build publish     # upload the release build as a GitHub release (maintainer)
 ```
 
 `release`, `install` and `publish` refuse to run with uncommitted changes, so a version
 hash always names exact source.
 
-The build environment is Ubuntu 26.04 with GCC 15, GTK 3.24, GLib 2.88 and Meson, every
-package from one dated snapshot of the Ubuntu archive. `./build check` runs the test suites
-under AddressSanitizer and UBSan, GCC's static analyzer (taught GLib's allocators),
-clang-tidy and cppcheck behind a baseline that only shrinks, the project's own source rules
-(`tools/check-source.py`), clang-format, libFuzzer on every parser, and the hardened build's
-tests and binary checks. How it got there, and what each check found:
-[docs/paranoid-c-adoption.md](docs/paranoid-c-adoption.md).
-Building natively without Docker should work with those or newer versions (Meson ≥ 1.3,
-a C23 compiler). That path is not tested:
-
-```sh
-mkdir -p out && git rev-parse --short=12 HEAD > out/VERSION
-meson setup out/native -Dbuildtype=debugoptimized -Db_ndebug=false -Dhardening=true
-meson compile -C out/native && meson test -C out/native
-```
+The build environment is Ubuntu 26.04 with a pinned Rust toolchain. Every package that Quoin
+uses is pinned too, and [docs/dependencies.md](docs/dependencies.md) says why each is
+acceptable. The code follows the [Paranoid](https://github.com/odclcslkrpb5k/paranoid-typescript)
+standard. How it came from C to Rust, and what that taught:
+[docs/rust-migration.md](docs/rust-migration.md).
 
 ### How it avoids crashing
 
 These are checks the build enforces, not guidelines:
 
-- Unsafe C library functions, blocking GTK calls and raw callback registration are
-  *poisoned*: using them is a compile error, and the build proves each ban still bites.
-- Every signal handler and main-loop callback is tied to an owner object, so no callback
-  can fire into a destroyed window. A counter of live registrations must return to zero
-  when the program exits.
-- All filesystem access for a folder happens on a worker thread, so a hung network mount
-  can't freeze the window. In the tests, any callback that holds the main loop for more
-  than 250 ms fails the run and names itself.
-- File operations never overwrite in place: they write a temp file, fsync it and rename
-  it over the target. Creation and renames refuse to replace existing files. Recursive
-  delete never follows symlinks out of the tree being deleted.
-- Tests run under AddressSanitizer and UBSan with GLib warnings made fatal. The parsers are
-  fuzzed, and GCC's static analyzer must report nothing.
+- Quoin's own code has no `unsafe`: the compiler refuses it. So do its two toolkits, for
+  the window and for D-Bus.
+- What can end a Rust program (`unwrap`, indexing, unchecked arithmetic) is refused too, and every
+  place in the finished programs that could still panic is listed in
+  [docs/panic-sites.txt](docs/panic-sites.txt). A new one fails the build until it has been looked at.
+- Everything that touches a disk or the network happens on other threads, so a hung mount can't
+  freeze the window.
+- File operations never overwrite in place: they write a temporary file, make it durable and
+  rename it over the target. Creating and renaming refuse to replace existing files.
+  Deleting never follows links, and never reaches into another disk that is mounted inside.
+  The tests make every system call of these operations fail once, and see that nothing is lost.
+- What strangers wrote (AppImages) is read by a program of its own, which by then can only read
+  that one file and write its answer.
+- The readers of strangers' files, git's output and the network protocol are fuzzed.
+- A check that can't fail is worth nothing, so `./build prove` breaks the code on purpose, once for
+  each check, and sees that check object.
 
 ## Licence
 

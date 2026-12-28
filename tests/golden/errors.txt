@@ -1,4 +1,4 @@
-# errno, GLib's number for the kind of error it is, and the kind's name (tests/fileops-driver.c: errors)
+# errno, GLib's number for the kind of error it is, and the kind's name (fileops-driver errors)
 1 14 permission-denied
 2 1 not-found
 3 0 failed

@@ -1,5 +1,7 @@
 # Adopting Paranoid C (GTK 3) in Quoin
 
+(It is about the C version, which was deleted on 2026-12-27; its last commit is `09f72a39d3d3`.)
+
 A record of applying the draft appendix
 [Paranoid C (GTK 3)](https://github.com/odclcslkrpb5k/paranoid-typescript/blob/main/appendices/c-gtk.md)
 and the core rules it cites to Quoin, 2026-10-16/17: what was done, what each control

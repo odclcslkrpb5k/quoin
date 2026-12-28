@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the kernel holds quoin-appimage to while it reads a stranger's file, read from /proc in the
+"""What the kernel holds quoin-inspect to while it reads a stranger's file, read from /proc in the
 middle of its answer. What its filter lets through is tested beside it: crates/helper/src/confine.rs.
 Prints TAP.
 """

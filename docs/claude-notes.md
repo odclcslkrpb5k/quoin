@@ -1,11 +1,13 @@
 # claude-notes
 
-**PORT TO RUST UNDER WAY (approved 2026-12-22): read docs/rust-plan.md first.** C is frozen to bug
-fixes; Rust grows in crates/. Findings go to docs/rust-migration.md. "No thumbnails, ever" (below)
-is DROPPED by the user: its reasons were security and speed, and paranoid-codecs fixes both; they
-are now the conditions for thumbnails. Toolkit: Paranoid UI (its own session, "Paranoid UI
-toolkit", cloud; reach it with SendMessage by name, read answers with list_events). User: "You will
-help shape this new toolkit" (its working list: docs/toolkit-needs.md; keep it true): send evidence and requirements, never edit its repo.
+**QUOIN IS RUST (switched 2026-12-27, on the user's yes).** The C is gone from the tree: last commit with it 09f72a39d3d3, last C release 12ca6dbb3924.
+Much below is about the C version (GTK, meson, analysis.py, check-source, gbk_ names, src/*.c, tests/test-*.c): history, true only of that. What the user
+decided about BEHAVIOUR still holds, unless docs/parity.md says otherwise. Of `quoin-next` only `./build trial` is left: the next version, to try beside
+the installed one. `quoin-appimage` is now `quoin-inspect`; "the rust service" of compose is now `build`; `./build rust` is `./build check`.
+"No thumbnails, ever" (below) is DROPPED by the user: its reasons were security and speed, and paranoid-codecs fixes both; they are now the conditions
+for thumbnails (R6 in docs/rust-plan.md). Toolkit: Paranoid UI (its own session, "Paranoid UI toolkit", cloud; reach it with SendMessage by name, read
+answers with list_events). User: "You will help shape this new toolkit" (its working list: docs/toolkit-needs.md; keep it true): send evidence and
+requirements, never edit its repo.
 
 NAME: **Quoin** (user, 2026-10-14; was gbk-file). Sister project gbk-markdown -> "Galley".
 Binary `quoin`, quoin.desktop, app id io.github.odclcslkrpb5k.Quoin (= icon name, like
@@ -27,13 +29,13 @@ Durable context for Claude. Read this first every session. Keep it current.
 - Versions are tied to git hashes (no semver tags).
 
 ## Project
-gbk-file: from-scratch Thunar clone for the user's own daily use. Linux / X11 / GTK / Xfce.
+gbk-file: from-scratch Thunar clone for the user's own daily use. Linux / X11 / Xfce.
 User has run Thunar ~10 years with an unchanged config and uses few of its features.
 
 Primary goal: maximum performance in every scenario + minimal memory footprint.
 
 ## Decided
-- C + GTK3 (decided 2026-10-10).
+- Rust + Paranoid UI (2026-12-22; was C + GTK3, decided 2026-10-10).
 - Quality bar: "no crashes, ever". Use the Hierarchy of Defect Controls ladder
   (hierarchy-of-defect-controls plugin); every safety measure must be Engineer rung or
   better (Eliminate > Substitute > Engineer). Name the rung when proposing a control.

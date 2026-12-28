@@ -29,10 +29,10 @@ fails() { # fails REASON COMMAND...
 
 ok "it says which build it is" test "$("$bundle" --version)" = "quoin $build"
 ok "nothing else is left" only "$build"
-for name in quoin-next quoin-serve quoin-appimage; do ok "$name is there" test -x "$all/$build/$name"; done
-before=$(stat -c %i "$all/$build/quoin-next")
-ok "it is given what was asked" fails "usage: quoin-next" "$bundle" --nonsense
-ok "it unpacks once" test "$(stat -c %i "$all/$build/quoin-next")" = "$before"
+for name in quoin quoin-serve quoin-inspect; do ok "$name is there" test -x "$all/$build/$name"; done
+before=$(stat -c %i "$all/$build/quoin")
+ok "it is given what was asked" fails "usage: quoin" "$bundle" --nonsense
+ok "it unpacks once" test "$(stat -c %i "$all/$build/quoin")" = "$before"
 
 rm -rf "$all"
 starts=()
@@ -43,10 +43,10 @@ ok "which leave one" only "$build"
 rm -rf "$all"
 mkdir -p "$all"/{aaaaaaaaaaaa,bbbbbbbbbbbb,cccccccccccc,mine}
 # Bash waits by itself for what never comes; sleep may be one program with others, which goes by its name.
-cp "$(type -P bash)" "$all/bbbbbbbbbbbb/quoin-next"
+cp "$(type -P bash)" "$all/bbbbbbbbbbbb/quoin"
 mkfifo "$work/never"
 # shellcheck disable=SC2016 # for the other bash
-"$all/bbbbbbbbbbbb/quoin-next" -c 'read -r -t 300 <> "$0"' "$work/never" &
+"$all/bbbbbbbbbbbb/quoin" -c 'read -r -t 300 <> "$0"' "$work/never" &
 sleeper=$!
 for _ in {1..100}; do
   if [[ $(readlink "/proc/$sleeper/exe") == "$all/"* ]]; then break; fi

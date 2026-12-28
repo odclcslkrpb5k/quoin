@@ -1,5 +1,13 @@
-//! The wire protocol from the outside, for `tests/programs/proto.py`. The same lines as
-//! tests/proto-driver.c, which explains them. Never installed.
+//! The wire protocol from the outside, for `tests/programs/proto.py`. Never installed.
+//!
+//! ```text
+//! greeting HEX   ->  "is VERSION BUILD BYTES", "incomplete" or "other"
+//! frames HEX     ->  for each frame "refused", or what was understood, encoded again (hex);
+//!                    then "malformed", "partial" or "end"
+//! ```
+//!
+//! What a decoder takes but nobody uses is left out of the encoding: the session of a job that reads
+//! nothing here, an upload's token elsewhere, flags of a scan that mean nothing there.
 
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Write as _, stdin, stdout};

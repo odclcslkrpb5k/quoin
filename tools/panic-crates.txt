@@ -1,7 +1,7 @@
 # The crates that read outside data, and the programs they are in: panic-sites (AD-2).
 formats
 squashfs
-helper bin=quoin-appimage
+helper bin=quoin-inspect
 base
 fs
 logic
@@ -14,5 +14,5 @@ watch
 peer
 client
 serve bin=quoin-serve
-app bin=quoin-next
+app bin=quoin
 # not listed: fs-driver, a program for the tests alone

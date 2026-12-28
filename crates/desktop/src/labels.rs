@@ -1,5 +1,5 @@
 //! `AppImage`s' own names and icons, found in the background. A program of its own reads them
-//! (quoin-appimage), which can do nothing but that, and its answers are kept: a file is read again
+//! (quoin-inspect), which can do nothing but that, and its answers are kept: a file is read again
 //! only once it has changed, or when another Quoin comes, which may read more of it. Until an answer
 //! comes, and whenever there is none, the file's own name and the usual icon are right.
 

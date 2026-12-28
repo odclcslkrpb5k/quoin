@@ -6,33 +6,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: quoin-build:compose
-    network_mode: none
-    user: "${QUOIN_UID:?run through ./build}:${QUOIN_GID:?run through ./build}"
-    environment:
-      HOME: /tmp
-      GBK_VERSION: "${GBK_VERSION:?run through ./build}"
-    # What runs in here can't change the source, the scripts the host runs, or .git: building
-    # runs other people's code (build scripts, macros). Only out/ is writable.
-    volumes:
-      - .:/src:ro
-      - ./out:/src/out
-  check:
-    <<: *build
-    command: ["check"]
-  # `./build format` alone rewrites sources. It runs clang-format and nothing else.
-  format:
-    <<: *build
-    volumes:
-      - .:/src
-    command: ["format"]
-  # The Rust under crates/ (docs/rust-plan.md): an image of its own, the same rules.
-  rust: &rust
-    build:
-      context: .
-      dockerfile: Dockerfile.rust
       target: gate
-    image: quoin-rust:compose
+    image: quoin-build:compose
     init: true
     network_mode: none
     user: "${QUOIN_UID:?run through ./build}:${QUOIN_GID:?run through ./build}"
@@ -51,25 +26,25 @@ services:
     tmpfs:
       - /disks/stick:mode=1777
       - /disks/data/mine/theirs:mode=1777
-    command: ["tools/rust-gate"]
+    command: ["tools/gate"]
   # Fuzzes the readers of strangers' files. An image on top of the other one.
-  rust-fuzz:
-    <<: *rust
+  fuzz:
+    <<: *build
     build:
       context: .
-      dockerfile: Dockerfile.rust
+      dockerfile: Dockerfile
       target: fuzz
-    image: quoin-rust-fuzz:compose
+    image: quoin-fuzz:compose
     command: ["tools/rust-fuzz"]
   # Runs rustfmt and nothing else: no package's code.
-  rust-format:
-    <<: *rust
+  format:
+    <<: *build
     volumes:
       - .:/src
     command: ["bash", "-c", "cargo fmt --all && cargo fmt --manifest-path fuzz/Cargo.toml"]
   # Known vulnerabilities and withdrawn versions, looked up now: the one with the network.
-  rust-advisories:
-    <<: *rust
+  advisories:
+    <<: *build
     network_mode: bridge
     environment:
       HOME: /tmp

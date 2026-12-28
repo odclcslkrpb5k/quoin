@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """What Quoin decides without asking the system, judged from outside: $LOGIC_DRIVER answers questions
-(tests/logic-driver.c says which). Two judges, as for the protocol (proto.py):
+(crates/fs-driver/src/bin/logic-driver.rs says which). Two judges, as for the protocol (proto.py):
 
 - tests/golden/logic.txt: questions with the C version's answers. It outlives the C.
 - $LOGIC_REFEREE, if set: the other version, on SECONDS_EACH seconds of new random questions, and on
   every letter there is.
 
-`logic.py --write` writes the golden file (from the C driver)."""
+`logic.py --write` writes the golden file (from $LOGIC_DRIVER)."""
 import os
 import random
 import re

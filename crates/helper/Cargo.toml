@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "quoin-appimage"
+name = "quoin-inspect"
 path = "src/main.rs"
 
 [dependencies]

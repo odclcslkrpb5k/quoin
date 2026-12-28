@@ -1,7 +1,34 @@
-//! File operations from the command line, for `tests/programs/fileops.py`, which judges the C version
-//! by the same tests. `tests/fileops-driver.c` says how it is spoken to: the same arguments, the same
-//! lines. One option more: `--plain-rename` acts as if the filesystem didn't know
-//! `RENAME_NOREPLACE`, like NFS. Never installed.
+//! File operations from the command line, for `tests/programs/fileops.py`. Never installed.
+//!
+//! ```text
+//! fileops-driver [--other-disk] [--flush-fails] [--plain-rename] [--step] COMMAND ARGUMENT...
+//!   copy|move DEST SOURCE...     trash|delete SOURCE...
+//!   upload TARGET EDITED [BASE]  BASE: as TOKEN below; without it, the target as it is now
+//!   rename PATH NAME             create file|folder DIR NAME
+//!   executable on|off PATH...    permissions OCTAL PATH
+//!   info PATH                    free-name DIR NAME      numbered-name NAME N
+//!   errors                       each errno, with the kind of error it is
+//! ```
+//!
+//! `--other-disk`: moves act as if the destination were on another disk. `--flush-fails`: making a copy
+//! durable fails. `--plain-rename`: as if the filesystem didn't know `RENAME_NOREPLACE`, like NFS.
+//! `--step`: also ask at every progress report.
+//!
+//! Lines out: a word, then fields, separated by tabs, each escaped as in C. A line that ends in "?"
+//! waits for an answer, one line: the test may change files before it answers.
+//!
+//! ```text
+//! conflict? SOURCE DEST file|folder       replace|skip|both|cancel, or "all " and one
+//! error? PATH CODE MESSAGE                skip|cancel
+//! untrashable? PATH                       delete|keep
+//! progress? DONE TOTAL PATH               go|cancel
+//! upload? TARGET changed|linked           replace|skip|both|cancel
+//! created NAME      value NAME VALUE      token TOKEN      flushes N
+//! ok, or failed CODE MESSAGE              always the last line
+//! ```
+//!
+//! CODE is the name of the kind of error, or "other". Exit status 0 when the last line was printed,
+//! whatever it says; 2: bad arguments or answers.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, Write};

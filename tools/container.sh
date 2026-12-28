@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a command in the Rust image (Dockerfile.rust). Invoked through ./build on the host.
+# Runs a command in the build image. Invoked through ./build on the host.
 {
 set -euo pipefail
 cd /src
@@ -8,7 +8,7 @@ cd /src
 if [[ "$*" != "bash -c cargo fmt --all && cargo fmt --manifest-path fuzz/Cargo.toml" ]]; then
   for place in . .git tools crates; do
     if [[ -w $place ]]; then
-      printf 'rust-container: /src/%s is writable; only .cache may be (compose.yaml)\n' "$place" >&2
+      printf 'container: /src/%s is writable; only .cache may be (compose.yaml)\n' "$place" >&2
       exit 1
     fi
   done

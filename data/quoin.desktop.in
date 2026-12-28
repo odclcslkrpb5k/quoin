@@ -9,6 +9,6 @@ TryExec=@BIN@
 Exec=@BIN@ %f
 Terminal=false
 StartupNotify=true
-Categories=System;FileTools;FileManager;GTK;
+Categories=System;FileTools;FileManager;
 MimeType=inode/directory;
 Keywords=folder;files;explorer;

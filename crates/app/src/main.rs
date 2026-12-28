@@ -1,9 +1,9 @@
-//! `quoin-next`: Quoin in Rust, beside the C version until it takes its place.
+//! `quoin`: the file manager.
 //!
 //! ```text
-//! quoin-next [FOLDER]
-//! quoin-next --select PATH...   (each in a window on its folder)
-//! quoin-next --version
+//! quoin [FOLDER]
+//! quoin --select PATH...   (each in a window on its folder)
+//! quoin --version
 //! ```
 
 use std::ffi::OsString;
@@ -55,8 +55,8 @@ fn starts(args: &[OsString], current: &Path) -> Result<Vec<Select>, String> {
         [folder] if !folder.as_encoded_bytes().starts_with(b"-") => {
             here.join(Path::new(folder)).map(one).ok_or_else(|| "that isn't a folder".to_owned())
         }
-        _ => Err("usage: quoin-next [FOLDER]\n       quoin-next --select PATH...   \
-                  (each in a window on its folder)\n       quoin-next --version"
+        _ => Err("usage: quoin [FOLDER]\n       quoin --select PATH...   \
+                  (each in a window on its folder)\n       quoin --version"
             .to_owned()),
     }
 }

@@ -11,6 +11,6 @@ target=x86_64-unknown-linux-gnu
 # Without --target, the flags would reach build scripts too.
 RUSTFLAGS='-C target-feature=+crt-static -C strip=symbols' \
   cargo build --package serve --release --locked --target "$target"
-tools/check-binary.sh "$CARGO_TARGET_DIR/$target/release/quoin-serve" none rust
+tools/check-binary.sh "$CARGO_TARGET_DIR/$target/release/quoin-serve" none
 exit
 }

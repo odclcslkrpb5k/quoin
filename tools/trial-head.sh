@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# quoin-next, build @BUILD@: Quoin in Rust, to try beside the installed Quoin. After this script comes an
+# quoin-next, build @BUILD@: the next Quoin, to try beside the installed one. After this script comes an
 # archive of its three programs, which only work together. The first start unpacks them into a folder of this
 # build alone, so no other build's are ever used, and a window that is open keeps its own.
 # Made by tools/trial-bundle.
@@ -19,13 +19,13 @@ unpack() {
     || die "this file is damaged, or was replaced just now. Start it again, or fetch it again."
   tar -xzf "$part/archive" -C "$part"
   rm "$part/archive"
-  for name in quoin-next quoin-serve quoin-appimage; do
+  for name in quoin quoin-serve quoin-inspect; do
     said=$("$part/$name" --version) || die "$name does not run on this machine"
     [[ $said == *" $build"* ]] || die "$name is of another build: $said"
   done
   sync "$part"/*
   # Whole or not at all. Another start may have been faster.
-  mv -T "$part" "$here" 2>/dev/null || [[ -x $here/quoin-next ]] || die "cannot write $here"
+  mv -T "$part" "$here" 2>/dev/null || [[ -x $here/quoin ]] || die "cannot write $here"
   trap - EXIT
   rm -rf "$part"
 }
@@ -45,11 +45,11 @@ all=${XDG_DATA_HOME:-$HOME/.local/share}/quoin-next
 here=$all/$build
 # In /proc and in the trap above, a name stands as it is.
 [[ $all == /* && $all != *[\'$'\n']* ]] || die "cannot keep its programs in $all"
-if [[ ! -x $here/quoin-next ]]; then
+if [[ ! -x $here/quoin ]]; then
   unpack
   tidy
 fi
 touch "$here"
-exec "$here/quoin-next" "$@"
+exec "$here/quoin" "$@"
 exit
 }

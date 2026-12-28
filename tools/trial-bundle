@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# trial-bundle BUILD NEXT SERVE APPIMAGE OUT: puts the three programs into one that runs by itself
+# trial-bundle BUILD NEXT SERVE INSPECT OUT: puts the three programs into one that runs by itself
 # (trial-head.sh), for the user's desktops: what takes builds there takes single programs.
 {
 set -euo pipefail
 cd "$(dirname "$0")/.."
-(($# == 5)) || { echo "usage: trial-bundle BUILD NEXT SERVE APPIMAGE OUT" >&2; exit 2; }
+(($# == 5)) || { echo "usage: trial-bundle BUILD NEXT SERVE INSPECT OUT" >&2; exit 2; }
 build=$1 out=$5
 [[ $build =~ ^[0-9a-f]{12}$ ]] || { echo "trial-bundle: not a build: $build" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/programs"
-install -m 755 "$2" "$work/programs/quoin-next"
+install -m 755 "$2" "$work/programs/quoin"
 install -m 755 "$3" "$work/programs/quoin-serve"
-install -m 755 "$4" "$work/programs/quoin-appimage"
-tar -C "$work/programs" --owner=0 --group=0 -czf "$work/archive" quoin-next quoin-serve quoin-appimage
+install -m 755 "$4" "$work/programs/quoin-inspect"
+tar -C "$work/programs" --owner=0 --group=0 -czf "$work/archive" quoin quoin-serve quoin-inspect
 size=$(stat -c %s "$work/archive")
 sum=$(sha256sum < "$work/archive")
 sed -e "s/@BUILD@/$build/" -e "s/@SIZE@/$size/" -e "s/@SUM@/${sum%% *}/" tools/trial-head.sh > "$work/whole"

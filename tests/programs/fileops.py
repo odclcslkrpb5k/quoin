@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""File operations judged from outside, through $FILEOPS_DRIVER (tests/fileops-driver.c says how
-it is spoken to), in whatever language that is written. The driver waits at every question, so
+"""File operations judged from outside, through $FILEOPS_DRIVER (crates/fs-driver/src/main.rs says
+how it is spoken to), in whatever language that is written. The driver waits at every question, so
 a test changes files in the middle of an operation simply by doing it before answering.
 Prints TAP."""
 
@@ -16,7 +16,6 @@ import threading
 import time
 
 DRIVER = os.environ["FILEOPS_DRIVER"]
-ONLY_RUST = "ONLY_RUST" in os.environ       # with what the C version doesn't do any more
 ALWAYS = os.environ.get("FILEOPS_OPTIONS", "").split()       # for the driver, in every test
 SECONDS = 60
 SESSION = tempfile.mkdtemp(prefix="quoin-fileops-")
@@ -602,8 +601,6 @@ def test_a_replaced_copy_is_nobodys_first():
 
 
 def test_a_file_is_not_its_other_name():
-    if not ONLY_RUST:
-        return
     a = make("h/a", "A")
     os.link(a, at("h/b"))
     make("h/sub/")
@@ -632,8 +629,6 @@ def disks():
 
 def test_what_is_mounted():
     """A folder seen in two places, a part of it in a third, and a disk in a folder."""
-    if not ONLY_RUST:
-        return
     disks()
     make("/disks/data/A/f", "F")
     for kind in ("copy", "move"):
@@ -652,8 +647,6 @@ def test_what_is_mounted():
 
 def test_trash_of_other_disks():
     """In a folder of the user's own at the top of the disk, which other programs find, too."""
-    if not ONLY_RUST:
-        return
     disks()
     stick, uid = "/disks/stick", os.geteuid()
     own, shared = f"{stick}/.Trash-{uid}", f"{stick}/.Trash"
@@ -726,15 +719,14 @@ def test_a_folder_is_not_a_file():
 def test_a_copy_of_somebody_elses():
     """It is the user's own, so it mustn't run as whoever owned the first one."""
     make("o/")
-    # The C version leaves setuid on a copy that is the user's: a fault of its own, gone with it.
-    for path in ("/etc/passwd", "/usr/bin/su") if ONLY_RUST else ("/etc/passwd",):
+    for path in ("/etc/passwd", "/usr/bin/su"):
         first = os.stat(path)
         check(first.st_uid != os.geteuid(), path, "is the user's own")
         works("copy", at("o"), path)
         there = os.stat(at("o/" + os.path.basename(path)))
         same("owner", there.st_uid, os.geteuid())
         same("mode", oct(stat.S_IMODE(there.st_mode)), oct(stat.S_IMODE(first.st_mode) & 0o777))
-    check(not ONLY_RUST or first.st_mode & stat.S_ISUID, "su isn't setuid here: nothing was tried")
+    check(first.st_mode & stat.S_ISUID, "su isn't setuid here: nothing was tried")
 
 
 def test_create():

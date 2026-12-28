@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes .cache/licences.txt: the notices of every package in quoin-appimage and quoin-serve, which their
+"""Writes .cache/licences.txt: the notices of every package in the three programs, which their
 licences want passed on with them, and those of the C library that quoin-serve contains. Fails for a
 package that comes without any."""
 
@@ -18,17 +18,17 @@ def cargo(*args):
 
 packages = {(p["name"], p["version"]): p
             for p in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]}
-tree = cargo("tree", "--locked", "-p", "helper", "-p", "serve", "-e", "normal", "--prefix", "none", "--no-dedupe",
+tree = cargo("tree", "--locked", "-p", "app", "-p", "helper", "-p", "serve", "-e", "normal", "--prefix", "none", "--no-dedupe",
              "--format", "{p}")
 shipped = sorted({(line.split()[0], line.split()[1].removeprefix("v")) for line in tree.splitlines() if line})
-parts = ["quoin-appimage and quoin-serve contain the Rust standard library (MIT or Apache-2.0) and packages\n"
+parts = ["quoin, quoin-inspect and quoin-serve contain the Rust standard library (MIT or Apache-2.0) and packages\n"
          "from the list below. quoin-serve also contains the GNU C library, whose licences come last: it is\n"
          "Ubuntu 26.04's, unchanged. To use another, install that and build quoin-serve again, from the\n"
          "source: https://github.com/odclcslkrpb5k/quoin, tools/static-server.\n"]
 bare = []
 for key in shipped:
     package = packages[key]
-    if not package["source"] or (package["repository"] or "").startswith(OURS):
+    if not package["source"] or OURS in package["source"] or (package["repository"] or "").startswith(OURS):
         continue
     folder = pathlib.Path(package["manifest_path"]).parent
     files = sorted(f for f in folder.iterdir() if f.is_file() and f.name.upper().startswith(NAMES))

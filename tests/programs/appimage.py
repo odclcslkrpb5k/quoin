@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""quoin-appimage judged from outside: whatever $QUOIN_APPIMAGE is, in whatever language.
+"""quoin-inspect judged from outside: whatever $QUOIN_INSPECT is, in whatever language.
 
 Only what the program prints, its exit status and its time count. Every AppImage is made here:
 a copy of /bin/true marked as one, with an image by mksquashfs after it. Prints TAP.
@@ -15,11 +15,11 @@ import sys
 import tempfile
 import zlib
 
-PROGRAM = os.environ["QUOIN_APPIMAGE"]
+PROGRAM = os.environ["QUOIN_INSPECT"]
 MAGIC = b"QUOIN-APPIMAGE 1\n"
 ICON_MAX = 256
 SECONDS = 20    # one run: the program gives itself 10 s of processor time
-TOP = tempfile.mkdtemp(prefix="quoin-appimage-")
+TOP = tempfile.mkdtemp(prefix="quoin-inspect-")
 RED, CLEAR = (255, 0, 0, 255), (0, 0, 0, 0)
 
 
@@ -162,7 +162,7 @@ def red_corner(what, got, size=48):
 def test_arguments():
     version = run("--version")
     same("--version status", version.returncode, 0)
-    check(re.fullmatch(rb"quoin-appimage [0-9a-z-]+\n", version.stdout), version.stdout)
+    check(re.fullmatch(rb"quoin-inspect [0-9a-z-]+\n", version.stdout), version.stdout)
     for args in ([], ["x"], ["x", "0"], ["x", str(ICON_MAX + 1)], ["x", "-1"], ["x", "4x"],
                  ["x", ""], ["x", "48", "y"]):
         done = run(*args)

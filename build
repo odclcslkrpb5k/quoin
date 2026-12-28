@@ -1,21 +1,15 @@
 #!/usr/bin/env bash
 # Host entry point. Everything real happens inside the Docker build image.
 #
-#   ./build check     every check: sanitizer tests, analyzers, fuzzing, hardened build + tests
-#   ./build debug     sanitizer (ASan+UBSan) build + tests
-#   ./build analyze   GCC -fanalyzer build (any finding fails)
-#   ./build fuzz [s]  libFuzzer every target for s seconds each (default 60)
-#   ./build rust      every check of the Rust under crates/ (check and release run it first)
+#   ./build check     every check, then fuzzing for 20 s a target
 #   ./build prove [plant...]
 #                     plant each bug in tools/plants.txt and see its check refuse it
 #   ./build advisories
-#                     known vulnerabilities in the Rust packages (needs the network)
-#   ./build rust-shell
-#   ./build fuzz-rust [seconds]    fuzz the Rust readers of strangers' files (check: 20 s each)
-#   ./build bench     scan/sort/memory benchmark (release build, real filesystem)
-#   ./build format    rewrite the sources with clang-format and rustfmt (check refuses unformatted ones)
+#                     known vulnerabilities in the packages (needs the network)
+#   ./build fuzz [s]  fuzz the readers of strangers' files for s seconds each (default 60)
+#   ./build format    rewrite the sources with rustfmt (check refuses unformatted ones)
 #   ./build release   check, on a clean tree (the embedded git hash identifies the
-#                     source), then marks the hardened binary as releasable.
+#                     source), then marks what it built as releasable.
 #   ./build install [prefix]
 #                     install the release binary + .desktop file (default prefix ~/.local);
 #                     runs `release` first unless it already passed for this exact commit.
@@ -61,9 +55,9 @@ staged_release() {
     echo "$cmd: working tree is dirty; commit first so the hash means something." >&2
     exit 1
   fi
-  local hash bin=$root/out/release/src/quoin rust=$root/out/rust/target
-  local serve=$rust/x86_64-unknown-linux-gnu/release/quoin-serve
-  local helper=$rust/release/quoin-appimage notices=$root/out/rust/licences.txt
+  local hash programs=$root/out/rust/target notices=$root/out/rust/licences.txt
+  local serve=$programs/x86_64-unknown-linux-gnu/release/quoin-serve
+  local bin=$programs/release/quoin helper=$programs/release/quoin-inspect
   local stamp=$root/out/release/released
   hash=$(git -C "$root" rev-parse --short=12 HEAD)
   if [[ ! -f $stamp || $(<"$stamp") != "$hash" ]]; then
@@ -76,21 +70,17 @@ staged_release() {
     echo "$cmd: the release gate hasn't passed for $hash" >&2
     exit 1
   fi
-  # Belt and braces: the binary itself must say it is this commit.
-  # The C one is asked in the image: the machine that builds needs no GTK of its own.
-  build_image >&2
-  local said
-  said=$("${compose[@]}" run --rm -T build version)
-  if [[ $said != "quoin $hash" ]]; then
-    echo "$cmd: $bin reports '$said', expected 'quoin $hash'" >&2
+  # Belt and braces: the programs themselves must say they are this commit.
+  if [[ $("$bin" --version) != "quoin $hash" ]]; then
+    echo "$cmd: $bin reports '$("$bin" --version)', expected quoin $hash" >&2
     exit 1
   fi
   if [[ $("$serve" --version) != "quoin-serve $hash "* ]]; then
     echo "$cmd: $serve reports '$("$serve" --version)', expected quoin-serve $hash" >&2
     exit 1
   fi
-  if [[ $("$helper" --version) != "quoin-appimage $hash" ]]; then
-    echo "$cmd: $helper reports '$("$helper" --version)', expected quoin-appimage $hash" >&2
+  if [[ $("$helper" --version) != "quoin-inspect $hash" ]]; then
+    echo "$cmd: $helper reports '$("$helper" --version)', expected quoin-inspect $hash" >&2
     exit 1
   fi
   local dist=$root/out/dist/$hash
@@ -98,8 +88,8 @@ staged_release() {
   mkdir -p "$dist"
   cp "$bin" "$serve" "$helper" "$root/data/quoin.desktop.in" "$root/data/icons/$icon" "$dist/"
   cp "$notices" "$dist/third-party-licences.txt"
-  (cd "$dist" && sha256sum quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" third-party-licences.txt > SHA256SUMS)
-  "${compose[@]}" run --rm -T build install-test "out/dist/$hash" >&2
+  (cd "$dist" && sha256sum quoin quoin-serve quoin-inspect quoin.desktop.in "$icon" third-party-licences.txt > SHA256SUMS)
+  "${compose[@]}" run --rm -T build tools/install-test "out/dist/$hash" >&2
   echo "$dist"
 }
 
@@ -110,10 +100,10 @@ install_release() {
   QUOIN_FROM=$dist QUOIN_PREFIX=${1:-$HOME/.local} "$root/install.sh"
 }
 
-# Quoin in Rust, for the user to try: fetch-builds, a project of its own beside this one, takes it to the
+# The next Quoin, for the user to try: fetch-builds, a project of its own beside this one, takes it to the
 # desktops. It takes single programs, so ours are put into one.
 share_trial() {
-  local dist hash trial=$root/out/dist/quoin-next next=$root/out/rust/target/release/quoin-next
+  local dist hash trial=$root/out/dist/quoin-next
   local share=${SHARE_BUILD:-$HOME/Projects/fetch-builds/share-build}
   if [[ ! -x $share ]]; then
     echo "trial: no $share" >&2
@@ -122,12 +112,12 @@ share_trial() {
   dist=$(staged_release)    # no `||` here: with one, what fails inside is passed over
   lock_out
   hash=$(git -C "$root" rev-parse --short=12 HEAD)
-  if [[ $dist != "$root/out/dist/$hash" || $("$next" --version) != "quoin $hash" ]]; then
-    echo "trial: $next is not of $hash" >&2
+  if [[ $dist != "$root/out/dist/$hash" ]]; then
+    echo "trial: $dist is not of $hash" >&2
     exit 1
   fi
-  "$root/tools/trial-bundle" "$hash" "$next" "$dist/quoin-serve" "$dist/quoin-appimage" "$trial"
-  "${compose[@]}" run --rm -T build trial-test "out/dist/quoin-next" "$hash"
+  "$root/tools/trial-bundle" "$hash" "$dist/quoin" "$dist/quoin-serve" "$dist/quoin-inspect" "$trial"
+  "${compose[@]}" run --rm -T build tools/trial-test "out/dist/quoin-next" "$hash"
   "$share" "$trial" "$hash"
 }
 
@@ -147,15 +137,15 @@ publish_release() {
     exit 1
   fi
   gh release create "$hash" --target "$full" --latest --title "Quoin $hash" \
-    --notes "Built from $full on Ubuntu 26.04 (x86_64), hardened release build; the full release gate (sanitizer tests, analyzer, fuzzing, hardened tests) passed.
+    --notes "Built from $full on Ubuntu 26.04 (x86_64), hardened release build; the full release gate (tests, analyzers, fuzzing) passed.
 
 Install or update: \`curl -fsSL https://raw.githubusercontent.com/odclcslkrpb5k/quoin/main/install.sh | bash\`" \
-    "$dist/quoin" "$dist/quoin-serve" "$dist/quoin-appimage" "$dist/quoin.desktop.in" \
+    "$dist/quoin" "$dist/quoin-serve" "$dist/quoin-inspect" "$dist/quoin.desktop.in" \
     "$dist/$icon" "$dist/third-party-licences.txt" "$dist/SHA256SUMS"
   # Check what was published rather than trusting it went through: every file there.
   local have
   have=$(gh release view "$hash" --json assets -q '.assets[].name')
-  for want in quoin quoin-serve quoin-appimage quoin.desktop.in "$icon" third-party-licences.txt SHA256SUMS; do
+  for want in quoin quoin-serve quoin-inspect quoin.desktop.in "$icon" third-party-licences.txt SHA256SUMS; do
     if ! grep -qxF "$want" <<<"$have"; then
       echo "publish: release $hash is missing $want" >&2
       exit 1
@@ -166,7 +156,7 @@ Install or update: \`curl -fsSL https://raw.githubusercontent.com/odclcslkrpb5k/
 }
 
 case "$cmd" in
-  check|debug|analyze|release|shell|fuzz|bench|format|rust|prove|advisories|rust-shell|fuzz-rust)
+  check|release|shell|fuzz|format|prove|advisories)
     # Left by a scripted edit that didn't apply (Claude's out/edit.py): the tree is half
     # changed, so nothing built from it means anything until that is sorted out.
     if [[ -e $root/out/EDIT-FAILED ]]; then
@@ -179,7 +169,7 @@ case "$cmd" in
   publish) publish_release; exit 0 ;;
   trial) share_trial; exit 0 ;;
   image) build_image; exit 0 ;;
-  *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 # One run at a time: they share out/, so two at once would judge each other's half-built files. The
@@ -200,12 +190,6 @@ fi
 
 GBK_VERSION=$version
 
-# The analyzers' baseline as committed at origin/main (as last fetched): the gate refuses a
-# count above it, so one commit can't raise the baseline and add the finding.
-mkdir -p "$root/out/analysis"
-git -C "$root" show origin/main:tools/analysis-baseline.txt > "$root/out/analysis/origin-baseline.txt" 2>/dev/null \
-  || printf '# origin/main has no baseline\n' > "$root/out/analysis/origin-baseline.txt"
-
 tty=()
 [[ -t 0 && -t 1 ]] || tty=(-T)
 
@@ -214,18 +198,19 @@ tty=()
 run=("${compose[@]}" run --build --quiet-build --rm "${tty[@]}")
 mkdir -p "$root/out/rust/disks/A/sub" "$root/out/rust/disks/mine/theirs" "$root/.cache"    # else docker makes them, as root
 case "$cmd" in
-  rust) exec "${run[@]}" rust ;;
-  prove) exec "${run[@]}" rust prove-checks "${@:2}" ;;
-  advisories) exec "${run[@]}" rust-advisories ;;
-  rust-shell) exec "${run[@]}" rust bash ;;
-  fuzz-rust) exec "${run[@]}" rust-fuzz tools/rust-fuzz "${@:2}" ;;
-  format) "${run[@]}" rust-format ;;
-  check|release)    # a failure ends this script here (set -e)
-    "${run[@]}" rust
-    "${run[@]}" rust-fuzz tools/rust-fuzz 20 ;;
+  shell) exec "${run[@]}" build bash ;;
+  prove) exec "${run[@]}" build prove-checks "${@:2}" ;;
+  advisories) exec "${run[@]}" advisories ;;
+  fuzz) exec "${run[@]}" fuzz tools/rust-fuzz "${@:2}" ;;
+  format) exec "${run[@]}" format ;;
 esac
-service=build
-[[ $cmd == check || $cmd == format ]] && service=$cmd
-args=("$@")
-[[ $service == "$cmd" ]] && args=()
-exec "${run[@]}" "$service" "${args[@]}"
+# check or release; a failure ends this script here (set -e).
+stamp=$root/out/release/released
+rm -f "$stamp"
+"${run[@]}" build
+"${run[@]}" fuzz tools/rust-fuzz 20
+if [[ $cmd == release ]]; then
+  mkdir -p "${stamp%/*}"
+  printf '%s\n' "$version" > "$stamp"
+  printf '\nreleasable: %s\n' "$version"
+fi

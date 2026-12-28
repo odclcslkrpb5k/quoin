@@ -1,5 +1,10 @@
-//! What `logic` decides, from the outside, for `tests/programs/logic.py`. The same lines as
-//! tests/logic-driver.c, which explains them. Never installed.
+//! What `logic` decides, from the outside, for `tests/programs/logic.py`. Never installed.
+//!
+//! ```text
+//! WHAT HEX HEX...  ->  "none", or "[word] [word]...", as `escape_ascii` writes bytes
+//! ```
+//!
+//! Places are typed as addresses: `/path` or `host:/path`.
 
 use std::cmp::Ordering;
 use std::ffi::{OsStr, OsString};

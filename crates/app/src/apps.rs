@@ -26,14 +26,14 @@ pub struct AppReader {
 }
 
 impl AppReader {
-    /// `QUOIN_APPIMAGE` replaces the quoin-appimage next to this program.
+    /// `QUOIN_INSPECT` replaces the quoin-inspect next to this program.
     #[must_use]
     pub fn from_env(build: &str) -> Self {
         let beside_us = || {
             let us = std::env::current_exe().unwrap_or_default();
-            us.with_file_name("quoin-appimage")
+            us.with_file_name("quoin-inspect")
         };
-        let path = std::env::var_os("QUOIN_APPIMAGE").map_or_else(beside_us, PathBuf::from);
+        let path = std::env::var_os("QUOIN_INSPECT").map_or_else(beside_us, PathBuf::from);
         Self { path, build: build.to_owned() }
     }
 }

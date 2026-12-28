@@ -23,7 +23,7 @@ change, looks up known vulnerabilities and refuses a release less than a week ol
 | `proptest` 1.12.0 | tests only | not shipped | 11 packages | the standard's starter uses it |
 
 **None of other people's has been read in full.** They decode strangers' files, so they run only in
-`quoin-appimage`, which by then can read that one file, write its answer and exit
+`quoin-inspect`, which by then can read that one file, write its answer and exit
 (`crates/helper/src/confine.rs`), in 512 MiB and 10 seconds. A squashfs image gets less: 8 MiB of
 history and 64 MiB of output.
 

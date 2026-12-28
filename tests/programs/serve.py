@@ -8,7 +8,7 @@ protocol's description. Three judges:
 
 - tests/golden/git.txt: words of git's, and what the C version made of them. It outlives the C.
 
-ONLY_RUST=1 adds what the C version never promised. Prints TAP.
+Prints TAP.
 `serve.py --write` writes the golden file (from $SERVE_REFEREE)."""
 
 import json
@@ -31,7 +31,6 @@ from proto import KINDS
 
 SERVE = os.environ["QUOIN_SERVE"]
 REFEREE = os.environ.get("SERVE_REFEREE")
-ONLY_RUST = os.environ.get("ONLY_RUST") == "1"
 NAME_OF = {number: kind for kind, number in KINDS.items()}
 SECONDS = 30
 SERVER_BIT = 1 << 63
@@ -334,8 +333,7 @@ def test_greeting():
     server = Server()
     version = subprocess.run([SERVE, "--version"], capture_output=True, text=True, check=True).stdout
     build = version.split()[1]
-    says = [f"quoin-serve {build} (protocol 4{language})\n" for language in (", Rust", "")]
-    check(version in says[:1 if ONLY_RUST else 2], "version:", version)
+    same("version", version, f"quoin-serve {build} (protocol 4, Rust)\n")
     same("greeting", server.greeting, f"QUOIN-SERVE 4 {build}".encode())
     kind, payload = server.answer(0)
     same("first", kind, "hello")
@@ -622,8 +620,8 @@ def test_goes_away():
         folder = make(f"{how}/")
         make(f"{how}/from/big", bytes(5 * WINDOW))
         make(f"{how}/into/")
-        # The C version leaves one behind that doesn't want to end.
-        stays = "trap '' TERM; " if ONLY_RUST else ""
+        # Even one that doesn't want to end.
+        stays = "trap '' TERM; "
         server.start(job("run", folder, command=("sh", "-c", stays + "echo $$ > pid; sleep 60 & wait")), folder)
         copying = server.start(job("copy", at(f"{how}/into"), 7), at(f"{how}/from/big"))
         started = []
@@ -638,11 +636,9 @@ def test_goes_away():
         pid = int(content(at(f"{how}/pid")))
         if how == "closed":
             same("status", server.finish(), 0)
-        elif ONLY_RUST:
+        else:
             server.send(3, "done")
             same("status", server.ended(), 3)
-        else:
-            server.finish()
         same("left over", os.listdir(at(f"{how}/into")), [])
         check(not alive(pid), "what it ran is still running")
         del copying
@@ -1011,9 +1007,8 @@ def test_same_answers():
 def main():
     global root
     tests = [test_greeting, test_shell, test_misunderstood, test_busy, test_sessions, test_window_reads,
-             test_copy_from_the_window, test_lying_window, test_questions, test_run, test_goes_away, test_idle, test_golden_git]
-    if ONLY_RUST:
-        tests += [test_slow_window, test_few_files, test_old_kernel]
+             test_copy_from_the_window, test_lying_window, test_questions, test_run, test_goes_away, test_idle, test_golden_git,
+             test_slow_window, test_few_files, test_old_kernel]
     if REFEREE:
         tests += [test_same_answers, test_same_git]
     tests = [t for t in tests if t.__name__.removeprefix("test_").replace("_", "-") in sys.argv[1:] or not sys.argv[1:]]

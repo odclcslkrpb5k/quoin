@@ -1,6 +1,6 @@
 # Reviews of the Paranoid standard's tools
 
-Nothing is adopted blindly (AD-7): read a tool before its commit is pinned in `Dockerfile.rust`, and
+Nothing is adopted blindly (AD-7): read a tool before its commit is pinned in `Dockerfile`, and
 the whole change before the pin moves. One section per commit, newest first. A flaw is reported to
 the standard and corrected there; the pin waits.
 

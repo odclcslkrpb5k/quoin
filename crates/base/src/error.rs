@@ -3,7 +3,7 @@
 use std::fmt;
 
 /// Kinds of failure. The numbers and names are those of `GLib`'s `GIOErrorEnum`, because the protocol
-/// between two Quoins sends the number, and either end may be the C version.
+/// between two Quoins sends the number, and either end may be an older one, in C.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Failed,

@@ -1,10 +1,10 @@
-//! `quoin-appimage`: reads an `AppImage`'s name, version and icon for Quoin's Icons view, in a
+//! `quoin-inspect`: reads an `AppImage`'s name, version and icon for Quoin's Icons view, in a
 //! process of its own. It never runs the `AppImage`, and once it has opened the file it can only
 //! read that, write its answer and exit: the kernel kills it for anything else ([`confine`]).
 //!
 //! ```text
-//! quoin-appimage PATH SIZE    describe PATH on stdout, its icon at most SIZE px square
-//! quoin-appimage --version
+//! quoin-inspect PATH SIZE    describe PATH on stdout, its icon at most SIZE px square
+//! quoin-inspect --version
 //! ```
 //!
 //! The answer, to Quoin on the same machine: `QUOIN-APPIMAGE 1\n`, then u32 little-endian lengths
@@ -24,9 +24,9 @@ use std::process::ExitCode;
 use formats::{appimage, picture};
 use squashfs::ReadAt;
 
-/// What the answer starts with: src/appimage-out.h, `GBK_APPIMAGE_OUT_MAGIC`.
+/// What the answer starts with.
 const MAGIC: &[u8] = b"QUOIN-APPIMAGE 1\n";
-/// The largest icon given, in pixels either way: `GBK_APPIMAGE_OUT_ICON_MAX`.
+/// The largest icon given, in pixels either way.
 const SIDE_MAX: u32 = 256;
 
 #[derive(Debug)]
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [only] if only == "--version" => {
             let version = option_env!("GBK_VERSION").unwrap_or("unset");
-            match writeln!(io::stdout(), "quoin-appimage {version}") {
+            match writeln!(io::stdout(), "quoin-inspect {version}") {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(_gone) => ExitCode::FAILURE,
             }
@@ -56,12 +56,12 @@ fn main() -> ExitCode {
         [path, side] if let Some(side) = parse_side(side) => match describe(path, side) {
             Ok(()) => ExitCode::SUCCESS,
             Err(why) => {
-                say(&format!("quoin-appimage: {why}"));
+                say(&format!("quoin-inspect: {why}"));
                 ExitCode::FAILURE
             }
         },
         _ => {
-            say(&format!("usage: quoin-appimage PATH SIZE (1 to {SIDE_MAX})"));
+            say(&format!("usage: quoin-inspect PATH SIZE (1 to {SIDE_MAX})"));
             ExitCode::from(2)
         }
     }

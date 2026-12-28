@@ -35,7 +35,7 @@ main() {
   if [[ -n ${QUOIN_FROM:-} ]]; then
     src=$QUOIN_FROM
   else
-    # Release binaries are built on Ubuntu 26.04 (x86_64) against its GTK and GLib.
+    # Release binaries are built on Ubuntu 26.04 (x86_64): they need its C library.
     [[ $(uname -m) == x86_64 ]] || die "release binaries are x86_64 only (this is $(uname -m))"
     if [[ -z ${QUOIN_ANY_OS:-} ]]; then
       local id="" ver=""

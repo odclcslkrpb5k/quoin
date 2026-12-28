@@ -1,6 +1,6 @@
 # Quoin: port from C and GTK 3 to Rust and Paranoid UI
 
-Approved by the user, 2026-12-22. Red-teamed the same day by four reviewers; what that changed is
+**R0 to R5 are done: the switch was made on 2026-12-27. R6 is what is left.** Approved by the user, 2026-12-22. Red-teamed the same day by four reviewers; what that changed is
 marked **[RT]** and listed at the end. Progress and lessons: `docs/claude-notes.md`,
 `docs/rust-migration.md`.
 
