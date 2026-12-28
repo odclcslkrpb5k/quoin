@@ -1077,3 +1077,7 @@ Left for the day itself: README.md, CLAUDE.md, install.sh's text, docs that name
 MOUNT TEST NEVER RAN (found 2026-12-27): fileops.py what-is-mounted wanted `unshare`, which the container forbids, printed "not checked" and passed. Quoin
 was right all along. Now compose.yaml mounts the disks (/disks, tests/programs/fstab) and the test FAILS without them; other disks' trash is tested there
 too. Running fileops.py by hand needs those mounts: use the `rust` service. Don't write tests that pass over themselves.
+MUTANTS, RESULT (2026-12-27): client+peer 681 planted, fs 548; no bug of Quoin's found, but gaps in the tests, now closed where a miss could hurt.
+Left on purpose: in fs 60, of which the only one that could lose anything is copy.rs `settle` -> Ok (needs a real network drive; the rule for which
+drives need it is tested); the rest are `|` for `^` with distinct bits (the same), depth limits off by one, names that differ in case only on FAT.
+In peer+client: timing, exact size limits, clean-up after a crash. The peer+client ones left were read, not each proven harmless.
