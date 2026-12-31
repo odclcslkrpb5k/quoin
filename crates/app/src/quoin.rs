@@ -961,6 +961,10 @@ impl Quoin {
             },
             Command::Up => self.go(program, id, &here.parent(), &Going::On),
             Command::Home => self.go_home(program, id, None),
+            Command::HomeHere => match Place::here(&self.setup.folders.home) {
+                Some(home) => self.go(program, id, &home, &Going::On),
+                None => Ok(()),
+            },
             Command::Location => match (self.windows.get_mut(&id), program.window(id)) {
                 (Some(window), Some(ui)) => window.start_typing(ui),
                 _ => Ok(()),

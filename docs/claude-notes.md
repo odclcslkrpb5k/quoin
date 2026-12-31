@@ -349,7 +349,8 @@ GUI (libgbk-gui; tests under Xvfb started by in-container.sh, is_parallel:false)
   reach the end (user bug 2026-10-12). Overlay scrolling OFF for the view's scroller (an
   overlay bar covered the bottom row). Width cache keyed by slot+gen is per MODEL: cleared
   in gbk_view_set_model (stale widths truncated "movies" to "m…s"). All mutation-checked.
-- Alt+Home = home folder (win.home).
+- Alt+Home = home folder (win.home), of the machine that is looked at. Alt+H = the user's own on this machine, always
+  (user, 2026-12-30).
 - Status bar right-click (user, 2026-10-12) = the active tab's background menu. Status bar
   is wrapped in a GtkEventBox (visible window, so tests can target its GdkWindow). Every
   context menu is now destroyed with its TAB too (KEY_BROWSER is borrowed; the status bar

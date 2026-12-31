@@ -1089,6 +1089,14 @@ fn another_machines_home_is_waited_for() {
     // Home is that machine's.
     desk.key(id, Key::Home, ALT);
     assert_eq!(desk.seen(id).place, there("/home/other"));
+    // And this is always the one here; Caps Lock makes no difference.
+    let here = Place::here(&desk.root.join("home")).expect("a place");
+    for letter in ['h', 'H'] {
+        desk.key(id, Key::Char(letter), ALT);
+        assert_eq!(desk.seen(id).place, here);
+        desk.key(id, Key::Left, ALT);
+        assert_eq!(desk.seen(id).place, there("/home/other"), "one can go back");
+    }
 }
 
 #[test]

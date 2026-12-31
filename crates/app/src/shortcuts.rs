@@ -12,6 +12,8 @@ pub enum Command {
     Up,
     /// To the home folder, of the machine that is being looked at.
     Home,
+    /// To the user's own home folder on this machine, whatever is being looked at.
+    HomeHere,
     /// Lets a place be typed.
     Location,
     ToggleHidden,
@@ -78,6 +80,7 @@ pub fn shortcut(key: Key, held: Modifiers) -> Option<Command> {
         (false, true, false) if key == Key::Right => Some(Command::Forward),
         (false, true, false) if key == Key::Up => Some(Command::Up),
         (false, true, false) if key == Key::Home => Some(Command::Home),
+        (false, true, false) if letter == 'h' => Some(Command::HomeHere),
         (false, false, false) if key == Key::F(4) => Some(Command::Terminal),
         (false, false, false) if key == Key::F(2) => Some(Command::Rename),
         (false, false, false) if key == Key::Delete => Some(Command::Trash),

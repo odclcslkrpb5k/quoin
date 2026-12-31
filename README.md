@@ -185,7 +185,8 @@ Your configuration stays as it is. That release needs GTK 3, which Ubuntu's desk
 | Typing | Jump to the first name starting with what you typed |
 | Enter | Open |
 | Alt+Left / Alt+Right / Alt+Up | Back / forward / parent folder |
-| Alt+Home | Home folder |
+| Alt+H | Your home folder on this computer |
+| Alt+Home | Home folder of the machine you are looking at |
 | Mouse back / forward buttons | Back / forward |
 | Ctrl+H | Show or hide hidden files |
 | Ctrl+1 / Ctrl+3 | Icons view / Compact view, for this folder |
