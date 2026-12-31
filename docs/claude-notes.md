@@ -1105,3 +1105,4 @@ TOOLKIT 69ec038 (2026-12-30), codecs f985168, dbus as before: read whole for dra
 New for us: DragEnd::Nowhere, Program::drag_ended with a moment. skrifa and 15 packages with it are gone.
 TRIED WITH A MOUSE (2026-12-30): two processes under Xvfb and xfwm4, xdotool: into the other window's body and bar, Escape, own bar, own body, desktop. All as meant. A new window
 keeps to where the window manager puts it, not to the pointer.
+PUBLISHED c940186cdc1c (2026-12-30) with the tabs; the user tried them on a real desktop the same day: as expected.
