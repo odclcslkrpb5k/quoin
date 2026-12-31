@@ -238,7 +238,7 @@ impl Quoin {
         let at = self.drags.iter().position(|out| Arc::ptr_eq(&out.dragged, dragged));
         let Some(out) = at.map(|at| self.drags.swap_remove(at)) else { return Ok(()) };
         let is_taken = match end {
-            DragEnd::Cancelled | DragEnd::Refused => false,
+            DragEnd::Cancelled | DragEnd::Nowhere | DragEnd::Refused => false,
             DragEnd::Dropped(_) => true,
             DragEnd::Lost { given } => given,
         };

@@ -7,8 +7,8 @@ use std::path::Path;
 use libfuzzer_sys::fuzz_target;
 use logic::{
     Address, AppAbout, Command, Config, KeyFile, Place, Placeholder, TypeTableBuilder, Views,
-    clip_url, format_gnome, format_places, name_for_url, natural_compare, natural_start,
-    parse_gnome, parse_places, parse_selects, sort_key,
+    clip_url, format_gnome, format_moved_tab, format_places, name_for_url, natural_compare,
+    natural_start, parse_gnome, parse_moved_tab, parse_places, parse_selects, sort_key,
 };
 
 const ALL: [Placeholder; 4] =
@@ -27,6 +27,9 @@ fuzz_target!(|data: &[u8]| {
         1 => {
             let clip = parse_places(data);
             assert_eq!(parse_places(format_places(&clip).as_bytes()), clip);
+            if let Some(tab) = parse_moved_tab(data) {
+                assert_eq!(parse_moved_tab(format_moved_tab(&tab).as_bytes()), Some(tab));
+            }
         }
         2 => {
             let clip = parse_gnome(data);

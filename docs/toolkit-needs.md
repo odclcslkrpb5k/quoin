@@ -26,7 +26,7 @@ No window code is ported before the interface for several windows is settled.
   buttons; touchpad scrolling; the desktop's font and size.
 - **Switch:** drag and drop both ways; launch tokens; startup notification; tooltips; selectable text;
   reordering and scrolling tabs; the text field menu; underlined letters (mnemonics) in dialogs.
-- **After it:** right-to-left text (much later). **Not needed:** dead keys, other alphabets.
+- **After it:** tabs that go to another process (there since 69ec038). **Not needed:** dead keys, other alphabets.
 
 ## 3. Windows and dialogs
 "Follows" means it closes with its file window. Default is the button Enter presses.

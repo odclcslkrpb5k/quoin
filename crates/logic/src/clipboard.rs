@@ -91,16 +91,18 @@ pub fn parse_gnome(data: &[u8]) -> Clip<PathBuf> {
 pub fn format_places(clip: &Clip<Place>) -> String {
     let mut out = verb(clip.is_cut).to_owned();
     for place in &clip.items {
-        let host = place.host().map_or("", Host::as_str);
         out.push('\n');
-        out.push_str(&escape(host.as_bytes(), b"/"));
-        out.push('\t');
-        out.push_str(&escape(place.path_there(), b"/"));
+        out.push_str(&place_line(place));
     }
     out
 }
 
-fn place(line: &[u8]) -> Option<Place> {
+pub(crate) fn place_line(place: &Place) -> String {
+    let host = place.host().map_or("", Host::as_str);
+    format!("{}\t{}", escape(host.as_bytes(), b"/"), escape(place.path_there(), b"/"))
+}
+
+pub(crate) fn line_place(line: &[u8]) -> Option<Place> {
     let (host, path) = line.split_at_checked(line.iter().position(|&byte| byte == b'\t')?)?;
     let host = unescape(host, b"")?;
     let path = PathBuf::from(OsString::from_vec(unescape(path.strip_prefix(b"\t")?, b"")?));
@@ -120,7 +122,7 @@ pub fn parse_places(data: &[u8]) -> Clip<Place> {
         Some(b"copy") => false,
         Some(_) | None => return Clip::nothing(),
     };
-    Clip { is_cut, items: lines.filter_map(place).collect() }
+    Clip { is_cut, items: lines.filter_map(line_place).collect() }
 }
 
 /// Of what isn't files, the format to save as a new one.

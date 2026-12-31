@@ -32,6 +32,7 @@ use crate::path_bar::PathBar;
 use crate::properties::Properties;
 use crate::shortcuts::Command;
 use crate::status_line::StatusLine;
+use crate::tab_moves::Taken;
 use crate::underway::Underway;
 use crate::window::{FileWindow, Showing, mode, next_sort};
 
@@ -64,6 +65,8 @@ pub struct Quoin {
     pub(crate) editing: Editing,
     /// Drags whose files some program has asked for.
     pub(crate) drags: Vec<DragOut>,
+    /// Tabs that were dropped, and whose drags are not over yet.
+    pub(crate) taken: Vec<Taken>,
     /// What these jobs fetch, nobody wants any more: the folders to delete then.
     pub(crate) unwanted: BTreeMap<Work, Vec<PathBuf>>,
     pub(crate) jobs: BTreeMap<Work, Shown>,
@@ -120,6 +123,7 @@ impl Quoin {
             drives: Known::default(),
             editing: Editing::default(),
             drags: Vec::new(),
+            taken: Vec::new(),
             unwanted: BTreeMap::new(),
             jobs: BTreeMap::new(),
         }
@@ -170,18 +174,29 @@ impl Quoin {
             shows_hidden: config.shows_hidden || has_hidden,
             has_full_path_in_title: config.has_full_path_in_title,
         };
+        let Some(id) = self.open_window(program, place, showing)? else { return Ok(()) };
+        self.open_tab(program, id, place, names, true, None).map(drop)
+    }
+
+    /// Opens a window that has no tab yet: the first is to be on this folder.
+    pub(crate) fn open_window(
+        &mut self,
+        program: &mut Program<Message>,
+        place: &Place,
+        showing: Showing,
+    ) -> Result<Option<WindowId>, UiError> {
         let opened = program.open(showing.window(place), |ui| FileWindow::new(ui, showing))?;
-        let Some((id, window)) = opened else { return Ok(()) };
+        let Some((id, window)) = opened else { return Ok(None) };
         if let Some(ui) = program.window(id) {
             window.show_activity(ui, &self.editing.said, self.editing.is_passing)?;
         }
         self.windows.insert(id, window);
         self.count_windows();
-        self.open_tab(program, id, place, names, true, None).map(drop)
+        Ok(Some(id))
     }
 
     /// Opens a tab: at place `at` among the others, or behind the one that is shown.
-    fn open_tab(
+    pub(crate) fn open_tab(
         &mut self,
         program: &mut Program<Message>,
         id: WindowId,
@@ -220,7 +235,11 @@ impl Quoin {
     }
 
     /// Has a window say where it is, and what is there.
-    fn show_window(&mut self, program: &mut Program<Message>, id: WindowId) -> Result<(), UiError> {
+    pub(crate) fn show_window(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+    ) -> Result<(), UiError> {
         let place = self.windows.get(&id).and_then(FileWindow::active).map(|tab| &tab.place);
         let home = place.and_then(|place| self.home_of(place));
         let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
@@ -1174,6 +1193,12 @@ impl Quoin {
             Message::Files(what) => self.happened(program, id, what),
             Message::Path(did) => self.path_did(program, id, did),
             Message::Tab(did) => self.tab_did(program, id, did),
+            Message::TabWanted(pulled, wanted) => {
+                self.tab_wanted(id, pulled, &wanted);
+                Ok(())
+            }
+            Message::TabDragEnded(pulled, end) => self.tab_drag_ended(program, id, pulled, end),
+            Message::TabCame(got, before) => self.tab_came(program, id, &got, before),
             Message::Do(command) => self.command(program, id, command),
             Message::Shortcut(command) => {
                 // While a place is typed, Shift+Delete is not for the files that are selected.

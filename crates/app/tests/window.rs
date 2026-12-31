@@ -245,6 +245,7 @@ impl Desk {
                     | Order::Give(..)
                     | Order::Launch(..)
                     | Order::NotLaunched(_)
+                    | Order::Appeared(_)
                     | Order::Tray(_)) => self.orders.push(order),
                 }
             }
@@ -1829,7 +1830,7 @@ impl Desk {
     }
 
     fn end_drag(&mut self, drag: u64, end: DragEnd) {
-        self.program.drag_ended(&mut self.quoin, drag, end).expect("no error");
+        self.program.drag_ended(&mut self.quoin, drag, end, None).expect("no error");
         self.step();
     }
 
@@ -2208,4 +2209,207 @@ fn a_password_is_asked_for_and_given_or_not() {
     let given = done(&hand);
     assert_eq!(given.first().map(String::as_str), Some("Remove DeviceId(7)"));
     assert!(given.get(1).is_some_and(|reply| reply.starts_with("Choice")), "{given:?}");
+}
+
+const TAB: &str = "x-special/quoin-tab-1";
+/// On the first tab of a window, left of its middle.
+const FIRST_TAB: Point = Point::new(15, 15);
+/// In the middle of the files.
+const FILES_AT: Point = Point::new(300, 200);
+
+impl Desk {
+    /// A window with tabs on these folders, of which the first is shown.
+    fn with_tabs(&mut self, shown: &str, others: &[&str]) -> WindowId {
+        let id = self.open(shown);
+        for name in others {
+            self.key(id, Key::Char('t'), CTRL);
+            self.key(id, Key::Char('l'), CTRL);
+            let path = self.files().join(name).display().to_string();
+            self.retype(id, &path);
+            self.key(id, Key::Enter, PLAIN);
+            let place = self.place(name);
+            self.wait_at(id, &place);
+        }
+        for _ in others {
+            self.key(id, Key::PageUp, CTRL);
+        }
+        let first = self.place(shown);
+        self.wait_at(id, &first);
+        id
+    }
+
+    /// Pulls the first tab down out of its bar: the number of the drag.
+    fn pull(&mut self, id: WindowId) -> u64 {
+        self.orders.clear();
+        self.event(id, Event::Pressed(FIRST_TAB, MouseButton::Left, PLAIN, 0));
+        for down in [30, 120] {
+            let to = Point::new(FIRST_TAB.x, FIRST_TAB.y.saturating_add(down));
+            self.event(id, Event::PointerMoved(to));
+        }
+        let drag = std::mem::take(&mut self.orders).into_iter().find_map(|order| {
+            let Order::Drag(_, number, plan) = order else { return None };
+            assert_eq!(plan.formats, [TAB], "nothing that other programs would take");
+            Some(number)
+        });
+        drag.expect("a drag")
+    }
+
+    /// What a window gets that asks for the tab.
+    fn tab_for(&mut self, drag: u64, request: u64, is_dropped: bool) -> Vec<u8> {
+        let asked =
+            self.program.drag_wanted(&mut self.quoin, drag, request, TAB.to_owned(), is_dropped);
+        asked.expect("no error");
+        self.given(request).expect("a tab").into_bytes()
+    }
+
+    /// Drops a tab there. False if that is refused.
+    fn drop_tab(&mut self, id: WindowId, at: Point, bytes: Vec<u8>) -> bool {
+        let formats = vec![TAB.to_owned()];
+        let over = DragOver { at, formats, actions: vec![Action::Move], asked: Action::Move };
+        self.program.drag_over(&mut self.quoin, id, over.clone()).expect("no error");
+        let read = self.program.dropped(&mut self.quoin, id, &over, None).expect("no error");
+        let Some((number, _)) = read else { return false };
+        self.arrives(id, number, TAB, bytes);
+        true
+    }
+
+    fn tabs(&self, id: WindowId) -> Vec<Place> {
+        self.seen(id).tabs
+    }
+}
+
+#[test]
+fn a_tab_goes_to_a_window_of_another_quoin() {
+    // Two programs, as two starts of Quoin are.
+    let mut from = Desk::new(&["one/", "one/deep/", "two/"]);
+    let mut to = Desk::new(&["here/"]);
+    let id = from.with_tabs("one", &["two"]);
+    let (one, deep, two) = (from.place("one"), from.place("one/deep"), from.place("two"));
+    let at = from.at(id, "deep");
+    from.click(id, at, MouseButton::Left);
+    from.click(id, at, MouseButton::Left);
+    from.wait_at(id, &deep);
+    from.key(id, Key::Up, ALT);
+    from.wait_at(id, &one);
+
+    let drag = from.pull(id);
+    let bytes = from.tab_for(drag, 1, true);
+    let (other, here) = (to.open("here"), to.place("here"));
+    assert!(to.drop_tab(other, FILES_AT, bytes), "it has no bar, and the files take it");
+    to.wait_at(other, &one);
+    assert_eq!(to.tabs(other), [here.clone(), one.clone()]);
+    assert!(to.path(other).ends_with("[one]|deep"), "{}", to.path(other));
+    assert!(to.orders.iter().any(|order| matches!(order, Order::Raise(id, _) if *id == other)));
+    assert_eq!(from.tabs(id), [one.clone(), two.clone()], "until it is known to be there");
+    from.end_drag(drag, DragEnd::Dropped(Action::Move));
+    assert_eq!(from.tabs(id), *std::slice::from_ref(&two));
+    from.key(id, Key::Char('T'), CTRL_SHIFT);
+    assert_eq!(from.tabs(id), [two], "it was not closed");
+    // Its history came along.
+    to.key(other, Key::Left, ALT);
+    to.wait_at(other, &deep);
+    to.key(other, Key::Left, ALT);
+    to.wait_at(other, &one);
+
+    // Now it has a bar, which takes one at a place.
+    let id = from.with_tabs("two", &["one"]);
+    let drag = from.pull(id);
+    let bytes = from.tab_for(drag, 2, true);
+    assert!(to.drop_tab(other, FIRST_TAB, bytes));
+    let two = from.place("two");
+    to.wait_at(other, &two);
+    assert_eq!(to.tabs(other), [two, here, one]);
+}
+
+#[test]
+fn a_tab_that_nobody_takes_gets_a_window() {
+    let mut desk = Desk::new(&["one/", "one/.hidden", "two/"]);
+    let (one, two) = (desk.place("one"), desk.place("two"));
+    let id = desk.with_tabs("one", &["two"]);
+    desk.key(id, Key::Char('h'), CTRL);
+    // The user gave up, or it may have arrived somewhere.
+    for end in [DragEnd::Cancelled, DragEnd::Lost { given: true }, DragEnd::Lost { given: false }] {
+        let drag = desk.pull(id);
+        desk.end_drag(drag, end);
+        assert_eq!(desk.tabs(id), [one.clone(), two.clone()], "{end:?}");
+        assert_eq!(desk.program.windows().len(), 1, "{end:?}");
+    }
+    let ends = [
+        (DragEnd::Nowhere, None),
+        (DragEnd::Refused, None),
+        // Programs that take anything: one asks for nothing, one asked only before the drop.
+        (DragEnd::Dropped(Action::Move), None),
+        (DragEnd::Dropped(Action::Copy), Some(false)),
+    ];
+    for (request, (end, asked)) in (10..).zip(ends) {
+        let id = desk.with_tabs("one", &["two"]);
+        desk.key(id, Key::Char('h'), CTRL);
+        let before = desk.program.windows();
+        let drag = desk.pull(id);
+        if let Some(is_dropped) = asked {
+            desk.tab_for(drag, request, is_dropped);
+        }
+        desk.end_drag(drag, end);
+        assert_eq!(desk.tabs(id), *std::slice::from_ref(&two), "{end:?}");
+        let new = desk.program.windows().into_iter().find(|id| !before.contains(id));
+        let new = new.expect("a new window");
+        desk.wait_at(new, &one);
+        assert_eq!(desk.tabs(new), *std::slice::from_ref(&one), "{end:?}");
+        assert_eq!(desk.names(new), [".hidden"], "it shows what it showed");
+    }
+}
+
+#[test]
+fn a_tab_dropped_on_its_own_window_stays_there() {
+    let mut desk = Desk::new(&["one/", "two/"]);
+    let (one, two) = (desk.place("one"), desk.place("two"));
+    let id = desk.with_tabs("one", &["two"]);
+    let drag = desk.pull(id);
+    let bytes = desk.tab_for(drag, 1, true);
+    assert!(desk.drop_tab(id, FILES_AT, bytes));
+    desk.end_drag(drag, DragEnd::Dropped(Action::Copy));
+    assert_eq!(desk.tabs(id), [one.clone(), two.clone()]);
+    // On the bar it goes where it is dropped: behind the others.
+    let drag = desk.pull(id);
+    let bytes = desk.tab_for(drag, 2, true);
+    assert!(desk.drop_tab(id, Point::new(600, FIRST_TAB.y), bytes));
+    desk.end_drag(drag, DragEnd::Dropped(Action::Copy));
+    assert_eq!(desk.tabs(id), [two, one]);
+    assert_eq!(desk.program.windows().len(), 1);
+}
+
+#[test]
+fn the_last_tab_takes_its_window_along() {
+    let mut desk = Desk::new(&["one/", "two/"]);
+    let (one, two) = (desk.place("one"), desk.place("two"));
+    let id = desk.with_tabs("one", &["two"]);
+    let other = desk.open("two");
+    // The other tab is closed while this one is dragged.
+    let drag = desk.pull(id);
+    desk.key(id, Key::PageDown, CTRL);
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.tabs(id), *std::slice::from_ref(&one));
+    desk.end_drag(drag, DragEnd::Nowhere);
+    assert_eq!(desk.tabs(id), *std::slice::from_ref(&one), "it has a window of its own already");
+    assert_eq!(desk.program.windows().len(), 2);
+
+    desk.key(id, Key::Char('T'), CTRL_SHIFT);
+    desk.key(id, Key::PageUp, CTRL);
+    let drag = desk.pull(id);
+    desk.key(id, Key::PageDown, CTRL);
+    desk.key(id, Key::Char('w'), CTRL);
+    let bytes = desk.tab_for(drag, 1, true);
+    assert!(desk.drop_tab(other, FILES_AT, bytes));
+    desk.end_drag(drag, DragEnd::Dropped(Action::Copy));
+    assert_eq!(desk.tabs(other), [two, one]);
+    assert!(!desk.program.is_open(id));
+}
+
+#[test]
+fn what_is_no_tab_opens_none() {
+    let mut desk = Desk::new(&["one/"]);
+    let id = desk.open("one");
+    assert!(desk.drop_tab(id, FILES_AT, b"rubbish".to_vec()));
+    assert_eq!(desk.tabs(id).len(), 1);
+    assert_eq!(desk.seen(id).status, "What was dropped is no tab of Quoin's");
 }

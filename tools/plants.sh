@@ -144,6 +144,8 @@ plant_marks_another_of_that_name() { sed -i '/^        self.mark_edited(program,
 plant_ends_with_saves_to_come() { sed -i 's/} else if self.editing.keep.is_none() {/} else if self.editing.keep.is_none() \&\& list.len() > 4096 {/' crates/app/src/editing.rs; }
 plant_moves_what_was_to_be_copied() { sed -i 's/^        let what = what.to_vec();/        let is_move = is_move || what.len() < 4096;\n&/' crates/app/src/dragging.rs; }
 plant_dropped_into_itself() { sed -i 's/self.view.drop_on(on.at.x, on.at.y, self.is_dragged)/self.view.drop_on(on.at.x, on.at.y, false)/' crates/app/src/files.rs; }
+plant_tab_lost_to_a_stranger() { sed -i 's/if wanted.is_dropped() \&\& /if /' crates/app/src/tab_moves.rs; }
+plant_half_a_tab() { sed -i 's/tab.deep.is_under(&tab.place).then_some(tab)/Some(tab)/' crates/logic/src/moved_tab.rs; }
 plant_asks_while_dragging() { sed -i 's/job.is_quiet = true;/job.is_quiet = job.count > 4096;/' crates/app/src/jobs.rs; }
 plant_unwanted_copies_stay() { sed -i 's/remove_dir_all(folder)/remove_dir(folder)/' crates/app/src/dragging.rs; }
 plant_only_files_are_taken() { sed -i 's/find_map(clip_url).map(at_url);/skip(9).find_map(clip_url).map(at_url);/' crates/app/src/pasting.rs; }

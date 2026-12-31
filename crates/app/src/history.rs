@@ -1,19 +1,16 @@
 //! Where a tab was, for going back and forward.
 
-use logic::Place;
-
-/// How many places are remembered, each way.
-const LONGEST: usize = 100;
+use logic::{HISTORY_MAX, Place};
 
 /// The most recent are last.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct History {
-    back: Vec<Place>,
-    forward: Vec<Place>,
+    pub(crate) back: Vec<Place>,
+    pub(crate) forward: Vec<Place>,
 }
 
 fn push(places: &mut Vec<Place>, place: Place) {
-    if places.len() >= LONGEST {
+    if places.len() >= HISTORY_MAX {
         places.remove(0);
     }
     places.push(place);
@@ -70,7 +67,7 @@ mod tests {
     #[test]
     fn it_forgets_the_oldest() {
         let mut history = History::default();
-        for number in 0..=LONGEST {
+        for number in 0..=HISTORY_MAX {
             history.leave(place(&format!("/{number}")));
         }
         let mut here = place("/here");
@@ -79,6 +76,6 @@ mod tests {
             here = place;
             steps += 1;
         }
-        assert_eq!((steps, here), (LONGEST, place("/1")));
+        assert_eq!((steps, here), (HISTORY_MAX, place("/1")));
     }
 }

@@ -15,6 +15,7 @@ use crate::drives::{DriveAct, Drives};
 use crate::jobs::Work;
 use crate::properties::Known;
 use crate::shortcuts::Command;
+use crate::tab_moves::Pulled;
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -35,6 +36,11 @@ pub enum Message {
     /// From the path.
     Path(PathDid),
     Tab(TabDid),
+    /// Some window wants the tab that is dragged out of this one.
+    TabWanted(Pulled, Wanted),
+    TabDragEnded(Pulled, DragEnd),
+    /// A tab was dropped on the window: before the nth of its tabs, or anywhere else.
+    TabCame(Got, Option<usize>),
     /// From a button or a menu.
     Do(Command),
     /// From keys that nothing else had a use for.

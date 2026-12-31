@@ -143,6 +143,13 @@ app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as pa
 app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event -> core::panicking::panic_fmt
 app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event -> core::slice::index::slice_index_fail
 app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event -> llvm.trap
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> alloc::alloc::handle_alloc_error
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> alloc::raw_vec::handle_error
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> core::option::unwrap_failed
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> core::panicking::panic
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> core::panicking::panic_fmt
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> core::slice::index::slice_index_fail
+app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::event_measured -> llvm.trap
 app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::layout -> alloc::raw_vec::handle_error
 app bin=quoin: <paranoid_ui::list::List<paranoid_ui::choices::popup::News> as paranoid_ui::view::View<paranoid_ui::choices::popup::News>>::paint -> core::panicking::panic_const::panic_const_add_overflow
 app bin=quoin: <quoin::main::{closure#3} as core::ops::function::FnOnce<()>>::call_once -> core::result::unwrap_failed (through core::ptr::drop_glue)
@@ -1223,6 +1230,7 @@ logic: logic::clipboard::format_uri_list::{closure#0} -> alloc::raw_vec::handle_
 logic: logic::clipboard::name_for_url::{closure#4} -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
 logic: logic::clipboard::parse_places -> alloc::raw_vec::handle_error (through <core::iter::adapters::filter_map::FilterMap as core::iter::traits::iterator::Iterator>::collect)
 logic: logic::clipboard::parse_uri_list -> alloc::raw_vec::handle_error (through <core::iter::adapters::filter_map::FilterMap as core::iter::traits::iterator::Iterator>::collect)
+logic: logic::clipboard::place_line -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 logic: logic::clipboard::web_parts -> core::panicking::panic_bounds_check (through <str>::split_once)
 logic: logic::clipboard::web_parts -> core::str::slice_error_fail (through <str>::split_once)
 logic: logic::command::argument -> alloc::raw_vec::handle_error (through <alloc::string::String>::push)
@@ -1249,6 +1257,11 @@ logic: logic::menu::menu_entries -> alloc::raw_vec::handle_error (through <alloc
 logic: logic::menu::on_items -> alloc::alloc::handle_alloc_error (through <alloc::boxed::Box>::new_uninit)
 logic: logic::menu::on_items -> alloc::raw_vec::handle_error (through <alloc::vec::Vec as core::iter::traits::collect::Extend>::extend)
 logic: logic::menu::on_items -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
+logic: logic::moved_tab::format_moved_tab -> alloc::raw_vec::handle_error (through <alloc::string::String as core::iter::traits::collect::Extend>::extend)
+logic: logic::moved_tab::format_moved_tab -> alloc::raw_vec::handle_error (through <alloc::string::String>::push_str)
+logic: logic::moved_tab::format_moved_tab -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+logic: logic::moved_tab::format_moved_tab::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+logic: logic::moved_tab::parse_moved_tab -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
 logic: logic::place::tidy -> alloc::raw_vec::handle_error (through <std::path::PathBuf as core::convert::From>::from)
 logic: logic::selects::one -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
 logic: logic::selects::one::{closure#2} -> alloc::raw_vec::handle_error (through alloc::fmt::format)

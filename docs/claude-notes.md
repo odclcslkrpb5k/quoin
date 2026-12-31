@@ -1097,3 +1097,11 @@ main at 7f085780d9d0cf7bbabc6db9b4cd162ef8d98a4a (read before that at 8a857c7f, 
 not only in a log: an ordinary desktop can fail the rule (another account in the user's own group), and they say what to do. Images from the
 network come later (the user, 2026-12-28): `Told::WantImage` is answered with `None`. Quoin's part (a tab that shows a file) waits for the user's word. To put to the user then: a link
 to a file opens a folder or what has a forme, and only selects anything else, so that a link starts no program.
+TABS BETWEEN WINDOWS (2026-12-30; the user's wish): crates/app/src/tab_moves.rs, crates/logic/src/moved_tab.rs. Each launch is a process of its own, so a tab goes as
+text over X drag and drop, the same way within one process. Only our own format is offered, and its number is in its name: another version of the text needs another number, or
+an older Quoin takes a tab that it can't read. The tab goes away here only when its bytes were asked for after the drop. The window that it came from takes it too, and knows it
+by `mark`. Selection and scroll position stay behind. A window of one tab has no bar, so that tab can't be dragged (told to the user).
+TOOLKIT 69ec038 (2026-12-30), codecs f985168, dbus as before: read whole for drag, tabs, x11's drag and display, and the codecs that Quoin links; the rest since 7791079 by its log.
+New for us: DragEnd::Nowhere, Program::drag_ended with a moment. skrifa and 15 packages with it are gone.
+TRIED WITH A MOUSE (2026-12-30): two processes under Xvfb and xfwm4, xdotool: into the other window's body and bar, Escape, own bar, own body, desktop. All as meant. A new window
+keeps to where the window manager puts it, not to the pointer.

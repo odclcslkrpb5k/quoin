@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use base::Entry;
 use client::LiveFolder;
-use logic::{Address, Config, Item, Place, SortBy, TypeTable, ViewKind};
+use logic::{Address, Config, Item, MovedTab, Place, SortBy, TypeTable, ViewKind};
 use paranoid_ui::{
     Button, Column, Entry as Field, Icon, Id, Key, Label, Modifiers, MouseButton, Row, Size,
     TabBar, TabId, Toggle, Ui, UiError, Window,
@@ -20,6 +20,7 @@ use crate::path_bar::{PathBar, crumbs, path_bar};
 use crate::shortcuts::{Command, shortcut};
 use crate::status::status;
 use crate::status_line::StatusLine;
+use crate::tab_moves::{accept, pull};
 
 /// How large a window opens, as the C version's does.
 const SIZE: Size = Size::new(700, 440);
@@ -187,7 +188,9 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
         .hides_single()
         .on_select(|tab| Message::Tab(TabDid::Select(tab)))
         .on_close(|tab| Message::Tab(TabDid::Close(tab)))
-        .on_move(|_, _| Message::Tab(TabDid::Move));
+        .on_move(|_, _| Message::Tab(TabDid::Move))
+        .on_pull(pull)
+        .on_drop(accept(), |got, before| Message::TabCame(got, Some(before)));
     let bar = ui.add(root, bar)?;
     let tools = ui.add(root, Row::new().spacing(SPACING))?;
     let main_menu =
@@ -212,6 +215,7 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let hidden = ui.add(line, hidden)?;
     ui.set_tip(hidden, "Show hidden files (Ctrl+H)")?;
     ui.on_menu(line, Message::Do(Command::FolderMenu))?;
+    ui.accept_drops_anywhere(accept(), |got| Message::TabCame(got, None));
     ui.on_key(|key: Key, held: Modifiers| {
         let command = shortcut(key, held).map(Message::Shortcut);
         command.or_else(|| (key == Key::Escape).then_some(Message::Escape))
@@ -249,6 +253,18 @@ impl Tab {
         self.place = place.clone();
         self.message = None;
         self.wanted = None;
+    }
+
+    /// What it takes along to another window.
+    pub(crate) fn moved(&self, mark: u64) -> MovedTab {
+        let History { back, forward } = self.history.clone();
+        MovedTab { mark, place: self.place.clone(), deep: self.deep.clone(), back, forward }
+    }
+
+    /// Goes on where one from another window was.
+    pub(crate) fn take_on(&mut self, moved: MovedTab) {
+        self.deep = moved.deep;
+        self.history = History { back: moved.back, forward: moved.forward };
     }
 
     /// What is selected, as it is now: safe to keep while the folder changes.
@@ -371,19 +387,29 @@ impl FileWindow {
 
     /// Takes a tab away, to be had back. False if it was the last one, which stays.
     pub(crate) fn remove_tab(&mut self, ui: &mut Ui<Message>, id: TabId) -> Result<bool, UiError> {
-        let Some(at) = self.tabs.iter().position(|tab| tab.id == id) else { return Ok(true) };
         if self.tabs.len() <= 1 {
             return Ok(false);
         }
-        let tab = self.tabs.remove(at);
-        ui.remove_tab(self.parts.bar, id)?;
-        ui.remove(tab.page)?;
-        self.active = ui.selected_tab(self.parts.bar)?;
+        let Some((at, tab)) = self.take_tab(ui, id)? else { return Ok(true) };
         if self.closed.len() >= CLOSED_MAX {
             self.closed.remove(0);
         }
         self.closed.push(Closed { place: tab.place, history: tab.history, at });
         Ok(true)
+    }
+
+    /// Takes a tab away, and gives it with the place that it had.
+    pub(crate) fn take_tab(
+        &mut self,
+        ui: &mut Ui<Message>,
+        id: TabId,
+    ) -> Result<Option<(usize, Tab)>, UiError> {
+        let Some(at) = self.tabs.iter().position(|tab| tab.id == id) else { return Ok(None) };
+        let tab = self.tabs.remove(at);
+        ui.remove_tab(self.parts.bar, id)?;
+        ui.remove(tab.page)?;
+        self.active = ui.selected_tab(self.parts.bar)?;
+        Ok(Some((at, tab)))
     }
 
     /// Shows a tab. The keyboard goes to its files.

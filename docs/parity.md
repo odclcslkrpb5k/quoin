@@ -9,7 +9,7 @@ the user to accept.
 |---|---|---|---|
 | Look | the desktop's GTK theme | Classic, one look everywhere; icons are still the theme's | yes, with the toolkit |
 | Wheel | GTK's step and smoothness | other steps, and smoother | yes, 2026-12-22 |
-| Right-to-left text | yes | later, if ever | yes, 2026-12-22 |
+| Right-to-left text | yes | names are shown (the toolkit since December 2026; not looked at in Quoin yet), the window is not mirrored | yes, 2026-12-22 |
 | Screen readers | through GTK | none | yes, 2026-12-23: the user has no use for it |
 | Path bar without room | it scrolls, without showing that there is more | "…" opens a menu of the folders that have no room | yes, 2026-12-23 |
 | Path bar | home and disk icons | names only | yes, 2026-12-23 |

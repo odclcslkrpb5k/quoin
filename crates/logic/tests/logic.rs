@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 
 use base::{Entry, EntryKind};
 use logic::{
-    Address, Clip, Command, Config, Host, Item, ItemKind, KeyFile, MenuEntry, MenuOn, Opening,
-    Pick, Place, Placeholder, SortBy, Start, TypeId, TypeTable, TypeTableBuilder, ViewKind, Views,
-    clip_url, common_type, format_gnome, format_places, format_uri_list, menu_entries,
-    name_for_url, natural_compare, natural_start, parse_gnome, parse_places, parse_selects,
-    parse_uri_list, pick_target, sort_key, ssh_hosts,
+    Address, Clip, Command, Config, HISTORY_MAX, Host, Item, ItemKind, KeyFile, MenuEntry, MenuOn,
+    MovedTab, Opening, Pick, Place, Placeholder, SortBy, Start, TypeId, TypeTable,
+    TypeTableBuilder, ViewKind, Views, clip_url, common_type, format_gnome, format_moved_tab,
+    format_places, format_uri_list, menu_entries, name_for_url, natural_compare, natural_start,
+    parse_gnome, parse_moved_tab, parse_places, parse_selects, parse_uri_list, pick_target,
+    sort_key, ssh_hosts,
 };
 use proptest::prelude::*;
 
@@ -314,6 +315,45 @@ fn places_come_through_and_nothing_hostile_does() {
     let got = parse_places(hostile);
     assert_eq!((got.is_cut, got.items), (false, here("/ok").into_iter().collect()));
     assert_eq!(parse_places(b"paste\n\t/a").items, []);
+}
+
+#[test]
+fn a_tab_comes_through_whole_or_not_at_all() {
+    let place = |path| here(path).expect("a place");
+    let far = there("ws1", "/srv/a b\nc").expect("a place");
+    let tab = MovedTab {
+        mark: 0xdead_beef,
+        place: place("/home"),
+        deep: place("/home/u/x"),
+        back: vec![place("/"), far.clone()],
+        forward: vec![far],
+    };
+    let text = format_moved_tab(&tab);
+    assert_eq!(parse_moved_tab(text.as_bytes()), Some(tab.clone()));
+
+    let mut long = tab;
+    long.back = vec![place("/b"); HISTORY_MAX];
+    assert_eq!(parse_moved_tab(format_moved_tab(&long).as_bytes()), Some(long.clone()));
+    long.back.push(place("/b"));
+    assert_eq!(parse_moved_tab(format_moved_tab(&long).as_bytes()), None, "too much history");
+
+    let start = "00000000deadbeef\nat \t/a\ndeep \t/a/b";
+    assert!(parse_moved_tab(start.as_bytes()).is_some());
+    for end in ["\n", "\nback", "\nback \trelative", "\nback \t/a%00", "\nback -oX\t/a", "\nx \t/a"]
+    {
+        assert_eq!(parse_moved_tab(format!("{start}{end}").as_bytes()), None, "{end:?}");
+    }
+    for bad in [
+        "",
+        "deadbeef\nat \t/a\ndeep \t/a",
+        "00000000deadbeef",
+        "00000000deadbeef\nat \t/a",
+        "00000000deadbeef\ndeep \t/a\nat \t/a",
+        // The deepest folder is somewhere else.
+        "00000000deadbeef\nat \t/a\ndeep \t/c",
+    ] {
+        assert_eq!(parse_moved_tab(bad.as_bytes()), None, "{bad:?}");
+    }
 }
 
 #[test]
