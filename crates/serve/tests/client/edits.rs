@@ -106,7 +106,10 @@ impl<'a> Editing<'a> {
 
 fn save(copy: &Path, text: &str) {
     std::thread::sleep(Duration::from_millis(20)); // for another time of change
-    std::fs::write(copy, text).expect("it can be saved");
+    // Whole, as editors do: two looks at it are so close together here that half of a slow write would count.
+    let whole = copy.with_extension("whole");
+    std::fs::write(&whole, text).expect("written");
+    std::fs::rename(whole, copy).expect("it can be saved");
 }
 
 fn mode(path: &Path) -> u32 {

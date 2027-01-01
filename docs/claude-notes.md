@@ -1113,3 +1113,11 @@ THE CONTRACT is Paranoid UI's docs/embedding.md (draft, c3a38d0, 2027-01-01); re
 whole, a host knows one kind and checks no lock. Galley gets its entry only when its page is in a forme of its own. Open for the user: whether Quoin shows that an application reads
 files in the open. For Quoin later: our tab format must hold the ticket (new number in its name), a tab with a view goes only at `Moved`, views on a device close before it is unmounted,
 "Open in Tab" only for local files. Nothing is built on names before the toolkit's step 2 is pushed.
+TESTS UNDER LOAD (2027-01-01): three tests of crates/app/tests/window.rs failed in about 1 run of 10 on a busy machine, all by races of their own. Quoin sends a copy once
+two looks find it the same: a second apart in use, 20 ms in the tests, where half of a slow write counted as saved. Tests save whole files now (written beside, renamed). Before: 6 of
+63 runs failed; after: 0 of 63. A wait in vain says what the windows showed.
+EMBEDDING, state of 2027-01-01: the toolkit's step 2 (cd08cc5b5e9978b4f5387bd42e2f64ffb245da4e) is pushed, and Quoin's part is written on it and NOT committed: the toolkit takes back its
+closing calls (`may_close`, `go_on`, `close`, Ready, Stays), as `close` can lose what is unsaved, and brings one call for closing several views. The work is in the working tree, with a copy
+in out/embedding-work.patch: crates/app/src/documents.rs (a document lies over its tab's folder, which back and up show again), "Open in New Tab" for files, Ctrl+Enter, `QUOIN_EMBED` =
+a program to try it with, until the toolkit finds installed ones. Tried with the toolkit's gallery under Xvfb: open, menus, back, killed, hung, ended, window closed.
+To do there: the new closing call (also for a window with several, and a stick that is unmounted), OpenOther (Foresheet wants it for Ctrl+O), tickets for dragging such a tab, plants.

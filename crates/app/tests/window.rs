@@ -349,6 +349,19 @@ impl Desk {
         Point::new(part.center(1), part.middle(1))
     }
 
+    /// What the windows say, the files in them, and those that are selected.
+    fn shown(&mut self) -> Vec<(String, Vec<String>, Vec<String>)> {
+        let ids: Vec<_> = self
+            .program
+            .windows()
+            .into_iter()
+            .filter(|&id| self.quoin.seen(id).is_some())
+            .collect();
+        ids.into_iter()
+            .map(|id| (self.seen(id).status, self.names(id), self.selected(id)))
+            .collect()
+    }
+
     #[track_caller]
     fn wait(&mut self, what: &str, mut is_so: impl FnMut(&mut Self) -> bool) {
         let start = Instant::now();
@@ -357,7 +370,8 @@ impl Desk {
             if is_so(self) {
                 return;
             }
-            assert!(start.elapsed() < PATIENCE, "waited in vain: {what}");
+            let is_late = start.elapsed() >= PATIENCE;
+            assert!(!is_late, "waited in vain: {what}; the windows show {:#?}", self.shown());
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -1460,11 +1474,15 @@ fn every_part_of_the_status_line_can_be_read() {
     let summary = format!("main ↑2 · 201 modified · 188 untracked{}", " · 1 more".repeat(12));
     let line = desk.seen(id).status_line;
     let show = |line: &mut StatusLine| line.show_git(summary.clone(), "About git".to_owned());
-    desk.program.window(id).expect("open").update_view(line, show).expect("a view");
-    let lines = desk.status_lines(id);
+    // Git's own news of the folder may come in between, that there is none.
+    let mut lines = Vec::new();
+    desk.wait("git's part is there", |desk| {
+        desk.program.window(id).expect("open").update_view(line, show).expect("a view");
+        lines = desk.status_lines(id);
+        lines.last().is_some_and(|git| git.starts_with("main ↑2") && git.ends_with('…'))
+    });
     // It has far too much to say, and what is said of the folder is all there.
     assert_eq!(lines.first(), Some(&desk.seen(id).status));
-    assert!(lines.last().is_some_and(|git| git.starts_with("main ↑2") && git.ends_with('…')));
     let ui = desk.program.window(id).expect("open");
     let rect = ui.rect(line).expect("a view");
     let at = Point::new(rect.w().saturating_sub(30), rect.h() / 2);
@@ -1627,7 +1645,11 @@ impl Desk {
     fn save(&self, copy: &str, text: &str) {
         assert!(copy.starts_with(&self.root.display().to_string()), "{copy}");
         std::thread::sleep(Duration::from_millis(20)); // for another time of change
-        fs::write(copy, text).expect("it can be saved");
+        // Whole, as editors do. What stays the same for two looks counts as saved, and here they are so close
+        // together that half of a slow write would.
+        let whole = self.root.join("whole");
+        fs::write(&whole, text).expect("written");
+        fs::rename(whole, copy).expect("it can be saved");
     }
 }
 
