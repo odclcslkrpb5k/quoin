@@ -1109,3 +1109,7 @@ PUBLISHED c940186cdc1c (2026-12-30) with the tabs; the user tried them on a real
 EMBEDDING (the user, 2027-01-01): the read-only rule of Chase goes, and a host implements no support code; the toolkit comes first, for Foresheet, Galley, Cartouche, Mainsheet,
 Capstan and later ones. Proposal to Paranoid UI: docs/embedding.md. An editor's tab dropped on its own application's window becomes a tab there (proposed, the user didn't object).
 Proposed and not answered yet: "Open in Tab" in the menu and Ctrl+Enter, double-click as today. Quoin's own part (tabs that hold a file) waits for the contract.
+THE CONTRACT is Paranoid UI's docs/embedding.md (draft, c3a38d0, 2027-01-01); reviewed for Quoin, 13 points sent. Decided by the user the same day: local files first; Galley is embedded
+whole, a host knows one kind and checks no lock. Galley gets its entry only when its page is in a forme of its own. Open for the user: whether Quoin shows that an application reads
+files in the open. For Quoin later: our tab format must hold the ticket (new number in its name), a tab with a view goes only at `Moved`, views on a device close before it is unmounted,
+"Open in Tab" only for local files. Nothing is built on names before the toolkit's step 2 is pushed.
