@@ -1106,3 +1106,6 @@ New for us: DragEnd::Nowhere, Program::drag_ended with a moment. skrifa and 15 p
 TRIED WITH A MOUSE (2026-12-30): two processes under Xvfb and xfwm4, xdotool: into the other window's body and bar, Escape, own bar, own body, desktop. All as meant. A new window
 keeps to where the window manager puts it, not to the pointer.
 PUBLISHED c940186cdc1c (2026-12-30) with the tabs; the user tried them on a real desktop the same day: as expected.
+EMBEDDING (the user, 2027-01-01): the read-only rule of Chase goes, and a host implements no support code; the toolkit comes first, for Foresheet, Galley, Cartouche, Mainsheet,
+Capstan and later ones. Proposal to Paranoid UI: docs/embedding.md. An editor's tab dropped on its own application's window becomes a tab there (proposed, the user didn't object).
+Proposed and not answered yet: "Open in Tab" in the menu and Ctrl+Enter, double-click as today. Quoin's own part (tabs that hold a file) waits for the contract.
