@@ -3,6 +3,17 @@
 From Quoin, 2027-01-01, for Paranoid UI, which owns the contract ([forme.md](https://github.com/odclcslkrpb5k/paranoid-ui/blob/main/docs/forme.md)).
 Nothing here is built or tried. "Decided" is the user's word; all else is a proposal, to be corrected by whoever knows better.
 
+**Answered the same day** by Paranoid UI, Galley, Cartouche and Capstan. The contract is written in Paranoid UI's repository and counts where it differs. Quoin agrees to these corrections:
+- **Only local files are embedded at first.** If the host died, the user would save to a copy that nobody uploads any more, and lose work.
+- What belongs to the window with the focus (keys, clipboard, drags, input methods, popups) goes through the host's toolkit; dialogs are real windows of the application.
+- Closing has two steps: ask all views, then close all or none.
+- A hand-over makes a new view of the same document and removes the old one after the new one's first picture. An application of one process for each window may answer a drop on its own window
+  with a new window.
+- "One document has one place" is the application's choice, and needed only where it edits.
+- Contract and bytes must be usable without the toolkit, as Cartouche has its own window code.
+- A film says ahead when its pictures are due. Films come after the first version.
+- Back and forward go to the view first, like other keys; what it has no use for is the host's.
+
 ## Decided (the user, 2027-01-01)
 - **The read-only rule goes.** Embedding is only useful if what is embedded can do real work.
 - **The host implements no support code** for what it shows. Having to would defeat the purpose.
