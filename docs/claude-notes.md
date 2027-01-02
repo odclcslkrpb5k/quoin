@@ -1121,8 +1121,10 @@ back and up show again, with the file selected. Ctrl+Enter, "Open in New Tab" fo
 calls `foresheet --embedded`), until the toolkit finds installed applications. CLOSING: all ways go through `Quoin::close_documents`, which asks by `Program::close_embeds` (a tab, going to a
 folder, a whole window also by its button, a device before it is let go: all of them or none); the application asks its user in its own dialog. One that hangs isn't asked: dropping its
 view gives what is unsaved a window of the application's own. After "Save As" the tab is about the new file. Keys do nothing to hidden files: `document_command` names every command.
-Tried under Xvfb with Foresheet 0fe3ffa (before its dialog) and with the toolkit's gallery (asks, keeps, throws away; tab and window).
-To do there: Foresheet with its own question, once it is on a709b5e or later; the row above a view in trouble comes into the toolkit's widget, ours goes then; tickets for dragging such
+Tried under Xvfb with Foresheet c99b3d4 ("Save the changes?": saved, kept and discarded, for a tab and the window; the files on disk looked at) and with the toolkit's gallery.
+In tests, an `EmbedNews::Ended` of our own ends nothing: the view keeps its line and takes the keys. `Desk::let_go` waits until it has really ended.
+To do there, with the toolkit's next push (announced 2027-01-01): the row above a view in trouble is in its widget, ours goes; `AllInstalled::read()` on a thread finds applications, and
+`QUOIN_EMBED` goes; `Application::new(name, program)`; `EmbedNews::OpenedAgain`; `abandon` gives `Ended`. Later: tickets for dragging such
 a tab (now it stays, and says so). Types go by the end of the name, so README or Makefile can't be opened in a tab: a question for the user once this is in use.
 THE STANDARD has moved on since c3acb42 (to dfc7fb194f22, 2026-12-31: 130 commits, mostly on decoders and measuring, and new versions of panic-sites and prove-checks). Skimmed only; to be
 read whole and adopted in a pass of its own. Look first at: `sync_all` before a written file is dropped, and locks released by `unlock` (Rust appendix).

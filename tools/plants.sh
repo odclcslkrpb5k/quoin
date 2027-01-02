@@ -129,7 +129,7 @@ plant_enter_replaces() { sed -i '/Question::Untrashable(path) =>/,/can_be_for_al
 plant_clears_what_is_not_its() { sed -i 's/on_it.is_cut \&\& on_it.items == what/on_it.is_cut \&\& !what.is_empty()/' crates/app/src/pasting.rs; }
 plant_ends_with_its_window() { sed -i 's/window.belongs_to(owner)/window.follows(owner)/' crates/app/src/jobs.rs; }
 plant_asks_nobody_for_ever() { sed -i 's/filter(|entry| entry.is_asking)/filter(|entry| entry.is_cancelled)/' crates/app/src/underway.rs; }
-plant_back_at_the_end() { sed -i 's/history: tab.history, document, at });/history: tab.history, document, at: 9 });/' crates/app/src/window.rs; }
+plant_back_at_the_end() { sed -i 's/history: tab.history, document, at });/history: tab.history, document, at: at.max(9) });/' crates/app/src/window.rs; }
 plant_cancelled_in_vain() { sed -i 's/while connection.state() == State::Connecting {/while connection.state() == State::Connecting \&\& host.as_str().len() > 4096 {/' crates/client/src/job.rs; }
 plant_applied_too_soon() { sed -i 's/ui.set_enabled(self.parts.apply, permissions.is_changed())/ui.set_enabled(self.parts.apply, permissions.locked.is_none())/' crates/app/src/properties.rs; }
 plant_once_is_always() { sed -i 's/choose(app, name, is_default)/choose(app, name, is_default || !name.is_empty())/' crates/app/src/choosing.rs; }
@@ -156,6 +156,6 @@ plant_enters_another_disk() { sed -i 's/ResolveFlags::NO_XDEV | ResolveFlags::NO
 plant_deletes_here_instead() { sed -i 's/Job::Trash | Job::Delete if source.is_local() =>/Job::Trash | Job::Delete if source.is_local() || !sources.is_empty() =>/' crates/fs/src/run.rs; }
 plant_file_keys_reach_what_is_hidden() { sed -i 's/            | C::FolderMenu => Ok(true),/            | C::FolderMenu => Ok(!matches!(command, C::Delete | C::Trash)),/' crates/app/src/documents.rs; }
 plant_document_closed_unasked() { sed -i 's/if view.is_open() \&\& document.life != Life::Hangs {/if view.is_open() \&\& document.life == Life::Hangs {/' crates/app/src/documents.rs; }
-plant_window_closed_unasked() { sed -i 's/\.on_close(Message::CloseWindow)//' crates/app/src/window.rs; }
+plant_window_closed_unasked() { sed -i 's/let with = tabs.filter(|tab| tab.document.is_some());/let with = tabs.filter(|tab| tab.document.is_none());/' crates/app/src/documents.rs; }
 plant_stick_goes_under_a_document() { sed -i 's/if !documents.is_empty() {/if documents.len() > 4096 {/' crates/app/src/drives.rs; }
 plant_saved_elsewhere_unheard() { sed -i 's/named.filter(|item| item.place != document.item.place)/named.filter(|item| item.place == document.item.place)/' crates/app/src/documents.rs; }

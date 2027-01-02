@@ -2549,6 +2549,12 @@ fn nothing_done_to_a_document_is_done_to_files() {
     let mut desk = Desk::with_editor(&["a.txt", "sub/"]);
     let id = desk.open(".");
     desk.open_document(id, "a.txt");
+    // Otherwise there is nothing yet that could be lost. Nothing is drawn of it, so it is asked.
+    let files = desk.seen(id).files;
+    desk.wait("the file is selected beneath", |desk| {
+        desk.program.window(id).expect("open").view(files).expect("a view").view().selected_len()
+            == 1
+    });
     let keys = [
         (Key::Delete, PLAIN),
         (Key::Delete, SHIFT),
@@ -2561,7 +2567,8 @@ fn nothing_done_to_a_document_is_done_to_files() {
     for (key, held) in keys {
         desk.embedded(id, EmbedNews::Unused(key, held));
     }
-    desk.embedded(id, EmbedNews::Ended("The program has ended.".to_owned()));
+    // Not by our word: only a view that has really ended lets the keys through.
+    desk.let_go(|desk| desk.seen(id).trouble.is_some());
     for (key, held) in keys {
         desk.key(id, key, held);
     }
