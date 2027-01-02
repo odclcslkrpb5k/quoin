@@ -1115,7 +1115,7 @@ files in the open. For Quoin later: our tab format must hold the ticket (new num
 TESTS UNDER LOAD (2027-01-01): three tests of crates/app/tests/window.rs failed in about 1 run of 10 on a busy machine, all by races of their own. Quoin sends a copy once
 two looks find it the same: a second apart in use, 20 ms in the tests, where half of a slow write counted as saved. Tests save whole files now (written beside, renamed). Before: 6 of
 63 runs failed; after: 0 of 63. A wait in vain says what the windows showed.
-EMBEDDING, state of 2027-01-02, on the toolkit's 8d1d5b9005dee1a20a1d7cf84166195872d55ea9. crates/app/src/documents.rs: a document lies over its tab's folder, which back and up show
+EMBEDDING, state of 2027-01-02, on the toolkit's ad4c42924d11fa7556f84a55f7ad9a1c6504ed26. crates/app/src/documents.rs: a document lies over its tab's folder, which back and up show
 again, with the file selected. Ctrl+Enter, or "Open in New Tab". WHICH APPLICATION: `AllInstalled` is read anew for each menu and each opening, as the .desktop files are; for the nearest
 kind of the file (`Applications::kinds`: a C source is a text/plain, so an entry needs to name only that), and of several the desktop's usual one. An entry that doesn't count is named in
 the status line. CLOSING: all ways go through `Quoin::close_documents`, which asks by `Program::close_embeds` (a tab, going to a folder, a whole window also by its button, a device before it

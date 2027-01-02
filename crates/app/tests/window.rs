@@ -106,7 +106,7 @@ fn furnish(root: &Path, config: &str) {
     // For a tab it greets the host first, as the toolkit's lines begin: who never does has nothing to lose,
     // and isn't asked before it is closed. Then it says nothing more, and ends with "note.shows".
     let script = "#!/bin/sh\n\
-                  [ \"$1\" = --embedded ] && printf 'paranoid-guest\\001\\000' >&0\n\
+                  [ \"$1\" = --embedded ] && printf \"paranoid-guest\\001\\000$(cat \"$0.knows\")\" >&0\n\
                   printf '%s\\n' \"$DESKTOP_STARTUP_ID\" \"$@\" > \"$0.new\"\n\
                   mv \"$0.new\" \"$0.ran\"\n\
                   [ -f \"$1\" ] && exec 3< \"$1\"\n\
@@ -202,6 +202,8 @@ impl Desk {
         };
         let applications = has_editor.then_some(editor).into_iter().collect();
         make(&root, &["note.shows"]);
+        // What it says it knows of what was added to the lines since the first version: how to move, which is 2.
+        fs::write(root.join("note.knows"), "\\002\\000").expect("written");
         let all = Rc::new(RefCell::new(AllInstalled { applications, refused: Vec::new() }));
         let here = Rc::clone(&all);
         let installed = Installed::new(move || here.borrow().clone());
@@ -2854,6 +2856,23 @@ fn a_document_that_nobody_takes_gets_a_window() {
             assert_eq!(desk.tabs(id).len(), 2);
         }
     }
+}
+
+#[test]
+fn a_document_of_an_older_application_stays() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    // It says nothing of what was added since, as those did that were built before views could move.
+    fs::write(desk.root.join("note.knows"), "").expect("written");
+    let id = desk.with_document();
+    let drag = desk.pull(id);
+    desk.end_drag(drag, DragEnd::Nowhere);
+    desk.wait("the new window goes again", |desk| {
+        desk.program.hear_embeds(&mut desk.quoin).expect("no error");
+        desk.program.windows().len() == 1
+    });
+    assert_eq!((desk.tabs(id).len(), desk.is_embedded(id)), (2, true));
+    let said = desk.seen(id).status;
+    assert!(said.starts_with("“a.txt” stays where it was: "), "{said}");
 }
 
 #[test]

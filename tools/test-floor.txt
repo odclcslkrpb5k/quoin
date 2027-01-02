@@ -1,6 +1,6 @@
 app 8
 app::bin/quoin 0
-app::window 71
+app::window 72
 base 1
 base::base 8
 client 19
