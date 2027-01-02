@@ -1116,7 +1116,7 @@ files in the open. For Quoin later: our tab format must hold the ticket (new num
 TESTS UNDER LOAD (2027-01-01): three tests of crates/app/tests/window.rs failed in about 1 run of 10 on a busy machine, all by races of their own. Quoin sends a copy once
 two looks find it the same: a second apart in use, 20 ms in the tests, where half of a slow write counted as saved. Tests save whole files now (written beside, renamed). Before: 6 of
 63 runs failed; after: 0 of 63. A wait in vain says what the windows showed.
-EMBEDDING, state of 2027-01-02, on the toolkit's 2b3c7286d514fa75085ce6b9598e8039eb9903a0. crates/app/src/documents.rs: a document lies over its tab's folder, which back and up show
+EMBEDDING, state of 2027-01-02, on the toolkit's 8d1d5b9005dee1a20a1d7cf84166195872d55ea9. crates/app/src/documents.rs: a document lies over its tab's folder, which back and up show
 again, with the file selected. Ctrl+Enter, or "Open in New Tab". WHICH APPLICATION: `AllInstalled` is read anew for each menu and each opening, as the .desktop files are; for the nearest
 kind of the file (`Applications::kinds`: a C source is a text/plain, so an entry needs to name only that), and of several the desktop's usual one. An entry that doesn't count is named in
 the status line. CLOSING: all ways go through `Quoin::close_documents`, which asks by `Program::close_embeds` (a tab, going to a folder, a whole window also by its button, a device before it
@@ -1124,7 +1124,10 @@ is let go: all of them or none); the application asks its user in its own dialog
 After "Save As" the tab is about the new file. Keys do nothing to hidden files: `document_command` names every command. The row above a view in trouble is the toolkit's.
 Tried under Xvfb with Foresheet c99b3d4 through an entry: editing, its question (save, keep, discard; tab and window), Ctrl+O (a tab beside it), Save As, frozen, ended, opened again.
 IN TESTS the stand-in program greets as the toolkit's line begins: who never does isn't asked before it is closed. An `EmbedNews::Ended` of our own ends nothing; `Desk::let_go` does.
-To do there: tickets for dragging such a tab (now it stays, and says so); clipboard, drags and input methods in a view are the toolkit's next. Foresheet has to install its entry. Types go by
+DRAGGING such a tab (crates/app/src/tab_moves.rs): the text carries the file, the application's ID and the toolkit's ticket, made only after the drop. NEVER take a program from that text:
+any program can drop one; the receiver looks the id up among what is installed. The old tab goes at `EmbedNews::Moved` and not before; `Ended` while `Document::is_coming` takes the new one
+away again, and the file is never opened instead (it would be open twice, once without what is unsaved). Dropped nowhere: `Program::move_embed` into a new window.
+To do there: a tab dropped on a window of the application itself, and the reverse. Foresheet installs its entry since f880fb7. Types go by
 the end of the name, so README or Makefile can't be opened in a tab: a question for the user once this is in use.
 THE STANDARD has moved on since c3acb42 (to dfc7fb194f22, 2026-12-31: 130 commits, mostly on decoders and measuring, and new versions of panic-sites and prove-checks). Skimmed only; to be
 read whole and adopted in a pass of its own. Look first at: `sync_all` before a written file is dropped, and locks released by `unlock` (Rust appendix).

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use base::{Entry, EntryKind};
 use logic::{
     Address, Clip, Command, Config, HISTORY_MAX, Host, Item, ItemKind, KeyFile, MenuEntry, MenuOn,
-    MovedTab, Opening, Pick, Place, Placeholder, SortBy, Start, TypeId, TypeTable,
+    MovedDocument, MovedTab, Opening, Pick, Place, Placeholder, SortBy, Start, TypeId, TypeTable,
     TypeTableBuilder, ViewKind, Views, clip_url, common_type, format_gnome, format_moved_tab,
     format_places, format_uri_list, menu_entries, name_for_url, natural_compare, natural_start,
     parse_gnome, parse_moved_tab, parse_places, parse_selects, parse_uri_list, pick_target,
@@ -327,6 +327,7 @@ fn a_tab_comes_through_whole_or_not_at_all() {
         deep: place("/home/u/x"),
         back: vec![place("/"), far.clone()],
         forward: vec![far],
+        document: None,
     };
     let text = format_moved_tab(&tab);
     assert_eq!(parse_moved_tab(text.as_bytes()), Some(tab.clone()));
@@ -353,6 +354,45 @@ fn a_tab_comes_through_whole_or_not_at_all() {
         "00000000deadbeef\nat \t/a\ndeep \t/c",
     ] {
         assert_eq!(parse_moved_tab(bad.as_bytes()), None, "{bad:?}");
+    }
+}
+
+#[test]
+fn a_moved_tab_takes_its_document_along() {
+    let place = |path| here(path).expect("a place");
+    let ticket = "a1".repeat(32);
+    let document = MovedDocument {
+        file: place("/a/new\nline %"),
+        application: "org.example.Text-Editor_2".to_owned(),
+        ticket: ticket.clone(),
+    };
+    let tab = MovedTab {
+        mark: 1,
+        place: place("/a"),
+        deep: place("/a"),
+        back: vec![place("/b")],
+        forward: Vec::new(),
+        document: Some(document),
+    };
+    assert_eq!(parse_moved_tab(format_moved_tab(&tab).as_bytes()), Some(tab));
+
+    let start = "00000000deadbeef\nat \t/a\ndeep \t/a";
+    let good = format!("{start}\nfile \t/a/b\nby editor {ticket}");
+    assert!(parse_moved_tab(good.as_bytes()).is_some());
+    for bad in [
+        "\nfile \t/a/b".to_owned(),
+        format!("\nby editor {ticket}"),
+        format!("\nfile -\t/a/b\nby editor {ticket}"),
+        format!("\nfile host\t/a/b\nby editor {ticket}"),
+        format!("\nfile \t/a/b\nby  {ticket}"),
+        // It names an application, and never a program.
+        format!("\nfile \t/a/b\nby /bin/sh {ticket}"),
+        format!("\nfile \t/a/b\nby {} {ticket}", "x".repeat(256)),
+        format!("\nfile \t/a/b\nby editor {ticket}0"),
+        format!("\nfile \t/a/b\nby editor {}", "a-".repeat(32)),
+        format!("\nfile \t/a/b\nby editor {ticket}\nfile \t/a/b\nby editor {ticket}"),
+    ] {
+        assert_eq!(parse_moved_tab(format!("{start}{bad}").as_bytes()), None, "{bad:?}");
     }
 }
 

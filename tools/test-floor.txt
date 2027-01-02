@@ -1,6 +1,6 @@
 app 8
 app::bin/quoin 0
-app::window 68
+app::window 71
 base 1
 base::base 8
 client 19
@@ -24,7 +24,7 @@ fs::trash 2
 helper::bin/quoin-inspect 2
 logic 0
 logic::app_image 4
-logic::logic 25
+logic::logic 26
 peer 1
 peer::peer 11
 programs 0

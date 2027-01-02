@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use app::{
-    AppReader, At, Clock, DriveAct, Drives, Icons, Installed, Message, News, Quoin, Seen, Setup,
-    StatusLine, Then, Underway,
+    After, AppReader, At, Clock, DriveAct, Drives, Icons, Installed, Message, News, Quoin, Seen,
+    Setup, StatusLine, Then, Underway,
 };
 use base::{Error, Kind, lock};
 use client::{EditNews, Edited, Ended, Machines, Met, Patience, Ssh, State, Times};
@@ -2272,7 +2272,7 @@ fn a_password_is_asked_for_and_given_or_not() {
     assert!(given.get(1).is_some_and(|reply| reply.starts_with("Choice")), "{given:?}");
 }
 
-const TAB: &str = "x-special/quoin-tab-1";
+const TAB: &str = "x-special/quoin-tab-2";
 /// On the first tab of a window, left of its middle.
 const FIRST_TAB: Point = Point::new(15, 15);
 /// In the middle of the files.
@@ -2773,24 +2773,131 @@ fn a_file_that_is_shown_nowhere_here_leaves_no_tab() {
     assert!(desk.program.is_open(id));
 }
 
+impl Desk {
+    /// A window with a document in its first tab, which is shown, and a folder in the other.
+    fn with_document(&mut self) -> WindowId {
+        let id = self.open(".");
+        self.open_document(id, "a.txt");
+        self.key(id, Key::PageUp, CTRL);
+        self.key(id, Key::Char('w'), CTRL);
+        self.key(id, Key::Char('t'), CTRL);
+        self.key(id, Key::PageUp, CTRL);
+        assert!(self.seen(id).document.is_some());
+        id
+    }
+
+    /// The window that is none of these.
+    fn other_than(&self, known: &[WindowId]) -> Option<WindowId> {
+        self.program.windows().into_iter().find(|id| !known.contains(id))
+    }
+}
+
 #[test]
-fn a_tab_with_a_document_stays_in_its_window() {
+fn a_document_goes_to_a_window_of_another_quoin() {
+    let (mut from, mut to) = (Desk::with_editor(&["a.txt"]), Desk::with_editor(&["here/"]));
+    let (id, other) = (from.with_document(), to.open("here"));
+    let drag = from.pull(id);
+    let asked = from.program.drag_wanted(&mut from.quoin, drag, 1, TAB.to_owned(), false);
+    asked.expect("no error");
+    assert_eq!(from.given(1), None, "nobody gets the right to take it before the drop");
+
+    let bytes = from.tab_for(drag, 2, true);
+    assert!(to.drop_tab(other, FILES_AT, bytes.clone()));
+    from.end_drag(drag, DragEnd::Dropped(Action::Move));
+    let file = from.files().join("a.txt");
+    assert_eq!(to.tabs(other).len(), 2);
+    assert_eq!(to.seen(other).document.as_deref(), Some("a.txt"));
+    assert!(to.is_embedded(other), "it is waited for");
+    assert!(!to.root.join("note.ran").exists(), "nothing is started for it");
+    assert_eq!((from.tabs(id).len(), from.is_embedded(id)), (2, true), "until it has gone");
+
+    to.embedded(other, EmbedNews::File(file));
+    to.embedded(other, EmbedNews::Unsaved(true));
+    assert_eq!(to.seen(other).tab_title.as_deref(), Some("*a.txt"));
+    from.embedded(id, EmbedNews::Moved);
+    assert_eq!((from.tabs(id).len(), from.seen(id).document), (1, None));
+    from.key(id, Key::Char('T'), CTRL_SHIFT);
+    assert_eq!(from.seen(id).document, None, "it was not closed, and the folder before it was");
+
+    // The ticket is good once: whoever comes with it again gets nothing, and the file isn't opened for that.
+    from.program.hear_embeds(&mut from.quoin).expect("no error");
+    assert!(to.drop_tab(other, FILES_AT, bytes));
+    to.step();
+    assert_eq!(to.tabs(other).len(), 2);
+    let said = to.seen(other).status;
+    assert!(said.starts_with("“a.txt” stays where it was: "), "{said}");
+    assert!(!to.root.join("note.ran").exists());
+}
+
+#[test]
+fn a_document_that_nobody_takes_gets_a_window() {
     let mut desk = Desk::with_editor(&["a.txt"]);
-    let id = desk.open(".");
-    desk.open_document(id, "a.txt");
-    // To the front, so that the first tab is the one with the document.
-    desk.key(id, Key::PageUp, CTRL);
-    desk.key(id, Key::Char('w'), CTRL);
-    desk.key(id, Key::Char('t'), CTRL);
-    desk.key(id, Key::PageUp, CTRL);
-    assert!(desk.seen(id).document.is_some());
+    let id = desk.with_document();
+    for does_go in [false, true] {
+        let drag = desk.pull(id);
+        desk.end_drag(drag, DragEnd::Nowhere);
+        let new = desk.other_than(&[id]).expect("a new window");
+        assert_eq!(desk.seen(new).document.as_deref(), Some("a.txt"));
+        assert!(desk.is_embedded(new) && desk.is_embedded(id));
+        if does_go {
+            desk.embedded(new, EmbedNews::Title("a.txt - Editor".to_owned()));
+            desk.embedded(id, EmbedNews::Moved);
+            assert_eq!((desk.tabs(id).len(), desk.seen(id).document), (1, None));
+            // Once it is here, its end is that of any.
+            desk.embedded(new, EmbedNews::Ended("It has ended.".to_owned()));
+            assert_eq!(desk.seen(new).document.as_deref(), Some("a.txt"));
+        } else {
+            // Its application was still reading it, say.
+            desk.embedded(new, EmbedNews::Ended("Not now.".to_owned()));
+            assert_eq!(desk.other_than(&[id]), None);
+            assert_eq!(desk.seen(id).status, "“a.txt” stays where it was: Not now.");
+            assert_eq!(desk.tabs(id).len(), 2);
+        }
+    }
+}
+
+#[test]
+fn a_document_goes_only_as_what_it_is() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    let id = desk.with_document();
+    // Alone in its window it has one of its own, and dropped there it stays.
     let drag = desk.pull(id);
-    desk.program.drag_wanted(&mut desk.quoin, drag, 1, TAB.to_owned(), true).expect("no error");
-    assert_eq!(desk.given(1), None, "a folder in its place would be another tab");
+    let bytes = desk.tab_for(drag, 1, true);
+    assert!(desk.drop_tab(id, FILES_AT, bytes.clone()));
     desk.end_drag(drag, DragEnd::Dropped(Action::Move));
-    assert!(desk.seen(id).document.is_some());
-    assert_eq!(desk.tabs(id).len(), 2);
-    let drag = desk.pull(id);
-    desk.end_drag(drag, DragEnd::Nowhere);
-    assert_eq!((desk.tabs(id).len(), desk.program.windows().len()), (2, 1));
+    assert_eq!((desk.tabs(id).len(), desk.is_embedded(id)), (2, true));
+
+    // An application that isn't installed here. Any program can drop such a text.
+    let strange = String::from_utf8(bytes)
+        .expect("text")
+        .replace("\nby org.example.Editor ", "\nby stranger ");
+    let other = desk.open(".");
+    assert!(desk.drop_tab(other, FILES_AT, strange.into_bytes()));
+    assert_eq!(desk.tabs(other).len(), 1);
+    assert_eq!(desk.seen(other).status, "“stranger” isn't installed to show files in tabs");
+
+    // When its application has ended there is nothing to move, and a folder would be another tab.
+    desk.let_go(|desk| !desk.is_embedded(id));
+    for end in [DragEnd::Dropped(Action::Move), DragEnd::Nowhere] {
+        let drag = desk.pull(id);
+        let asked = desk.program.drag_wanted(&mut desk.quoin, drag, 7, TAB.to_owned(), true);
+        asked.expect("no error");
+        assert_eq!(desk.given(7), None);
+        desk.end_drag(drag, end);
+        assert_eq!((desk.tabs(id).len(), desk.program.windows().len()), (2, 2));
+        let said = "Open “a.txt” again first: nothing shows it that could move";
+        assert_eq!(desk.seen(id).status, said);
+    }
+}
+
+#[test]
+fn a_window_outlives_a_document_that_left_while_it_was_closed() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    let id = desk.with_document();
+    let documents = [(id, desk.seen(id).tab)].into();
+    desk.embedded(id, EmbedNews::Moved);
+    assert_eq!(desk.tabs(id).len(), 1);
+    let then = Then::Leave(After::Close);
+    desk.tell(Message::DocumentsClosed { window: id, documents, stays: None, then });
+    assert!(desk.program.is_open(id), "the tab that is left is another");
 }

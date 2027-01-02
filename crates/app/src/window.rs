@@ -7,8 +7,8 @@ use base::Entry;
 use client::LiveFolder;
 use logic::{Address, Config, Item, MovedTab, Place, SortBy, TypeTable, ViewKind};
 use paranoid_ui::{
-    Application, Button, Column, Entry as Field, Icon, Id, Key, Label, Modifiers, MouseButton, Row,
-    Size, TabBar, TabId, Toggle, Ui, UiError, Window,
+    Button, Column, Entry as Field, Icon, Id, Installed as EmbedApp, Key, Label, Modifiers,
+    MouseButton, Row, Size, TabBar, TabId, Toggle, Ui, UiError, Window,
 };
 use view::{Folder, Mode, Row as FileRow, State};
 
@@ -127,7 +127,7 @@ pub(crate) struct Closed {
     pub(crate) place: Place,
     pub(crate) history: History,
     /// The file that it showed, and what showed it.
-    pub(crate) document: Option<(Item, Application)>,
+    pub(crate) document: Option<(Item, EmbedApp)>,
     /// Where it was among the others.
     pub(crate) at: usize,
 }
@@ -275,7 +275,8 @@ impl Tab {
     /// What it takes along to another window.
     pub(crate) fn moved(&self, mark: u64) -> MovedTab {
         let History { back, forward } = self.history.clone();
-        MovedTab { mark, place: self.place.clone(), deep: self.deep.clone(), back, forward }
+        let (place, deep) = (self.place.clone(), self.deep.clone());
+        MovedTab { mark, place, deep, back, forward, document: None }
     }
 
     /// Goes on where one from another window was.

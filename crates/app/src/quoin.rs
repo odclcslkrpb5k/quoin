@@ -1260,7 +1260,7 @@ impl Quoin {
             Message::Path(did) => self.path_did(program, id, did),
             Message::Tab(did) => self.tab_did(program, id, did),
             Message::TabWanted(pulled, wanted) => {
-                self.tab_wanted(id, pulled, &wanted);
+                self.tab_wanted(program, id, pulled, &wanted);
                 Ok(())
             }
             Message::TabDragEnded(pulled, end) => self.tab_drag_ended(program, id, pulled, end),

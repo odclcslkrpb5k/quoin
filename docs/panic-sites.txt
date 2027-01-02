@@ -1263,6 +1263,7 @@ logic: logic::moved_tab::format_moved_tab -> alloc::raw_vec::handle_error (throu
 logic: logic::moved_tab::format_moved_tab -> alloc::raw_vec::handle_error (through <alloc::string::String>::push_str)
 logic: logic::moved_tab::format_moved_tab -> alloc::raw_vec::handle_error (through alloc::fmt::format)
 logic: logic::moved_tab::format_moved_tab::{closure#0} -> alloc::raw_vec::handle_error (through alloc::fmt::format)
+logic: logic::moved_tab::parse_document::{closure#2} -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)
 logic: logic::moved_tab::parse_moved_tab -> alloc::raw_vec::handle_error (through <alloc::vec::Vec>::push)
 logic: logic::place::tidy -> alloc::raw_vec::handle_error (through <std::path::PathBuf as core::convert::From>::from)
 logic: logic::selects::one -> alloc::raw_vec::handle_error (through <str as alloc::borrow::ToOwned>::to_owned)

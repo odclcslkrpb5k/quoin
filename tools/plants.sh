@@ -160,3 +160,8 @@ plant_window_closed_unasked() { sed -i 's/let with = tabs.filter(|tab| tab.docum
 plant_stick_goes_under_a_document() { sed -i 's/if !documents.is_empty() {/if documents.len() > 4096 {/' crates/app/src/drives.rs; }
 plant_saved_elsewhere_unheard() { sed -i 's/named.filter(|item| item.place != document.item.place)/named.filter(|item| item.place == document.item.place)/' crates/app/src/documents.rs; }
 plant_any_application_for_a_tab() { sed -i 's/strip_suffix(".desktop") == Some(id)/strip_suffix(".desktop") != Some(id)/' crates/app/src/documents.rs; }
+plant_document_tab_gone_too_early() { sed -i 's/if is_moved \&\& document.is_some() {/if is_moved \&\& document.is_none() {/' crates/app/src/tab_moves.rs; }
+plant_ticket_before_the_drop() { sed -i 's/wanted.is_dropped().then(|| document.embed())/Some(document.embed())/' crates/app/src/tab_moves.rs; }
+plant_dropped_text_names_the_program() { sed -i 's/find(|found| found.id == application)/find(|found| found.id != application)/' crates/app/src/tab_moves.rs; }
+plant_half_a_move_left_over() { sed -i 's/Ended(why) if document.is_coming/Ended(why) if !document.is_coming/' crates/app/src/documents.rs; }
+plant_window_closed_by_a_late_answer() { sed -i 's/Then::Leave(_) if documents/Then::Leave(_) if !documents/' crates/app/src/documents.rs; }

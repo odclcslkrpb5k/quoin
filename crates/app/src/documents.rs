@@ -15,8 +15,8 @@ use base::{Entry, EntryKind, to_shown};
 use desktop::{Applications, DeviceId};
 use logic::{Item, Place};
 use paranoid_ui::{
-    AllInstalled, Application, Column, Embed, EmbedFile, EmbedNews, EmbedsClosed, Id, Key,
-    Modifiers, Program, Size, TabId, Ui, UiError, WindowId,
+    AllInstalled, Column, Embed, EmbedFile, EmbedNews, EmbedsClosed, Id, Installed as EmbedApp,
+    Key, Modifiers, Program, Size, TabId, Ui, UiError, WindowId,
 };
 
 use crate::drives::DriveAct;
@@ -55,7 +55,7 @@ pub(crate) fn shown_by(
     installed: &AllInstalled,
     apps: &Applications,
     item: &Item,
-) -> Option<Application> {
+) -> Option<EmbedApp> {
     // What is on another machine would be a copy here that nobody takes back.
     if !item.is_file() || item.place.as_local().is_none() {
         return None;
@@ -67,7 +67,7 @@ pub(crate) fn shown_by(
         let of_it = || installed.for_media(&kind);
         of_it().find(|found| is_usual(&found.id)).or_else(|| of_it().next())
     });
-    found.map(|found| found.application.clone())
+    found.cloned()
 }
 
 /// What comes after a document, once its application lets it go.
@@ -97,7 +97,7 @@ pub type At = (WindowId, TabId);
 pub(crate) struct Document {
     /// The file that it shows by now: another one after "Save As".
     pub(crate) item: Item,
-    pub(crate) application: Application,
+    pub(crate) application: EmbedApp,
     /// Everything that is in the tab because of it.
     page: Id<Column>,
     embed: Id<Embed<Message>>,
@@ -110,6 +110,8 @@ pub(crate) struct Document {
     progress: (u64, u64),
     /// It doesn't answer.
     hangs: bool,
+    /// It is on its way here from another window, and may yet stay there.
+    is_coming: bool,
 }
 
 impl Document {
@@ -119,7 +121,7 @@ impl Document {
         tab: TabId,
         page: Id<Column>,
         item: Item,
-        application: Application,
+        application: EmbedApp,
     ) -> Result<Self, UiError> {
         let page = ui.add_expanding(page, Column::new())?;
         let tell = move |news| Message::Embedded { window, tab, news };
@@ -135,14 +137,14 @@ impl Document {
             status: String::new(),
             progress: (0, 0),
             hangs: false,
+            is_coming: false,
         })
     }
 
     /// Starts the application. `file` may say where in it to begin.
     fn start(&self, ui: &mut Ui<Message>, file: Option<EmbedFile>) -> Result<(), UiError> {
-        let plain = || EmbedFile::new(self.item.place.as_local()?, self.item.type_name.as_str());
-        let Some(file) = file.or_else(plain) else { return Ok(()) };
-        ui.show_in(self.embed, &self.application, file)?;
+        let Some(file) = file.or_else(|| file_of(&self.item)) else { return Ok(()) };
+        ui.show_in(self.embed, &self.application.application, file)?;
         self.focus(ui)
     }
 
@@ -180,6 +182,11 @@ impl Document {
     }
 }
 
+/// How the toolkit hears of a file, if it is on this machine.
+pub(crate) fn file_of(item: &Item) -> Option<EmbedFile> {
+    EmbedFile::new(item.place.as_local()?, item.type_name.as_str())
+}
+
 /// Whether a key that the application had no use for is one for the window: where to go, and nothing that
 /// is done to a file. The user was in the document, and not among the files.
 fn comes_back(command: Command) -> bool {
@@ -189,7 +196,7 @@ fn comes_back(command: Command) -> bool {
 
 /// A file that an application names, by its name alone: this may not wait for a disk. If it is no file after
 /// all, whoever opens it says so, and nothing is ever run.
-fn item_at(setup: &Setup, path: &Path) -> Option<Item> {
+pub(crate) fn item_at(setup: &Setup, path: &Path) -> Option<Item> {
     let place = Place::here(path).filter(|place| !place.is_root())?;
     let entry = Entry {
         name: place.name().to_owned(),
@@ -248,7 +255,7 @@ impl Quoin {
         program: &mut Program<Message>,
         id: WindowId,
         item: &Item,
-        application: Application,
+        application: EmbedApp,
         at: usize,
         file: Option<EmbedFile>,
     ) -> Result<Option<TabId>, UiError> {
@@ -260,6 +267,49 @@ impl Quoin {
         document.start(ui, file)?;
         tab.document = Some(document);
         Ok(Some(tab.id))
+    }
+
+    /// Makes a tab ready for a document that comes from another window, and gives the view for it.
+    pub(crate) fn expect_document(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+        item: Item,
+        application: EmbedApp,
+    ) -> Result<Option<Id<Embed<Message>>>, UiError> {
+        let Some((shown, ui)) = self.tab_and_ui(program, id, Some(tab)) else { return Ok(None) };
+        let mut document = Document::build(ui, id, tab, shown.page, item, application)?;
+        document.is_coming = true;
+        ui.set_visible(shown.files, false)?;
+        document.focus(ui)?;
+        let embed = document.embed;
+        shown.document = Some(document);
+        Ok(Some(embed))
+    }
+
+    /// A document didn't come here from another window, and goes on there. It isn't opened here instead: it
+    /// would be open twice, and here without what is unsaved.
+    fn document_stays(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+        item: &Item,
+        why: &str,
+    ) -> Result<(), UiError> {
+        let text = format!("“{}” stays where it was: {why}", item.shown);
+        if self.windows.get(&id).is_some_and(|window| window.tabs.len() > 1) {
+            return self.document_refused(program, id, tab, Some(text));
+        }
+        // The window was made for it. The one that it is still in can say why.
+        program.close(id);
+        let is_it = |document: &Document| !document.is_coming && document.item.place == item.place;
+        let mut windows = self.windows.iter().filter(|&(&other, _)| other != id);
+        let from = windows.find(|(_, window)| {
+            window.tabs.iter().filter_map(|tab| tab.document.as_ref()).any(is_it)
+        });
+        from.map(|(&from, _)| from).map_or(Ok(()), |from| self.say(program, from, text))
     }
 
     fn tab_and_ui<'a>(
@@ -366,7 +416,10 @@ impl Quoin {
             // Its application has asked the user, who knows why.
             return self.tab_did(program, id, TabDid::Select(tab));
         }
+        // While the user was asked, it may have gone to another window, and its tab with it.
+        let is_gone = |&(id, tab): &At| !self.has_document(id, tab);
         match then {
+            Then::Leave(_) if documents.iter().all(is_gone) => Ok(()),
             Then::Leave(after) => match (documents, after) {
                 (&[(id, tab), ..], After::Close) => self.close_tab(program, id, tab),
                 (&[(id, tab), ..], After::Go(place, names)) => {
@@ -443,8 +496,19 @@ impl Quoin {
             if let EmbedNews::File(path) = &news { item_at(&self.setup, path) } else { None };
         let Some((shown, ui)) = self.tab_and_ui(program, id, Some(tab)) else { return Ok(()) };
         let Some(document) = &mut shown.document else { return Ok(()) };
-        let (name, file) = (document.application.name().to_owned(), document.item.shown.clone());
+        let (name, file) =
+            (document.application.application.name().to_owned(), document.item.shown.clone());
+        // With these it says what it has, as soon as it is here.
+        if matches!(news, EmbedNews::Title(_) | EmbedNews::File(_) | EmbedNews::Unsaved(_)) {
+            document.is_coming = false;
+        }
         match news {
+            EmbedNews::Ended(why) if document.is_coming => {
+                let item = document.item.clone();
+                return self.document_stays(program, id, tab, &item, &why);
+            }
+            // Only now: until then it might have stayed.
+            EmbedNews::Moved => return self.tab_left(program, id, tab),
             EmbedNews::Title(title) => document.title = title,
             EmbedNews::Status(status) => document.status = status,
             EmbedNews::Progress { done, of } => document.progress = (done, of),

@@ -3,18 +3,25 @@
 //! The other window is mostly another process, as each start of Quoin is one. So a tab travels as text,
 //! and it is gone here only once another window has asked for that text after the drop. A tab that is
 //! there twice is better than none.
+//!
+//! A document is there only once. Its application goes from window to window, with all that is unsaved,
+//! and its old tab goes when the application has said that it has gone: paranoid-ui's docs/embedding.md,
+//! "Moving a view".
 
 use std::hash::{BuildHasher as _, RandomState};
 
-use logic::{MovedTab, format_moved_tab, parse_moved_tab};
-use paranoid_ui::{Accept, Action, Drag, DragEnd, Got, Program, TabId, UiError, Wanted, WindowId};
+use logic::{MovedDocument, MovedTab, format_moved_tab, parse_moved_tab};
+use paranoid_ui::{
+    Accept, Action, Drag, DragEnd, Embed, Got, Program, TabId, UiError, Wanted, WindowId,
+};
 
+use crate::documents::{file_of, item_at};
 use crate::message::Message;
 use crate::quoin::Quoin;
 
 /// What a dragged tab is offered as. A Quoin that writes it differently must use another number here:
 /// one that couldn't read it would take the tab and show none.
-pub(crate) const TAB: &str = "x-special/quoin-tab-1";
+pub(crate) const TAB: &str = "x-special/quoin-tab-2";
 
 /// Which drag of a tab something is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,11 +59,28 @@ pub(crate) fn pull(tab: TabId) -> Drag<Message> {
 
 impl Quoin {
     /// Some window wants the tab that is dragged.
-    pub(crate) fn tab_wanted(&mut self, id: WindowId, pulled: Pulled, wanted: &Wanted) {
+    pub(crate) fn tab_wanted(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        pulled: Pulled,
+        wanted: &Wanted,
+    ) {
         let tab = self.windows.get_mut(&id).and_then(|window| window.tab_mut(pulled.tab));
-        // The application's view can't be handed over yet, and a tab without it would be another.
-        let Some(tab) = tab.filter(|tab| tab.document.is_none()) else { return wanted.give(None) };
-        let text = format_moved_tab(&tab.moved(pulled.mark));
+        let Some(tab) = tab else { return wanted.give(None) };
+        let mut moved = tab.moved(pulled.mark);
+        if let Some(document) = &tab.document {
+            // Whoever has the ticket can take the document: nobody gets it before the drop.
+            let view = wanted.is_dropped().then(|| document.embed());
+            // Without one a tab with the folder alone would be another.
+            let Some(ticket) = view.and_then(|view| program.embed_ticket(id, view)) else {
+                return wanted.give(None);
+            };
+            let (file, application) =
+                (document.item.place.clone(), document.application.id.clone());
+            moved.document = Some(MovedDocument { file, application, ticket });
+        }
+        let text = format_moved_tab(&moved);
         if wanted.is_dropped() && self.taken.iter().all(|taken| taken.mark != pulled.mark) {
             let Pulled { mark, tab } = pulled;
             self.taken.push(Taken { mark, window: id, tab, is_back: false });
@@ -85,10 +109,43 @@ impl Quoin {
                 None => Ok(()),
             };
         }
-        self.show_moved(program, id, moved, before)?;
+        match moved.document.clone() {
+            Some(document) => self.document_came(program, id, moved, document, before)?,
+            None => drop(self.show_moved(program, id, moved, before)?),
+        }
         // The user goes on with it here.
         program.raise(id);
         Ok(())
+    }
+
+    /// The same of a tab that shows a file.
+    fn document_came(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        moved: MovedTab,
+        document: MovedDocument,
+        before: Option<usize>,
+    ) -> Result<(), UiError> {
+        let MovedDocument { file, application, ticket } = document;
+        // The text may come from any program. So what is started later is never what it says, but what the
+        // user has installed under that name.
+        let installed = self.setup.installed.read().applications;
+        let Some(found) = installed.into_iter().find(|found| found.id == application) else {
+            let text = format!("“{application}” isn't installed to show files in tabs");
+            return self.say(program, id, text);
+        };
+        let item = file.as_local().and_then(|path| item_at(&self.setup, path));
+        let Some((file, item)) = item.and_then(|item| Some((file_of(&item)?, item))) else {
+            return self.say(program, id, "What was dropped is no tab of Quoin's");
+        };
+        let application = found.application.clone();
+        let Some(tab) = self.show_moved(program, id, moved, before)? else { return Ok(()) };
+        let view = self.expect_document(program, id, tab, item, found)?;
+        if let (Some(view), Some(ui)) = (view, program.window(id)) {
+            ui.take_embed(view, &ticket, &application, file)?;
+        }
+        self.show_window(program, id)
     }
 
     /// A tab goes before the nth of its own window.
@@ -112,13 +169,14 @@ impl Quoin {
         id: WindowId,
         moved: MovedTab,
         at: Option<usize>,
-    ) -> Result<(), UiError> {
+    ) -> Result<Option<TabId>, UiError> {
         let tab = self.open_tab(program, id, &moved.place, Vec::new(), true, at)?;
         let window = self.windows.get_mut(&id);
         if let Some(tab) = window.and_then(|window| window.tab_mut(tab?)) {
             tab.take_on(moved);
         }
-        self.show_window(program, id)
+        self.show_window(program, id)?;
+        Ok(tab)
     }
 
     /// The drag of a tab is over.
@@ -142,8 +200,11 @@ impl Quoin {
         let Some(window) = self.windows.get_mut(&id) else { return Ok(()) };
         let (is_only, showing) = (window.tabs.len() <= 1, window.showing);
         let Some(tab) = window.tab_mut(pulled.tab) else { return Ok(()) };
-        if tab.document.is_some() {
-            return self.say(program, id, "A tab with an open file can't go to another window yet");
+        let document = tab.document.as_ref();
+        let document = document.map(|of| (of.embed(), of.item.clone(), of.application.clone()));
+        // It goes when `EmbedNews::Moved` says so, and stays if its application does.
+        if is_moved && document.is_some() {
+            return Ok(());
         }
         if !is_moved {
             // Alone in its window, it is in one of its own.
@@ -151,16 +212,30 @@ impl Quoin {
                 return Ok(());
             }
             let moved = tab.moved(pulled.mark);
+            if let Some((view, item, _)) = &document
+                && !program.window(id).is_some_and(|ui| ui.view(*view).is_ok_and(Embed::is_open))
+            {
+                let text =
+                    format!("Open “{}” again first: nothing shows it that could move", item.shown);
+                return self.say(program, id, text);
+            }
             let Some(new) = self.open_window(program, &moved.place, showing)? else {
                 return Ok(());
             };
-            self.show_moved(program, new, moved, None)?;
+            let to = self.show_moved(program, new, moved, None)?;
+            if let Some((view, item, application)) = document {
+                let Some(to) = to else { return Ok(()) };
+                if let Some(there) = self.expect_document(program, new, to, item, application)? {
+                    program.move_embed((id, view), (new, there))?;
+                }
+                return self.show_window(program, new);
+            }
         }
         self.tab_left(program, id, pulled.tab)
     }
 
     /// Takes a tab away that is in another window now. A window without any closes.
-    fn tab_left(
+    pub(crate) fn tab_left(
         &mut self,
         program: &mut Program<Message>,
         id: WindowId,

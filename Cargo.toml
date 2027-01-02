@@ -26,12 +26,12 @@ proto = { path = "crates/proto" }
 squashfs = { path = "crates/squashfs" }
 watch = { path = "crates/watch" }
 # The same owner's decoders, no unsafe: one commit for all, the one the toolkit uses.
-paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "f9851683573d12d0cace0d0b3dc44e576bee6519" }
-paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "f9851683573d12d0cace0d0b3dc44e576bee6519" }
+paranoid-inflate = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "322af5f692fe5af569a2e8d364d02a62545dc5df" }
+paranoid-png = { git = "https://github.com/odclcslkrpb5k/paranoid-codecs", rev = "322af5f692fe5af569a2e8d364d02a62545dc5df" }
 # The same owner's D-Bus client, no unsafe: the commit that the toolkit uses. Only crates/desktop names it.
 dbus = { package = "paranoid-dbus", git = "https://github.com/odclcslkrpb5k/paranoid-dbus", rev = "db629363c6ca814fc0af338e32c3510ba8fc2ae4" }
 # The same owner's toolkit: windows, widgets and text, no unsafe of its own. Only crates/app names it.
-paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "2b3c7286d514fa75085ce6b9598e8039eb9903a0" }
+paranoid-ui = { git = "https://github.com/odclcslkrpb5k/paranoid-ui", rev = "8d1d5b9005dee1a20a1d7cf84166195872d55ea9" }
 # SVG icons, in the confined helper only. No features: no text, no pictures inside, no files.
 resvg = { version = "=0.51.0", default-features = false }
 # System calls: file operations, and the helper's limits. The system-call filter, and the numbers of

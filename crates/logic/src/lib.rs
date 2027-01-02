@@ -29,7 +29,7 @@ pub use config::{Action, CONFIG_MAX, Config, SortBy};
 pub use item::{Item, ItemKind, Opening};
 pub use key_file::KeyFile;
 pub use menu::{MenuEntry, MenuOn, common_type, menu_entries};
-pub use moved_tab::{HISTORY_MAX, MovedTab, format_moved_tab, parse_moved_tab};
+pub use moved_tab::{HISTORY_MAX, MovedDocument, MovedTab, format_moved_tab, parse_moved_tab};
 pub use place::{Address, Host, Place, Start};
 pub use selects::{Select, parse_selects};
 pub use sort::{natural_compare, natural_start, sort_key};
