@@ -1116,8 +1116,13 @@ files in the open. For Quoin later: our tab format must hold the ticket (new num
 TESTS UNDER LOAD (2027-01-01): three tests of crates/app/tests/window.rs failed in about 1 run of 10 on a busy machine, all by races of their own. Quoin sends a copy once
 two looks find it the same: a second apart in use, 20 ms in the tests, where half of a slow write counted as saved. Tests save whole files now (written beside, renamed). Before: 6 of
 63 runs failed; after: 0 of 63. A wait in vain says what the windows showed.
-EMBEDDING, state of 2027-01-01: the toolkit's step 2 (cd08cc5b5e9978b4f5387bd42e2f64ffb245da4e) is pushed, and Quoin's part is written on it and NOT committed: the toolkit takes back its
-closing calls (`may_close`, `go_on`, `close`, Ready, Stays), as `close` can lose what is unsaved, and brings one call for closing several views. The work is in the working tree, with a copy
-in out/embedding-work.patch: crates/app/src/documents.rs (a document lies over its tab's folder, which back and up show again), "Open in New Tab" for files, Ctrl+Enter, `QUOIN_EMBED` =
-a program to try it with, until the toolkit finds installed ones. Tried with the toolkit's gallery under Xvfb: open, menus, back, killed, hung, ended, window closed.
-To do there: the new closing call (also for a window with several, and a stick that is unmounted), OpenOther (Foresheet wants it for Ctrl+O), tickets for dragging such a tab, plants.
+EMBEDDING, state of 2027-01-01: Quoin's part is on main, on the toolkit's a709b5e724004a77a29699520a63ff19ce5007c9. crates/app/src/documents.rs: a document lies over its tab's folder, which
+back and up show again, with the file selected. Ctrl+Enter, "Open in New Tab" for files, and for trying only `QUOIN_EMBED` = an absolute path of a program without arguments (a script that
+calls `foresheet --embedded`), until the toolkit finds installed applications. CLOSING: all ways go through `Quoin::close_documents`, which asks by `Program::close_embeds` (a tab, going to a
+folder, a whole window also by its button, a device before it is let go: all of them or none); the application asks its user in its own dialog. One that hangs isn't asked: dropping its
+view gives what is unsaved a window of the application's own. After "Save As" the tab is about the new file. Keys do nothing to hidden files: `document_command` names every command.
+Tried under Xvfb with Foresheet 0fe3ffa (before its dialog) and with the toolkit's gallery (asks, keeps, throws away; tab and window).
+To do there: Foresheet with its own question, once it is on a709b5e or later; the row above a view in trouble comes into the toolkit's widget, ours goes then; tickets for dragging such
+a tab (now it stays, and says so). Types go by the end of the name, so README or Makefile can't be opened in a tab: a question for the user once this is in use.
+THE STANDARD has moved on since c3acb42 (to dfc7fb194f22, 2026-12-31: 130 commits, mostly on decoders and measuring, and new versions of panic-sites and prove-checks). Skimmed only; to be
+read whole and adopted in a pass of its own. Look first at: `sync_all` before a written file is dropped, and locks released by `unlock` (Rust appendix).

@@ -54,7 +54,8 @@ impl Quoin {
     /// Some window wants the tab that is dragged.
     pub(crate) fn tab_wanted(&mut self, id: WindowId, pulled: Pulled, wanted: &Wanted) {
         let tab = self.windows.get_mut(&id).and_then(|window| window.tab_mut(pulled.tab));
-        let Some(tab) = tab else { return wanted.give(None) };
+        // The application's view can't be handed over yet, and a tab without it would be another.
+        let Some(tab) = tab.filter(|tab| tab.document.is_none()) else { return wanted.give(None) };
         let text = format_moved_tab(&tab.moved(pulled.mark));
         if wanted.is_dropped() && self.taken.iter().all(|taken| taken.mark != pulled.mark) {
             let Pulled { mark, tab } = pulled;
@@ -141,6 +142,9 @@ impl Quoin {
         let Some(window) = self.windows.get_mut(&id) else { return Ok(()) };
         let (is_only, showing) = (window.tabs.len() <= 1, window.showing);
         let Some(tab) = window.tab_mut(pulled.tab) else { return Ok(()) };
+        if tab.document.is_some() {
+            return self.say(program, id, "A tab with an open file can't go to another window yet");
+        }
         if !is_moved {
             // Alone in its window, it is in one of its own.
             if is_only {

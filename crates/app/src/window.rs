@@ -12,6 +12,7 @@ use paranoid_ui::{
 };
 use view::{Folder, Mode, Row as FileRow, State};
 
+use crate::documents::{Document, Guest};
 use crate::files::{Clock, Files};
 use crate::history::History;
 use crate::icons::Icons;
@@ -50,6 +51,8 @@ pub(crate) struct Parts {
     /// The tabs' pages are in it.
     pages: Id<Column>,
     pub(crate) status: Id<StatusLine>,
+    /// The row that it is in, and the buttons beside it.
+    status_row: Id<Row>,
     sort: Id<Button<Message>>,
     hidden: Id<Toggle<Message>>,
 }
@@ -98,7 +101,7 @@ impl Trouble {
 #[derive(Debug)]
 pub(crate) struct Tab {
     pub(crate) id: TabId,
-    page: Id<Column>,
+    pub(crate) page: Id<Column>,
     trouble: Trouble,
     pub(crate) files: Id<Files>,
     pub(crate) place: Place,
@@ -114,6 +117,8 @@ pub(crate) struct Tab {
     pub(crate) awaited: Vec<OsString>,
     /// Where it goes once the machine has said which its home folder is.
     pub(crate) wanted: Option<Address>,
+    /// A file that is shown instead of the folder.
+    pub(crate) document: Option<Document>,
 }
 
 /// A tab that was closed, to be had back.
@@ -121,6 +126,8 @@ pub(crate) struct Tab {
 pub(crate) struct Closed {
     pub(crate) place: Place,
     pub(crate) history: History,
+    /// The file that it showed, and what showed it.
+    pub(crate) document: Option<(Item, Arc<Guest>)>,
     /// Where it was among the others.
     pub(crate) at: usize,
 }
@@ -176,7 +183,10 @@ impl Showing {
     /// The window itself, before anything is in it.
     pub(crate) fn window(self, place: &Place) -> Window<Message> {
         // Said when it has gone, so that what depends on a window's being there is done.
-        Window::new(self.title(place)).size(SIZE).on_closed(Message::Seen)
+        Window::new(self.title(place))
+            .size(SIZE)
+            .on_closed(Message::Seen)
+            .on_close(Message::CloseWindow)
     }
 }
 
@@ -202,12 +212,12 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
     let edit = ui.add(tools, Button::new("", Message::Do(Command::Location)).icon(Icon::Edit))?;
     ui.set_tip(edit, "Type a location (Ctrl+L)")?;
     let pages = ui.add_expanding(root, Column::new())?;
-    let line = ui.add(root, Row::new().spacing(SPACING))?;
-    let status = ui.add_view(line, StatusLine::default(), STATUS_MIN)?;
+    let status_row = ui.add(root, Row::new().spacing(SPACING))?;
+    let status = ui.add_view(status_row, StatusLine::default(), STATUS_MIN)?;
     // A click there leaves the keyboard with the files.
     ui.keep_from_keyboard(status)?;
     // The buttons stay as they are, at the bottom, when the line shows more than one.
-    let beside = ui.add(line, Column::new().spacing(0))?;
+    let beside = ui.add(status_row, Column::new().spacing(0))?;
     ui.add_expanding(beside, Column::new())?;
     let line = ui.add(beside, Row::new().spacing(SPACING))?;
     let sort = ui.add(line, Button::new("", Message::Do(Command::NextSort)).compact())?;
@@ -225,7 +235,7 @@ fn build(ui: &mut Ui<Message>, showing: Showing) -> Result<Parts, UiError> {
         MouseButton::Forward => Some(Message::Do(Command::Forward)),
         MouseButton::Left | MouseButton::Middle | MouseButton::Right => None,
     });
-    let parts = Parts { bar, main_menu, path, location, pages, status, sort, hidden };
+    let parts = Parts { bar, main_menu, path, location, pages, status, status_row, sort, hidden };
     parts.show_showing(ui, showing)?;
     Ok(parts)
 }
@@ -253,6 +263,13 @@ impl Tab {
         self.place = place.clone();
         self.message = None;
         self.wanted = None;
+    }
+
+    pub(crate) fn focus(&self, ui: &mut Ui<Message>) -> Result<(), UiError> {
+        match &self.document {
+            Some(document) => document.focus(ui),
+            None => ui.focus(self.files),
+        }
     }
 
     /// What it takes along to another window.
@@ -376,6 +393,7 @@ impl FileWindow {
             message: None,
             awaited: Vec::new(),
             wanted: None,
+            document: None,
         };
         self.tabs.insert(at.min(self.tabs.len()), tab);
         self.active = self.active.or(Some(id));
@@ -394,7 +412,8 @@ impl FileWindow {
         if self.closed.len() >= CLOSED_MAX {
             self.closed.remove(0);
         }
-        self.closed.push(Closed { place: tab.place, history: tab.history, at });
+        let document = tab.document.map(|document| (document.item, document.guest));
+        self.closed.push(Closed { place: tab.place, history: tab.history, document, at });
         Ok(true)
     }
 
@@ -412,7 +431,7 @@ impl FileWindow {
         Ok(Some((at, tab)))
     }
 
-    /// Shows a tab. The keyboard goes to its files.
+    /// Shows a tab. The keyboard goes to what is in it.
     pub(crate) fn select_tab(&mut self, ui: &mut Ui<Message>, id: TabId) -> Result<(), UiError> {
         ui.select_tab(self.parts.bar, id)?;
         self.active = Some(id);
@@ -437,12 +456,12 @@ impl FileWindow {
         ui.select(self.parts.location, 0..place.len())
     }
 
-    /// Shows the path again. The keyboard goes to the files.
+    /// Shows the path again. The keyboard goes to what the tab shows.
     pub(crate) fn stop_typing(&mut self, ui: &mut Ui<Message>) -> Result<(), UiError> {
         self.is_typing = false;
         // The files first: what hides with the keyboard would give it to a neighbour.
         if let Some(tab) = self.active() {
-            ui.focus(tab.files)?;
+            tab.focus(ui)?;
         }
         ui.set_visible(self.parts.location, false)?;
         ui.set_visible(self.parts.path, true)
@@ -456,11 +475,16 @@ impl FileWindow {
         home: Option<&Place>,
     ) -> Result<(), UiError> {
         for tab in &self.tabs {
-            ui.set_tab_title(self.parts.bar, tab.id, tab.place.shown_name())?;
-            ui.set_tab_tip(self.parts.bar, tab.id, tab.place.to_string())?;
+            let (title, place) = match &tab.document {
+                Some(document) => (document.tab_title(), &document.item.place),
+                None => (tab.place.shown_name(), &tab.place),
+            };
+            ui.set_tab_title(self.parts.bar, tab.id, title)?;
+            ui.set_tab_tip(self.parts.bar, tab.id, place.to_string())?;
         }
         let Some(tab) = self.active() else { return Ok(()) };
-        ui.set_title(self.showing.title(&tab.place));
+        let title = tab.document.as_ref().map(|document| document.title.clone());
+        ui.set_title(title.unwrap_or_else(|| self.showing.title(&tab.place)));
         let home = home.filter(|home| tab.place.is_under(home));
         let crumbs = crumbs(&tab.deep, home);
         let current = crumbs.iter().position(|(_, place)| *place == tab.place).unwrap_or(0);
@@ -474,12 +498,29 @@ impl FileWindow {
         text: &str,
         is_passing: bool,
     ) -> Result<(), UiError> {
-        ui.update_view(self.parts.status, |line| line.show_activity(text.to_owned(), is_passing))
+        ui.update_view(self.parts.status, |line| line.show_activity(text.to_owned(), is_passing))?;
+        self.show_status_row(ui)
+    }
+
+    /// Most applications have such a line of their own, and two of them only take room: over a document
+    /// it is there when it says something.
+    fn show_status_row(&self, ui: &mut Ui<Message>) -> Result<(), UiError> {
+        let has_document = self.active().is_some_and(|tab| tab.document.is_some());
+        let is_needed = !has_document || !ui.view(self.parts.status)?.is_empty();
+        ui.set_visible(self.parts.status_row, is_needed)
     }
 
     /// Has the status line say what holds.
     pub(crate) fn show_status(&mut self, ui: &mut Ui<Message>) -> Result<(), UiError> {
         let Some(tab) = self.active() else { return Ok(()) };
+        if let Some(document) = &tab.document {
+            let text = tab.message.clone().unwrap_or_else(|| document.said());
+            self.said.clone_from(&text);
+            ui.update_view(self.parts.status, |line| line.show_folder(text))?;
+            ui.update_view(self.parts.status, |line| line.show_git(String::new(), String::new()))?;
+            return self.show_status_row(ui);
+        }
+        self.show_status_row(ui)?;
         let view = ui.view(tab.files)?.view();
         let text = tab.message.clone().unwrap_or_else(|| status(view, &tab.place));
         let state = view.folder().state().clone();

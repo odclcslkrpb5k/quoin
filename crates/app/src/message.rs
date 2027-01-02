@@ -7,9 +7,10 @@ use client::{EditNews, Ended, Report, Settle, State};
 use desktop::{App, DeviceId, DeviceNews};
 use details::{Class, Right};
 use logic::{Action, Host, Item, Place, SortBy};
-use paranoid_ui::{DragEnd, Got, LaunchToken, Rect, TabId, Wanted, WindowId};
+use paranoid_ui::{DragEnd, EmbedNews, Got, LaunchToken, Rect, TabId, Wanted, WindowId};
 use view::Update;
 
+use crate::documents::{At, Then};
 use crate::dragging::Dragged;
 use crate::drives::{DriveAct, Drives};
 use crate::jobs::Work;
@@ -41,6 +42,29 @@ pub enum Message {
     TabDragEnded(Pulled, DragEnd),
     /// A tab was dropped on the window: before the nth of its tabs, or anywhere else.
     TabCame(Got, Option<usize>),
+    /// From the application that shows a file in this tab.
+    Embedded {
+        window: WindowId,
+        tab: TabId,
+        news: EmbedNews,
+    },
+    /// The user closes the window.
+    CloseWindow,
+    /// Files that were shown in tabs are closed, or one of them stays.
+    DocumentsClosed {
+        /// The one that the user is in.
+        window: WindowId,
+        documents: Arc<[At]>,
+        stays: Option<At>,
+        /// What they were to be closed for.
+        then: Then,
+    },
+    /// What the user wants of a file that is shown in this tab.
+    Document {
+        window: WindowId,
+        tab: TabId,
+        did: DocumentDid,
+    },
     /// From a button or a menu.
     Do(Command),
     /// From keys that nothing else had a use for.
@@ -176,6 +200,16 @@ pub enum TabDid {
     Close(TabId),
     /// One is somewhere else in the row.
     Move,
+}
+
+/// What the user wants when the application that shows a file is in trouble.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocumentDid {
+    OpenAgain,
+    /// The user is asked first.
+    AskToEnd,
+    /// The application is to end, with all that it has open.
+    End,
 }
 
 /// What was chosen in a menu, with what it is for: the folder may be another by then.

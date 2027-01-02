@@ -93,6 +93,11 @@ impl StatusLine {
         Response::none().layout()
     }
 
+    /// Nothing is to be said.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.folder.is_empty() && self.git.is_empty() && self.activity.is_empty()
+    }
+
     /// Git's summary, empty if there is none, and what there is to say about it.
     pub fn show_git(&mut self, summary: String, about: String) -> Response<Message> {
         self.git = summary;

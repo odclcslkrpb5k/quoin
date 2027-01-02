@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use app::{
-    AppReader, Clock, DriveAct, Drives, Icons, Message, News, Quoin, Seen, Setup, StatusLine,
-    Underway,
+    AppReader, At, Clock, DocumentDid, DriveAct, Drives, Guest, Icons, Message, News, Quoin, Seen,
+    Setup, StatusLine, Then, Underway,
 };
 use base::{Error, Kind, lock};
 use client::{EditNews, Edited, Ended, Machines, Met, Patience, Ssh, State, Times};
@@ -23,9 +23,9 @@ use logic::{Host, Place};
 use paranoid_ui::View as _;
 use paranoid_ui::theme::CLASSIC;
 use paranoid_ui::{
-    Action, Canvas, ClipboardAsk, Desktop, DragEnd, DragOver, Event, FontFiles, Fonts, Got, Key,
-    Modifiers, MouseButton, Offer, Order, Point, Program, Proxy, Rect, Selection, Size, TextSize,
-    Want, WindowId,
+    Action, Application, Canvas, ClipboardAsk, Desktop, DragEnd, DragOver, EmbedFile, EmbedNews,
+    Event, FontFiles, Fonts, Got, Key, Modifiers, MouseButton, Offer, Order, Point, Program, Proxy,
+    Rect, Selection, Size, TextSize, Want, WindowId,
 };
 use view::{Item, Update};
 
@@ -135,6 +135,15 @@ impl Desk {
     }
 
     fn with_config(names: &[&str], config: &str) -> Self {
+        Self::with(names, config, false)
+    }
+
+    /// One where an application shows texts in tabs.
+    fn with_editor(names: &[&str]) -> Self {
+        Self::with(names, "", true)
+    }
+
+    fn with(names: &[&str], config: &str, has_editor: bool) -> Self {
         let number = MADE.fetch_add(1, Ordering::Relaxed);
         let name = format!("quoin-window-{}-{number}", std::process::id());
         let root = std::env::temp_dir().join(name);
@@ -172,7 +181,15 @@ impl Desk {
         let clock = Clock::new(move || started.elapsed());
         let underway = Underway::default();
         let jobs = underway.clone();
-        let setup = Setup { folders, config, types, icons, machines, clock, underway: jobs };
+        // It takes no line, and ends: what one would say, `Desk::embedded` does.
+        let guest = Guest {
+            name: "Editor".to_owned(),
+            types: vec!["text/*".to_owned()],
+            application: Application::new(root.join("note")).argument("--embedded"),
+        };
+        let guests = has_editor.then(|| Arc::new(guest)).into_iter().collect();
+        let setup =
+            Setup { folders, config, types, icons, machines, clock, underway: jobs, guests };
         let canvas = Canvas::new(SIZE).expect("a canvas");
         Self {
             root,
@@ -246,7 +263,11 @@ impl Desk {
                     | Order::Launch(..)
                     | Order::NotLaunched(_)
                     | Order::Appeared(_)
-                    | Order::Tray(_)) => self.orders.push(order),
+                    | Order::Serve(..)
+                    | Order::Refuse(..)
+                    | Order::Tell(..)
+                    | Order::Tray(_)
+                    | Order::OpenOther(..)) => self.orders.push(order),
                 }
             }
         }
@@ -2434,4 +2455,275 @@ fn what_is_no_tab_opens_none() {
     assert!(desk.drop_tab(id, FILES_AT, b"rubbish".to_vec()));
     assert_eq!(desk.tabs(id).len(), 1);
     assert_eq!(desk.seen(id).status, "What was dropped is no tab of Quoin's");
+}
+
+impl Desk {
+    /// Opens a file of the folder "files" in a tab, and waits until its application was started.
+    fn open_document(&mut self, id: WindowId, name: &str) {
+        self.select(id, name);
+        self.key(id, Key::Enter, CTRL);
+        assert_eq!(self.started(), ["--embedded"], "with nothing that could open a window");
+        assert_eq!(self.seen(id).document.as_deref(), Some(name));
+    }
+
+    /// What the application for tabs was started with. It gets no token.
+    fn started(&mut self) -> Vec<String> {
+        let ran = self.root.join("note.ran");
+        self.wait("the application runs", |_| ran.exists());
+        let text = fs::read_to_string(&ran).expect("its note");
+        fs::remove_file(ran).expect("ours");
+        text.lines().skip_while(|line| line.is_empty()).map(str::to_owned).collect()
+    }
+
+    /// Until the toolkit has heard that the applications have ended. Such have nothing against being closed.
+    fn let_go(&mut self, is_so: impl Fn(&Self) -> bool) {
+        self.wait("it is closed", |desk| {
+            desk.program.hear_embeds(&mut desk.quoin).expect("no error");
+            is_so(desk)
+        });
+    }
+
+    /// The application of the tab that is shown says something.
+    fn embedded(&mut self, id: WindowId, news: EmbedNews) {
+        let tab = self.seen(id).tab;
+        self.program
+            .proxy()
+            .send(Message::Embedded { window: id, tab, news })
+            .expect("it is there");
+        self.step();
+    }
+}
+
+#[test]
+fn a_file_is_shown_in_a_tab_over_its_folder() {
+    let mut desk = Desk::with_editor(&["a.txt", "b.bin", "sub/"]);
+    let here = desk.place(".");
+    let id = desk.open(".");
+    desk.select(id, "a.txt");
+    assert!(
+        !desk.root.join("note.ran").exists(),
+        "nothing starts for a file that is only selected"
+    );
+    desk.open_document(id, "a.txt");
+    let seen = desk.seen(id);
+    assert_eq!((seen.tabs.len(), seen.active), (2, 1));
+    desk.embedded(id, EmbedNews::Title("a.txt - Editor".to_owned()));
+    desk.embedded(id, EmbedNews::Status("Line 1".to_owned()));
+    let seen = desk.seen(id);
+    assert_eq!(seen.document.as_deref(), Some("a.txt - Editor"));
+    assert_eq!(seen.status, "Line 1");
+    desk.embedded(id, EmbedNews::Progress { done: 1, of: 4 });
+    assert_eq!(desk.seen(id).status, "25%");
+    assert_eq!(desk.seen(id).tab_title.as_deref(), Some("a.txt"));
+    desk.embedded(id, EmbedNews::Unsaved(true));
+    desk.embedded(id, EmbedNews::File(PathBuf::from("/elsewhere/new.txt")));
+    assert_eq!(desk.seen(id).tab_title.as_deref(), Some("*new.txt"));
+    desk.embedded(id, EmbedNews::Progress { done: 0, of: 0 });
+
+    // The way out is the folder, and only once the application agrees.
+    let file = EmbedNews::File(desk.files().join("a.txt"));
+    desk.embedded(id, file);
+    desk.embedded(id, EmbedNews::Unused(Key::Left, ALT));
+    assert!(desk.seen(id).document.is_some(), "it was only asked");
+    desk.embedded(id, EmbedNews::Unused(Key::Left, ALT));
+    assert!(desk.seen(id).document.is_some(), "asking twice is no answer");
+    desk.let_go(|desk| desk.seen(id).document.is_none());
+    desk.wait_at(id, &here);
+    desk.wait_selected(id, &["a.txt"]);
+    assert_eq!(desk.tabs(id).len(), 2);
+
+    // What no application shows in a tab stays where it is, and folders open as ever.
+    desk.select(id, "b.bin");
+    desk.key(id, Key::Enter, CTRL);
+    assert_eq!(desk.seen(id).status, "No application can show “b.bin” in a tab");
+    assert_eq!(desk.tabs(id).len(), 2);
+    desk.select(id, "sub");
+    desk.key(id, Key::Enter, CTRL);
+    let sub = desk.place("sub");
+    desk.wait_at(id, &sub);
+    assert_eq!(desk.tabs(id), [here.clone(), here, sub]);
+}
+
+#[test]
+fn nothing_done_to_a_document_is_done_to_files() {
+    let mut desk = Desk::with_editor(&["a.txt", "sub/"]);
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    let keys = [
+        (Key::Delete, PLAIN),
+        (Key::Delete, SHIFT),
+        (Key::F(2), PLAIN),
+        (Key::Char('x'), CTRL),
+        (Key::Char('c'), CTRL),
+        (Key::Char('v'), CTRL),
+    ];
+    // As what the application had no use for, and as what it never heard of since it has ended.
+    for (key, held) in keys {
+        desk.embedded(id, EmbedNews::Unused(key, held));
+    }
+    desk.embedded(id, EmbedNews::Ended("The program has ended.".to_owned()));
+    for (key, held) in keys {
+        desk.key(id, key, held);
+    }
+    desk.wait_for_jobs();
+    assert!(desk.has("a.txt"));
+    assert_eq!(desk.program.windows(), [id], "no question, and no name to type");
+    assert_eq!(desk.offered().formats().count(), 0);
+    let seen = desk.seen(id);
+    assert_eq!(seen.trouble.as_deref(), Some("Editor no longer shows “a.txt”"));
+    // Properties are only read, and are of the file.
+    desk.embedded(id, EmbedNews::Unused(Key::Enter, ALT));
+    desk.dialog("a.txt Properties");
+}
+
+#[test]
+fn a_document_closes_when_its_application_agrees_or_cannot() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.tabs(id).len(), 2, "it may have something unsaved");
+    desk.let_go(|desk| desk.tabs(id).len() == 1);
+    assert_eq!(desk.seen(id).document, None);
+
+    // It comes back with its file.
+    desk.key(id, Key::Char('T'), CTRL_SHIFT);
+    assert_eq!(desk.started(), ["--embedded"]);
+    assert_eq!(desk.seen(id).document.as_deref(), Some("a.txt"));
+    // One that hangs is not waited for.
+    desk.embedded(id, EmbedNews::Hangs(true));
+    assert_eq!(desk.seen(id).trouble.as_deref(), Some("Editor doesn't answer"));
+    desk.embedded(id, EmbedNews::Hangs(false));
+    assert_eq!(desk.seen(id).trouble, None);
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.tabs(id).len(), 2);
+    desk.embedded(id, EmbedNews::Hangs(true));
+    desk.let_go(|desk| desk.tabs(id).len() == 1);
+    desk.key(id, Key::Char('T'), CTRL_SHIFT);
+    desk.started();
+    desk.embedded(id, EmbedNews::Hangs(true));
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.tabs(id).len(), 1, "nobody is asked who was hanging before");
+
+    // It can be opened anew after it ended.
+    desk.key(id, Key::Char('T'), CTRL_SHIFT);
+    desk.started();
+    desk.embedded(id, EmbedNews::Ended("The program has ended.".to_owned()));
+    let tab = desk.seen(id).tab;
+    let again = Message::Document { window: id, tab, did: DocumentDid::OpenAgain };
+    desk.program.proxy().send(again).expect("it is there");
+    assert_eq!(desk.started(), ["--embedded"]);
+    assert_eq!(desk.seen(id).trouble, None);
+}
+
+#[test]
+fn a_window_closes_when_all_its_documents_may() {
+    let mut desk = Desk::with_editor(&["a.txt", "b.txt"]);
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    let first = desk.seen(id).tab;
+    desk.key(id, Key::PageUp, CTRL);
+    desk.open_document(id, "b.txt");
+    let second = desk.seen(id).tab;
+    // By the button of the window manager, which is no command of ours.
+    desk.event(id, Event::CloseRequested);
+    assert!(desk.program.is_open(id), "they may have something unsaved");
+    // The user keeps the one that is not in sight.
+    let documents: Arc<[At]> = Arc::new([(id, second), (id, first)]);
+    let stays = Some((id, first));
+    desk.tell(Message::DocumentsClosed { window: id, documents, stays, then: Then::CloseWindow });
+    assert!(desk.program.is_open(id));
+    assert_eq!((desk.seen(id).tab, desk.tabs(id).len()), (first, 3));
+    desk.let_go(|desk| !desk.program.is_open(id));
+
+    // The same by the shortcut. One without documents closes at once.
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    desk.key(id, Key::Char('q'), CTRL);
+    assert!(desk.program.is_open(id));
+    desk.let_go(|desk| !desk.program.is_open(id));
+    let id = desk.open(".");
+    desk.event(id, Event::CloseRequested);
+    assert!(!desk.program.is_open(id));
+}
+
+#[test]
+fn a_stick_goes_after_the_documents_on_it() {
+    let mut desk = Desk::with_editor(&["stick/", "stick/a.txt", "b.txt"]);
+    let hand = desk.plug_in(Some(desk.files().join("stick")));
+    let id = desk.open("stick");
+    desk.open_document(id, "a.txt");
+    desk.with_stick(id, 1);
+    assert_eq!(done(&hand), Vec::<String>::new(), "a.txt may have something unsaved");
+    desk.let_go(|desk| desk.seen(id).document.is_none());
+    assert_eq!(done(&hand), ["Unmount DeviceId(7)"]);
+    desk.news(DeviceNews::Ended(STICK, End::Told));
+
+    // A document elsewhere is in nobody's way, until it is saved on the stick.
+    let id = desk.open(".");
+    desk.open_document(id, "b.txt");
+    desk.with_stick(id, 1);
+    assert_eq!(done(&hand), ["Unmount DeviceId(7)"]);
+    desk.news(DeviceNews::Ended(STICK, End::Told));
+    desk.embedded(id, EmbedNews::File(desk.files().join("stick/new.txt")));
+    desk.with_stick(id, 1);
+    assert_eq!(done(&hand), Vec::<String>::new());
+}
+
+#[test]
+fn a_document_opens_another_file_beside_it() {
+    let mut desk = Desk::with_editor(&["a.txt", "sub/", "sub/c.txt", "b.bin"]);
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    for name in ["b.bin", "sub/c.txt"] {
+        let file = EmbedFile::new(&desk.files().join(name), "").expect("a whole path");
+        desk.embedded(id, EmbedNews::OpenOther { ask: 1, file });
+    }
+    let seen = desk.seen(id);
+    assert_eq!((seen.tabs.len(), seen.active), (3, 2), "the one that can be shown");
+    assert_eq!(seen.document.as_deref(), Some("c.txt"));
+    assert_eq!(seen.tabs.last(), Some(&desk.place("sub")));
+}
+
+#[test]
+fn a_file_that_is_shown_nowhere_here_leaves_no_tab() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    desk.embedded(id, EmbedNews::Elsewhere);
+    assert_eq!(desk.tabs(id).len(), 1);
+    desk.open_document(id, "a.txt");
+    desk.embedded(id, EmbedNews::Refused("It is no text".to_owned()));
+    assert_eq!(desk.tabs(id).len(), 1);
+    assert_eq!(desk.seen(id).status, "Editor can't show “a.txt”: It is no text");
+    // Alone in its window, it makes room for its folder.
+    desk.open_document(id, "a.txt");
+    desk.key(id, Key::PageUp, CTRL);
+    desk.key(id, Key::Char('w'), CTRL);
+    assert_eq!(desk.tabs(id).len(), 1);
+    desk.embedded(id, EmbedNews::Refused("It is no text".to_owned()));
+    assert_eq!(desk.seen(id).document, None);
+    assert!(desk.program.is_open(id));
+}
+
+#[test]
+fn a_tab_with_a_document_stays_in_its_window() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    let id = desk.open(".");
+    desk.open_document(id, "a.txt");
+    // To the front, so that the first tab is the one with the document.
+    desk.key(id, Key::PageUp, CTRL);
+    desk.key(id, Key::Char('w'), CTRL);
+    desk.key(id, Key::Char('t'), CTRL);
+    desk.key(id, Key::PageUp, CTRL);
+    assert!(desk.seen(id).document.is_some());
+    let drag = desk.pull(id);
+    desk.program.drag_wanted(&mut desk.quoin, drag, 1, TAB.to_owned(), true).expect("no error");
+    assert_eq!(desk.given(1), None, "a folder in its place would be another tab");
+    desk.end_drag(drag, DragEnd::Dropped(Action::Move));
+    assert!(desk.seen(id).document.is_some());
+    assert_eq!(desk.tabs(id).len(), 2);
+    let drag = desk.pull(id);
+    desk.end_drag(drag, DragEnd::Nowhere);
+    assert_eq!((desk.tabs(id).len(), desk.program.windows().len()), (2, 1));
 }

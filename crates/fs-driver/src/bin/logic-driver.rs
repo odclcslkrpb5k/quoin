@@ -197,7 +197,7 @@ fn menu(args: &[Vec<u8>]) -> Said {
         }
         .into()
     };
-    Some(menu_entries(&config, on).iter().map(name).collect())
+    Some(menu_entries(&config, on, false).iter().map(name).collect())
 }
 
 fn clip(clip: &Clip<PathBuf>) -> Vec<Vec<u8>> {

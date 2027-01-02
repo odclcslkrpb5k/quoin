@@ -33,6 +33,8 @@ pub(crate) struct Making<'a> {
     pub(crate) apps: &'a Applications,
     pub(crate) here: &'a Place,
     pub(crate) showing: Showing,
+    /// Applications can show all of these in tabs.
+    pub(crate) can_show: bool,
 }
 
 /// The application that opens all of these, if opening them is that and nothing else.
@@ -88,7 +90,7 @@ impl Making<'_> {
             (About::Items, _) | (_, None) => MenuOn::Items(items),
         };
         let mut menu = Menu::new();
-        for entry in menu_entries(self.config, on) {
+        for entry in menu_entries(self.config, on, self.can_show) {
             let plain = |label: &str, act| self.item(items, label, act);
             let item = match entry {
                 MenuEntry::Separator => {
@@ -100,7 +102,9 @@ impl Making<'_> {
                     let label = app.map(|app| format!("Open With {}", app.name));
                     plain(label.as_deref().unwrap_or("Open"), Act::Open)
                 }
-                MenuEntry::OpenInTab => plain("Open in New Tab", Act::OpenInTab),
+                MenuEntry::OpenInTab => {
+                    plain("Open in New Tab", Act::OpenInTab).shortcut("Ctrl+Enter")
+                }
                 MenuEntry::OpenInWindow => plain("Open in New Window", Act::OpenInWindow),
                 MenuEntry::OpenWith => self.open_with(items),
                 MenuEntry::Run => plain("Execute", Act::Run),

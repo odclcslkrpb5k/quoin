@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use app::{AppReader, Clock, Icons, Message, Quoin, Setup, Sorry, Underway};
+use app::{AppReader, Clock, Guest, Icons, Message, Quoin, Setup, Sorry, Underway};
 use base::lock;
 use client::{Machines, Patience, Ssh, Times};
 use desktop::{
@@ -144,7 +144,8 @@ fn main() -> ExitCode {
     let machines = Arc::new(machines);
     let underway = Underway::default();
     let jobs = underway.clone();
-    let setup = Setup { folders, config, types, icons, machines, clock, underway };
+    let guests = Guest::from_env().map(Arc::new).into_iter().collect();
+    let setup = Setup { folders, config, types, icons, machines, clock, underway, guests };
     // The jobs are still here if the windows fail: a copy that was under way is finished.
     let ended = catch_unwind(AssertUnwindSafe(|| {
         run(Options::new(APP_ID), |program| {

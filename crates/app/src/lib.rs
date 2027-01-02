@@ -4,6 +4,7 @@
 
 mod apps;
 mod choosing;
+mod documents;
 mod dragging;
 mod drives;
 mod editing;
@@ -29,11 +30,12 @@ mod window;
 mod words;
 
 pub use apps::AppReader;
+pub use documents::{After, At, Guest, Then};
 pub use drives::{DriveAct, Drives};
 pub use files::{Clock, Files};
 pub use icons::Icons;
 pub use jobs::Work;
-pub use message::{Act, Asked, Chosen, Happened, Message, News, PathDid, TabDid};
+pub use message::{Act, Asked, Chosen, DocumentDid, Happened, Message, News, PathDid, TabDid};
 pub use path_bar::PathBar;
 pub use properties::{Known, SeenProperties};
 pub use quoin::{Quoin, Seen, Setup};

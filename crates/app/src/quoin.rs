@@ -19,6 +19,7 @@ use paranoid_ui::{
 use view::{Folder, Update};
 
 use crate::choosing::Choosing;
+use crate::documents::{After, Document, Guest};
 use crate::dragging::DragOut;
 use crate::drives::Known;
 use crate::editing::Editing;
@@ -47,6 +48,8 @@ pub struct Setup {
     pub clock: Clock,
     /// Not the program's own: it goes on when that ends, however it does.
     pub underway: Underway,
+    /// The applications that can show files in a tab.
+    pub guests: Vec<Arc<Guest>>,
 }
 
 #[derive(Debug)]
@@ -89,6 +92,14 @@ pub struct Seen {
     pub tabs: Vec<Place>,
     /// Which of them is shown.
     pub active: usize,
+    /// The same, by its name.
+    pub tab: TabId,
+    /// The title of the file that is shown in it instead of its folder.
+    pub document: Option<String>,
+    /// What its tab is called.
+    pub tab_title: Option<String>,
+    /// What is said above that file.
+    pub trouble: Option<String>,
 }
 
 /// Which way a tab goes to its next folder.
@@ -153,6 +164,10 @@ impl Quoin {
             main_menu: window.parts.main_menu,
             tabs: window.tabs.iter().map(|tab| tab.place.clone()).collect(),
             active: window.active_at(),
+            tab: tab.id,
+            document: tab.document.as_ref().map(|document| document.title.clone()),
+            tab_title: tab.document.as_ref().map(Document::tab_title),
+            trouble: tab.document.as_ref().and_then(Document::trouble),
         })
     }
 
@@ -314,6 +329,9 @@ impl Quoin {
         place: &Place,
         going: &Going,
     ) -> Result<(), UiError> {
+        if self.has_document(id, tab) {
+            return self.leave_document(program, id, tab, After::Go(place.clone(), Vec::new()));
+        }
         let shown = self.windows.get_mut(&id).and_then(|window| window.tab_mut(tab));
         let Some(shown) = shown.filter(|shown| shown.place != *place) else { return Ok(()) };
         // Coming up out of a folder, that one is where one is.
@@ -343,9 +361,26 @@ impl Quoin {
         place: &Place,
         names: Vec<OsString>,
     ) -> Result<(), UiError> {
-        let Some(tab) = self.windows.get_mut(&id).and_then(FileWindow::active_mut) else {
-            return Ok(());
-        };
+        match self.windows.get(&id).and_then(FileWindow::active).map(|tab| tab.id) {
+            Some(tab) => self.go_and_select_in(program, id, tab, place, names),
+            None => Ok(()),
+        }
+    }
+
+    /// The same in any tab.
+    pub(crate) fn go_and_select_in(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+        place: &Place,
+        names: Vec<OsString>,
+    ) -> Result<(), UiError> {
+        if self.has_document(id, tab) {
+            return self.leave_document(program, id, tab, After::Go(place.clone(), names));
+        }
+        let shown = self.windows.get_mut(&id).and_then(|window| window.tab_mut(tab));
+        let Some(tab) = shown else { return Ok(()) };
         if tab.place != *place {
             tab.history.leave(tab.place.clone());
             let tab = tab.id;
@@ -366,7 +401,7 @@ impl Quoin {
         self.open_tab(program, id, place, Vec::new(), true, None).map(drop)
     }
 
-    /// The same in any tab.
+    /// Goes on to a folder in any tab.
     pub(crate) fn go_on_in(
         &mut self,
         program: &mut Program<Message>,
@@ -581,7 +616,7 @@ impl Quoin {
 
     // ---- tabs
 
-    fn tab_did(
+    pub(crate) fn tab_did(
         &mut self,
         program: &mut Program<Message>,
         id: WindowId,
@@ -593,14 +628,29 @@ impl Quoin {
         match did {
             TabDid::Select(tab) => window.select_tab(ui, tab)?,
             TabDid::Move => window.follow_order(ui)?,
-            TabDid::Close(tab) => {
-                if !window.remove_tab(ui, tab)? {
-                    program.close(id);
-                    return Ok(());
-                }
-                window.stop_typing(ui)?;
+            TabDid::Close(tab) if self.has_document(id, tab) => {
+                return self.leave_document(program, id, tab, After::Close);
             }
+            TabDid::Close(tab) => return self.close_tab(program, id, tab),
         }
+        self.show_window(program, id)
+    }
+
+    /// Closes a tab that nothing keeps. The last one takes its window along.
+    pub(crate) fn close_tab(
+        &mut self,
+        program: &mut Program<Message>,
+        id: WindowId,
+        tab: TabId,
+    ) -> Result<(), UiError> {
+        let (Some(window), Some(ui)) = (self.windows.get_mut(&id), program.window(id)) else {
+            return Ok(());
+        };
+        if !window.remove_tab(ui, tab)? {
+            program.close(id);
+            return Ok(());
+        }
+        window.stop_typing(ui)?;
         self.show_window(program, id)
     }
 
@@ -625,12 +675,19 @@ impl Quoin {
         let Some(closed) = self.windows.get_mut(&id).and_then(|window| window.closed.pop()) else {
             return Ok(());
         };
-        let tab = self.open_tab(program, id, &closed.place, Vec::new(), true, Some(closed.at))?;
+        let tab = match closed.document {
+            Some((item, guest)) => {
+                self.open_document(program, id, &item, guest, closed.at, None)?
+            }
+            None => {
+                self.open_tab(program, id, &closed.place, Vec::new(), false, Some(closed.at))?
+            }
+        };
         let window = self.windows.get_mut(&id);
         if let Some(tab) = window.and_then(|window| window.tab_mut(tab?)) {
             tab.history = closed.history;
         }
-        Ok(())
+        tab.map_or(Ok(()), |tab| self.tab_did(program, id, TabDid::Select(tab)))
     }
 
     // ---- how folders are shown
@@ -828,6 +885,7 @@ impl Quoin {
             apps: &apps,
             here: &window.active()?.place,
             showing: window.showing,
+            can_show: items.iter().all(|item| self.guest_for(item).is_some()),
         };
         Some(making.menu(items, about))
     }
@@ -893,10 +951,7 @@ impl Quoin {
         let started = match act {
             Act::Open => return self.open_items(program, id, items, here),
             Act::OpenInTab => {
-                for (at, item) in items.iter().enumerate() {
-                    self.open_tab(program, id, &item.place, Vec::new(), at == 0, None)?;
-                }
-                return Ok(());
+                return self.open_in_tabs(program, id, items);
             }
             Act::OpenInWindow => {
                 return items
@@ -959,12 +1014,15 @@ impl Quoin {
 
     // ---- everything
 
-    fn command(
+    pub(crate) fn command(
         &mut self,
         program: &mut Program<Message>,
         id: WindowId,
         command: Command,
     ) -> Result<(), UiError> {
+        if self.document_command(program, id, command)? {
+            return Ok(());
+        }
         let Some(tab) = self.windows.get_mut(&id).and_then(FileWindow::active_mut) else {
             return Ok(());
         };
@@ -1025,10 +1083,7 @@ impl Quoin {
             Command::NextTab => self.next_tab(program, id, 1),
             Command::PreviousTab => self.next_tab(program, id, -1),
             Command::NewWindow => self.open(program, &here, Vec::new()),
-            Command::CloseWindow => {
-                program.close(id);
-                Ok(())
-            }
+            Command::CloseWindow => self.close_window(program, id),
             Command::Show(kind) => self.show_as(program, id, kind),
             Command::Paste => {
                 Self::paste(program, id, &here);
@@ -1052,6 +1107,10 @@ impl Quoin {
             Command::Properties => {
                 let items = self.selected(program, id)?;
                 self.show_properties(program, id, &items, &here)
+            }
+            Command::OpenInTab => {
+                let items = self.selected(program, id)?;
+                self.open_in_tabs(program, id, &items)
             }
             Command::Rename => {
                 let items = self.selected(program, id)?;
@@ -1138,6 +1197,15 @@ impl App for Quoin {
         self.count_windows();
         match (message, from) {
             (Message::News { window, visit, news }, _) => self.hear(program, window, visit, news),
+            (Message::Embedded { window, tab, news }, _) => {
+                self.embed_says(program, window, tab, news)
+            }
+            (Message::Document { window, tab, did }, _) => {
+                self.document_did(program, window, tab, did)
+            }
+            (Message::DocumentsClosed { window, documents, stays, then }, _) => {
+                self.documents_closed(program, window, &documents, stays, then)
+            }
             (Message::IconsReady, _) => self.redraw_all(program),
             (Message::DesktopChanged, _) => {
                 self.follow_desktop(program);
@@ -1229,12 +1297,13 @@ impl Quoin {
             Message::ShowEdited(number) => self.show_edited(program, id, number),
             Message::Passed(text) => self.passed(program, &text),
             Message::AppChosen => self.app_chosen(program, id),
-            Message::Drive(device, act) => {
-                self.drive(program, id, device, act);
-                Ok(())
-            }
+            Message::Drive(device, act) => self.drive(program, id, device, act),
+            Message::CloseWindow => self.close_window(program, id),
             Message::DriveAnswered(choice) => self.drive_answered(program, id, choice),
             Message::News { .. }
+            | Message::Embedded { .. }
+            | Message::Document { .. }
+            | Message::DocumentsClosed { .. }
             | Message::IconsReady
             | Message::DesktopChanged
             | Message::Machine(..)

@@ -34,6 +34,8 @@ pub enum Command {
     Delete,
     Rename,
     Properties,
+    /// Opens what is selected in tabs: folders, and files that an application can show in one.
+    OpenInTab,
     Show(ViewKind),
     SortBy(logic::SortBy),
     /// By name, by date, by size, and again.
@@ -59,6 +61,7 @@ pub fn shortcut(key: Key, held: Modifiers) -> Option<Command> {
     let letter = if let Key::Char(letter) = key { letter.to_ascii_lowercase() } else { '\0' };
     match (ctrl, alt, shift) {
         (true, false, false) if key == Key::PageDown => Some(Command::NextTab),
+        (true, false, false) if key == Key::Enter => Some(Command::OpenInTab),
         (true, false, false) if key == Key::PageUp => Some(Command::PreviousTab),
         (true, false, false) => match letter {
             'h' => Some(Command::ToggleHidden),

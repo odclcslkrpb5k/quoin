@@ -13,6 +13,7 @@ use paranoid_ui::{
     WindowId,
 };
 
+use crate::documents::Then;
 use crate::message::{Message, PathDid};
 use crate::naming::show_error;
 use crate::quoin::Quoin;
@@ -127,11 +128,19 @@ impl Quoin {
         owner: WindowId,
         id: DeviceId,
         act: DriveAct,
-    ) {
-        let Some(hand) = self.drives.hand.clone() else { return };
+    ) -> Result<(), UiError> {
+        let Some(hand) = self.drives.hand.clone() else { return Ok(()) };
         // Noted first: it may have ended before this returns.
         if self.drives.under_way.contains_key(&id) {
-            return;
+            return Ok(());
+        }
+        if act != DriveAct::Open {
+            let device = self.drives.all.iter().find(|device| device.id == id);
+            let root = device.and_then(|device| Place::here(device.root.as_ref()?));
+            let documents = root.map(|root| self.documents_under(&root)).unwrap_or_default();
+            if !documents.is_empty() {
+                return self.close_documents(program, owner, &documents, Then::Drive(id, act));
+            }
         }
         let under_way = UnderWay { owner, act, moment: program.moment() };
         self.drives.under_way.insert(id, under_way);
@@ -139,6 +148,7 @@ impl Quoin {
             // Gone since the menu was opened, or being let go by somebody else.
             self.drives.under_way.remove(&id);
         }
+        Ok(())
     }
 
     pub(crate) fn drives_say(

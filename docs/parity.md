@@ -25,6 +25,7 @@ the user to accept.
 | Cancel while ssh connects | after ssh gives up | at once | better |
 | Links, pictures and text dropped from a browser | ignored | saved as a new file, once it has a name, as pasting does | asked for, 2026-12-23 |
 | Tabs as drop targets | no | no | same |
+| A file in a tab, shown by its own application | no | Ctrl+Enter, or the menu. Until applications can say that they do this, only with `QUOIN_EMBED`, for trying | asked for, 2027-01-01 |
 | Characters in a name that nobody would see, or that turn its direction | drawn as nothing, or obeyed | shown by their number, as `<U+202E>`; not inside emoji, or where a script needs them | better |
 | Emoji in names | the font's | in colour | better |
 | The icon found in an AppImage | kept as a standard thumbnail too, for other programs | kept for Quoin only | |

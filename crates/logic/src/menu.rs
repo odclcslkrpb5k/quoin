@@ -8,7 +8,7 @@ use crate::item::Item;
 pub enum MenuEntry<'a> {
     Separator,
     Open,
-    /// Folders, each in a tab of its own.
+    /// Each in a tab of its own: folders, or files that an application shows there.
     OpenInTab,
     /// Folders, each in a window of its own.
     OpenInWindow,
@@ -103,7 +103,7 @@ fn is_offered(action: &Action, items: &[Item]) -> bool {
     !items.is_empty() && items.iter().all(fits)
 }
 
-fn on_items<'a>(items: &[Item]) -> Vec<MenuEntry<'a>> {
+fn on_items<'a>(items: &[Item], can_show: bool) -> Vec<MenuEntry<'a>> {
     use MenuEntry as E;
     let has = |is: fn(&Item) -> bool| !items.is_empty() && items.iter().all(is);
     let only = if let [only] = items { Some(only) } else { None };
@@ -112,6 +112,7 @@ fn on_items<'a>(items: &[Item]) -> Vec<MenuEntry<'a>> {
         out.extend([E::OpenInTab, E::OpenInWindow]);
     }
     if has(|item| !item.is_folder()) {
+        out.extend(can_show.then_some(E::OpenInTab));
         out.push(E::OpenWith);
     }
     if only.is_some_and(Item::can_run) {
@@ -134,13 +135,14 @@ fn on_items<'a>(items: &[Item]) -> Vec<MenuEntry<'a>> {
     out
 }
 
-/// The menu's lines, in order. A separator is never the first, the last or next to another.
+/// The menu's lines, in order. `can_show` says that there are applications which show all of these
+/// files in tabs. A separator is never the first, the last or next to another.
 #[must_use]
-pub fn menu_entries<'a>(config: &'a Config, on: MenuOn<'_>) -> Vec<MenuEntry<'a>> {
+pub fn menu_entries<'a>(config: &'a Config, on: MenuOn<'_>, can_show: bool) -> Vec<MenuEntry<'a>> {
     use MenuEntry as E;
     let items = on.items();
     let mut all = match on {
-        MenuOn::Items(items) => on_items(items),
+        MenuOn::Items(items) => on_items(items, can_show),
         MenuOn::Background(_) => vec![
             E::CreateFolder,
             E::CreateFile,

@@ -199,6 +199,7 @@ Your configuration stays as it is. That release needs GTK 3, which Ubuntu's desk
 | Alt+Enter | Properties (of the selected item, or the folder) |
 | Menu key, Shift+F10 | Right-click menu |
 | Ctrl+T / Ctrl+W | New tab / close tab |
+| Ctrl+Enter | Open the selected folders in new tabs |
 | Drag a tab | Along its bar: another order. To another Quoin window: it moves there. Anywhere else: a window of its own |
 | Ctrl+Shift+T | Reopen the last closed tab (where it was, with its history) |
 | Ctrl+Page Up / Ctrl+Page Down | Previous / next tab |

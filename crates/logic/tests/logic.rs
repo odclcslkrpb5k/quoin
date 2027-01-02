@@ -535,6 +535,10 @@ fn folder(place: Option<Place>) -> Vec<Item> {
 }
 
 fn menu(on: MenuOn<'_>) -> String {
+    menu_if(on, false)
+}
+
+fn menu_if(on: MenuOn<'_>, can_show: bool) -> String {
     let config = config(ACTIONS).expect("it is right");
     let word = |entry: &MenuEntry<'_>| {
         if let MenuEntry::Action(action) = entry {
@@ -543,7 +547,7 @@ fn menu(on: MenuOn<'_>) -> String {
             format!("{entry:?}").replace("Separator", "|")
         }
     };
-    menu_entries(&config, on).iter().map(word).collect::<Vec<_>>().join(" ")
+    menu_entries(&config, on, can_show).iter().map(word).collect::<Vec<_>>().join(" ")
 }
 
 #[test]
@@ -554,6 +558,7 @@ fn a_menu_offers_what_can_be_done() {
         "Open OpenWith | Cut Copy CopyPath | Trash Delete Rename | Executable | extract compress | \
          Properties"
     );
+    assert!(menu_if(MenuOn::Items(&zip), true).starts_with("Open OpenInTab OpenWith | Cut"));
     let two = [zip.clone(), item(here("/d/t.txt"), "text/plain", FILE, false)].concat();
     assert_eq!(
         menu(MenuOn::Items(&two)),
