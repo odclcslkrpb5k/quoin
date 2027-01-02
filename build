@@ -4,6 +4,8 @@
 #   ./build check     every check, then fuzzing for 20 s a target
 #   ./build prove [plant...]
 #                     plant each bug in tools/plants.txt and see its check refuse it
+#   ./build lock      renew both Cargo.lock files after Cargo.toml changed (needs the network), then the
+#                     build image; `./build advisories` comes next
 #   ./build advisories
 #                     known vulnerabilities in the packages (needs the network)
 #   ./build fuzz [s]  fuzz the readers of strangers' files for s seconds each (default 60)
@@ -36,6 +38,27 @@ compose=(docker compose --project-directory "$root" -f "$root/compose.yaml")
 
 build_image() {
   "${compose[@]}" build build
+}
+
+# Both lock files at once: with only the workspace's renewed, the gate fails at its very end, where the
+# fuzzing image is built. In a copy, as nothing that has the network gets this tree to write to. With the
+# build image as it is, which can't be rebuilt while the lock files are behind.
+# What Cargo.toml doesn't change stays at its version: the newest are too young for tools/package-ages.
+renew_locks() {
+  local copy=$root/out/lock
+  rm -rf "$copy"
+  mkdir -p "$copy"
+  git -C "$root" ls-files -z -- Cargo.toml Cargo.lock crates fuzz \
+    | tar --null -C "$root" -T - -c | tar x -C "$copy"
+  docker run --rm --init -u "$QUOIN_UID:$QUOIN_GID" -v "$copy:/lock" -w /lock \
+    -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e CARGO_NET_OFFLINE=false --entrypoint bash \
+    quoin-build:compose -euc 'cargo metadata --format-version 1 > /dev/null
+      cd fuzz && cargo metadata --format-version 1 > /dev/null'
+  cp "$copy/Cargo.lock" "$root/Cargo.lock"
+  cp "$copy/fuzz/Cargo.lock" "$root/fuzz/Cargo.lock"
+  rm -rf "$copy"
+  git -C "$root" diff --stat -- Cargo.lock fuzz/Cargo.lock
+  "${compose[@]}" build build fuzz
 }
 
 # Nobody else builds here from now on. Once more in the same process does no harm.
@@ -169,7 +192,8 @@ case "$cmd" in
   publish) publish_release; exit 0 ;;
   trial) share_trial; exit 0 ;;
   image) build_image; exit 0 ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  lock) lock_out; renew_locks; exit 0 ;;
+  *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 # One run at a time: they share out/, so two at once would judge each other's half-built files. The

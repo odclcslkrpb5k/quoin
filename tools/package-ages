@@ -8,6 +8,8 @@ IFS=$'\n\t'
 
 cd "$(dirname "$0")/.."
 oldest_refused=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+# Seconds for one of these small files, which take less than one: without it a stalled line took five minutes.
+patience=20
 young=0 seen=0
 while IFS=' ' read -r name version; do
   case ${#name} in
@@ -15,7 +17,7 @@ while IFS=' ' read -r name version; do
     3) folder=3/${name:0:1} ;;
     *) folder=${name:0:2}/${name:2:2} ;;
   esac
-  published=$(curl -fsS --retry 3 "https://index.crates.io/$folder/$name" \
+  published=$(curl -fsS --retry 3 --max-time "$patience" "https://index.crates.io/$folder/$name" \
     | sed -n 's/.*"vers":"'"${version//./\\.}"'".*"pubtime":"\([^"]*\)".*/\1/p')
   if [[ -z $published ]]; then
     printf 'package-ages: %s %s: the index gives no date\n' "$name" "$version" >&2

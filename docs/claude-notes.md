@@ -782,8 +782,7 @@ appimage::image_offset), Dockerfile.rust (own image; packages vendored into it a
 tools/rust-gate. `./build rust` (gate, ~12 s warm), `./build prove [plant]` (25 planted bugs, 2 min),
 `./build advisories`, `./build rust-shell`. check/release run the Rust gate first.
 - Writes go to /src/.cache = out/rust. The gate reads what git TRACKS: `git add` new files first.
-- New dependency: exact pin in root Cargo.toml, then Cargo.lock must be regenerated with the network, in a
-  copy holding only manifests (done with `cargo generate-lockfile` in a cartouche-dev image, out/lock).
+- New dependency: exact pin in root Cargo.toml, then `./build lock`.
 - New tests: `rust-checks test-floor --record --workspace`; new panics: `panic-sites --record`; both write
   to the tree, so run them on a copy or write the file by hand from the gate's message.
 - prove-checks isn't in the gate, only --applies-only: run `./build prove` whenever the gate changes.
@@ -808,7 +807,7 @@ release build's C tests run against it (meson -Dported_programs), debug's agains
 carry third-party-licences.txt (tools/licences). The C helper stays, unshipped, as the referee until R5.
 FUZZING: `./build fuzz-rust [s]` (tools/rust-fuzz, fuzz/, its own Cargo.lock, image stage `fuzz` of
 Dockerfile.rust); check/release run it 20 s a target. Four targets, no crash yet; a planted panic is caught.
-Changing Cargo.lock means changing fuzz/Cargo.lock too (copy it there, then `cargo metadata`).
+Changing Cargo.toml: `./build lock` renews BOTH lock files and the images, then `./build advisories`.
 R1 IS DONE but for publishing (the user's word) and a long fuzz run.
 PARANOID UI (2026-12-22): at 816aca8b726954d74126e2d7a05efc182088aa35 fallback fonts are read in parts, the idle
 shm copy is dropped after 1 s, _NET_WM_PID set, menus + clipboard done. Measured again (docs/view-trial.md; out/trial/
