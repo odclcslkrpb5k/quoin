@@ -1131,3 +1131,5 @@ read whole and adopted in a pass of its own. Look first at: `sync_all` before a 
 TESTS ON A DISK IN MEMORY (2027-01-01): the gate's Rust tests have TMPDIR=/disks/memory. A move ends with `syncfs`, which flushes the whole host disk, other projects' builds too: a test of a
 move to and from a machine failed by that after 10 s, and takes a steady 0.8 s now. The speed step stays on the real disk. Git then said its reason in the line before the last:
 Quoin now tells the "fatal:" line.
+PLANTS: three in one evening stopped at the formatter or clippy, each found only after a full run. The standard's newer prove-checks has a quick run that tells this at once: adopt that first.
+Until then plant it in a copy, and run `cargo fmt --check`, clippy and the one test there (2 minutes), before `./build prove`.

@@ -129,7 +129,7 @@ plant_enter_replaces() { sed -i '/Question::Untrashable(path) =>/,/can_be_for_al
 plant_clears_what_is_not_its() { sed -i 's/on_it.is_cut \&\& on_it.items == what/on_it.is_cut \&\& !what.is_empty()/' crates/app/src/pasting.rs; }
 plant_ends_with_its_window() { sed -i 's/window.belongs_to(owner)/window.follows(owner)/' crates/app/src/jobs.rs; }
 plant_asks_nobody_for_ever() { sed -i 's/filter(|entry| entry.is_asking)/filter(|entry| entry.is_cancelled)/' crates/app/src/underway.rs; }
-plant_back_at_the_end() { sed -i 's/history: tab.history, document, at });/history: tab.history, document, at: at.max(9) });/' crates/app/src/window.rs; }
+plant_back_at_the_end() { sed -i 's/Vec::new(), false, Some(closed.at))/Vec::new(), false, Some(closed.at | 9))/' crates/app/src/quoin.rs; }
 plant_cancelled_in_vain() { sed -i 's/while connection.state() == State::Connecting {/while connection.state() == State::Connecting \&\& host.as_str().len() > 4096 {/' crates/client/src/job.rs; }
 plant_applied_too_soon() { sed -i 's/ui.set_enabled(self.parts.apply, permissions.is_changed())/ui.set_enabled(self.parts.apply, permissions.locked.is_none())/' crates/app/src/properties.rs; }
 plant_once_is_always() { sed -i 's/choose(app, name, is_default)/choose(app, name, is_default || !name.is_empty())/' crates/app/src/choosing.rs; }
