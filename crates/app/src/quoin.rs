@@ -14,12 +14,13 @@ use logic::{
     ssh_hosts,
 };
 use paranoid_ui::{
-    App, Button, Id, Launch, LaunchToken, Menu, Moment, Program, Rect, TabId, UiError, WindowId,
+    App, Button, Embed, Id, Launch, LaunchToken, Menu, Moment, Program, Rect, TabId, UiError,
+    WindowId,
 };
 use view::{Folder, Update};
 
 use crate::choosing::Choosing;
-use crate::documents::{After, Document, Guest};
+use crate::documents::{After, Document, Installed, shown_by};
 use crate::dragging::DragOut;
 use crate::drives::Known;
 use crate::editing::Editing;
@@ -49,7 +50,7 @@ pub struct Setup {
     /// Not the program's own: it goes on when that ends, however it does.
     pub underway: Underway,
     /// The applications that can show files in a tab.
-    pub guests: Vec<Arc<Guest>>,
+    pub installed: Installed,
 }
 
 #[derive(Debug)]
@@ -98,8 +99,8 @@ pub struct Seen {
     pub document: Option<String>,
     /// What its tab is called.
     pub tab_title: Option<String>,
-    /// What is said above that file.
-    pub trouble: Option<String>,
+    /// What shows it.
+    pub embed: Option<Id<Embed<Message>>>,
 }
 
 /// Which way a tab goes to its next folder.
@@ -167,7 +168,7 @@ impl Quoin {
             tab: tab.id,
             document: tab.document.as_ref().map(|document| document.title.clone()),
             tab_title: tab.document.as_ref().map(Document::tab_title),
-            trouble: tab.document.as_ref().and_then(Document::trouble),
+            embed: tab.document.as_ref().map(Document::embed),
         })
     }
 
@@ -676,8 +677,8 @@ impl Quoin {
             return Ok(());
         };
         let tab = match closed.document {
-            Some((item, guest)) => {
-                self.open_document(program, id, &item, guest, closed.at, None)?
+            Some((item, application)) => {
+                self.open_document(program, id, &item, application, closed.at, None)?
             }
             None => {
                 self.open_tab(program, id, &closed.place, Vec::new(), false, Some(closed.at))?
@@ -879,13 +880,13 @@ impl Quoin {
     /// The menu for items in a window.
     fn menu(&self, id: WindowId, items: &Arc<[Item]>, about: About) -> Option<Menu<Message>> {
         let window = self.windows.get(&id)?;
-        let apps = self.applications();
+        let (apps, installed) = (self.applications(), self.setup.installed.read());
         let making = Making {
             config: &self.setup.config,
             apps: &apps,
             here: &window.active()?.place,
             showing: window.showing,
-            can_show: items.iter().all(|item| self.guest_for(item).is_some()),
+            can_show: items.iter().all(|item| shown_by(&installed, &apps, item).is_some()),
         };
         Some(making.menu(items, about))
     }
@@ -1200,9 +1201,6 @@ impl App for Quoin {
             (Message::Embedded { window, tab, news }, _) => {
                 self.embed_says(program, window, tab, news)
             }
-            (Message::Document { window, tab, did }, _) => {
-                self.document_did(program, window, tab, did)
-            }
             (Message::DocumentsClosed { window, documents, stays, then }, _) => {
                 self.documents_closed(program, window, &documents, stays, then)
             }
@@ -1302,7 +1300,6 @@ impl Quoin {
             Message::DriveAnswered(choice) => self.drive_answered(program, id, choice),
             Message::News { .. }
             | Message::Embedded { .. }
-            | Message::Document { .. }
             | Message::DocumentsClosed { .. }
             | Message::IconsReady
             | Message::DesktopChanged

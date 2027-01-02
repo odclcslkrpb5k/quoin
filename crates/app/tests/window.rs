@@ -2,17 +2,19 @@
 //! The scenarios are those of the C version's tests/test-window.c.
 #![expect(clippy::expect_used, reason = "a failure here is a failed test")]
 
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use app::{
-    AppReader, At, Clock, DocumentDid, DriveAct, Drives, Guest, Icons, Message, News, Quoin, Seen,
-    Setup, StatusLine, Then, Underway,
+    AppReader, At, Clock, DriveAct, Drives, Icons, Installed, Message, News, Quoin, Seen, Setup,
+    StatusLine, Then, Underway,
 };
 use base::{Error, Kind, lock};
 use client::{EditNews, Edited, Ended, Machines, Met, Patience, Ssh, State, Times};
@@ -23,9 +25,10 @@ use logic::{Host, Place};
 use paranoid_ui::View as _;
 use paranoid_ui::theme::CLASSIC;
 use paranoid_ui::{
-    Action, Application, Canvas, ClipboardAsk, Desktop, DragEnd, DragOver, EmbedFile, EmbedNews,
-    Event, FontFiles, Fonts, Got, Key, Modifiers, MouseButton, Offer, Order, Point, Program, Proxy,
-    Rect, Selection, Size, TextSize, Want, WindowId,
+    Action, AllInstalled, Application, Canvas, ClipboardAsk, Desktop, DragEnd, DragOver, Embed,
+    EmbedFile, EmbedNews, Event, FontFiles, Fonts, Got, Installed as EmbedApp, Key, Modifiers,
+    MouseButton, Offer, Order, Point, Program, Proxy, Rect, Refused, Selection, Size, TextSize,
+    Want, WindowId,
 };
 use view::{Item, Update};
 
@@ -50,6 +53,8 @@ struct Desk {
     /// What the window system was asked for, all but the clipboard.
     orders: Vec<Order>,
     clipboard: Offer,
+    /// The applications for tabs.
+    installed: Rc<RefCell<AllInstalled>>,
 }
 
 impl Drop for Desk {
@@ -98,9 +103,14 @@ fn furnish(root: &Path, config: &str) {
     fs::write(icons.join("text-x-generic.png"), include_bytes!("icons/page.png")).expect("written");
     fs::write(mime.join("globs2"), "50:text/plain:*.txt\n").expect("written");
     let note = root.join("note");
-    let script = "#!/bin/sh\nprintf '%s\\n' \"$DESKTOP_STARTUP_ID\" \"$@\" > \"$0.new\"\n\
+    // For a tab it greets the host first, as the toolkit's lines begin: who never does has nothing to lose,
+    // and isn't asked before it is closed. Then it says nothing more, and ends with "note.shows".
+    let script = "#!/bin/sh\n\
+                  [ \"$1\" = --embedded ] && printf 'paranoid-guest\\001\\000' >&0\n\
+                  printf '%s\\n' \"$DESKTOP_STARTUP_ID\" \"$@\" > \"$0.new\"\n\
                   mv \"$0.new\" \"$0.ran\"\n\
                   [ -f \"$1\" ] && exec 3< \"$1\"\n\
+                  while [ \"$1\" = --embedded ] && [ -e \"$0.shows\" ]; do sleep 0.02; done\n\
                   while [ -e \"$0.stays\" ]; do sleep 0.02; done\n";
     fs::write(&note, script).expect("written");
     fs::set_permissions(&note, PermissionsExt::from_mode(0o755)).expect("ours");
@@ -181,15 +191,22 @@ impl Desk {
         let clock = Clock::new(move || started.elapsed());
         let underway = Underway::default();
         let jobs = underway.clone();
-        // It takes no line, and ends: what one would say, `Desk::embedded` does.
-        let guest = Guest {
-            name: "Editor".to_owned(),
-            types: vec!["text/*".to_owned()],
-            application: Application::new(root.join("note")).argument("--embedded"),
+        // It greets and says nothing more: what one would say, `Desk::embedded` does.
+        let application = Application::new("Editor", root.join("note")).argument("--embedded");
+        let media = vec!["text/plain".to_owned()];
+        let editor = EmbedApp {
+            id: "org.example.Editor".to_owned(),
+            application,
+            media,
+            reads_locked_in: false,
         };
-        let guests = has_editor.then(|| Arc::new(guest)).into_iter().collect();
+        let applications = has_editor.then_some(editor).into_iter().collect();
+        make(&root, &["note.shows"]);
+        let all = Rc::new(RefCell::new(AllInstalled { applications, refused: Vec::new() }));
+        let here = Rc::clone(&all);
+        let installed = Installed::new(move || here.borrow().clone());
         let setup =
-            Setup { folders, config, types, icons, machines, clock, underway: jobs, guests };
+            Setup { folders, config, types, icons, machines, clock, underway: jobs, installed };
         let canvas = Canvas::new(SIZE).expect("a canvas");
         Self {
             root,
@@ -199,6 +216,7 @@ impl Desk {
             underway,
             orders: Vec::new(),
             clipboard: Offer::new(),
+            installed: all,
         }
     }
 
@@ -2472,15 +2490,28 @@ impl Desk {
         self.wait("the application runs", |_| ran.exists());
         let text = fs::read_to_string(&ran).expect("its note");
         fs::remove_file(ran).expect("ours");
+        // It has greeted before it wrote that.
+        self.program.hear_embeds(&mut self.quoin).expect("no error");
+        self.step();
         text.lines().skip_while(|line| line.is_empty()).map(str::to_owned).collect()
     }
 
-    /// Until the toolkit has heard that the applications have ended. Such have nothing against being closed.
-    fn let_go(&mut self, is_so: impl Fn(&Self) -> bool) {
+    /// An application shows a file in the tab that is shown, and has not ended.
+    fn is_embedded(&mut self, id: WindowId) -> bool {
+        let embed = self.seen(id).embed.expect("a view");
+        let ui = self.program.window(id).expect("open");
+        ui.view(embed).expect("a view").is_open()
+    }
+
+    /// Ends the applications, and waits until the toolkit has heard of it. Such have nothing against being closed.
+    fn let_go(&mut self, is_so: impl Fn(&mut Self) -> bool) {
+        let shows = self.root.join("note.shows");
+        fs::remove_file(&shows).expect("ours");
         self.wait("it is closed", |desk| {
             desk.program.hear_embeds(&mut desk.quoin).expect("no error");
             is_so(desk)
         });
+        fs::write(shows, "").expect("written");
     }
 
     /// The application of the tab that is shown says something.
@@ -2568,7 +2599,7 @@ fn nothing_done_to_a_document_is_done_to_files() {
         desk.embedded(id, EmbedNews::Unused(key, held));
     }
     // Not by our word: only a view that has really ended lets the keys through.
-    desk.let_go(|desk| desk.seen(id).trouble.is_some());
+    desk.let_go(|desk| !desk.is_embedded(id));
     for (key, held) in keys {
         desk.key(id, key, held);
     }
@@ -2576,8 +2607,7 @@ fn nothing_done_to_a_document_is_done_to_files() {
     assert!(desk.has("a.txt"));
     assert_eq!(desk.program.windows(), [id], "no question, and no name to type");
     assert_eq!(desk.offered().formats().count(), 0);
-    let seen = desk.seen(id);
-    assert_eq!(seen.trouble.as_deref(), Some("Editor no longer shows “a.txt”"));
+    assert!(desk.seen(id).document.is_some(), "it can be opened again");
     // Properties are only read, and are of the file.
     desk.embedded(id, EmbedNews::Unused(Key::Enter, ALT));
     desk.dialog("a.txt Properties");
@@ -2599,9 +2629,7 @@ fn a_document_closes_when_its_application_agrees_or_cannot() {
     assert_eq!(desk.seen(id).document.as_deref(), Some("a.txt"));
     // One that hangs is not waited for.
     desk.embedded(id, EmbedNews::Hangs(true));
-    assert_eq!(desk.seen(id).trouble.as_deref(), Some("Editor doesn't answer"));
     desk.embedded(id, EmbedNews::Hangs(false));
-    assert_eq!(desk.seen(id).trouble, None);
     desk.key(id, Key::Char('w'), CTRL);
     assert_eq!(desk.tabs(id).len(), 2);
     desk.embedded(id, EmbedNews::Hangs(true));
@@ -2615,12 +2643,18 @@ fn a_document_closes_when_its_application_agrees_or_cannot() {
     // It can be opened anew after it ended.
     desk.key(id, Key::Char('T'), CTRL_SHIFT);
     desk.started();
-    desk.embedded(id, EmbedNews::Ended("The program has ended.".to_owned()));
-    let tab = desk.seen(id).tab;
-    let again = Message::Document { window: id, tab, did: DocumentDid::OpenAgain };
-    desk.program.proxy().send(again).expect("it is there");
+    desk.embedded(id, EmbedNews::Title("*a.txt - Editor".to_owned()));
+    desk.embedded(id, EmbedNews::Unsaved(true));
+    desk.let_go(|desk| !desk.is_embedded(id));
+    let seen = desk.seen(id);
+    assert_eq!(seen.tab_title.as_deref(), Some("a.txt"), "no longer here to be saved");
+    assert_eq!(seen.document.as_deref(), Some("a.txt"));
+    let embed = desk.seen(id).embed.expect("a view");
+    let ui = desk.program.window(id).expect("open");
+    ui.update_view(embed, Embed::open_again).expect("it is there");
+    desk.step();
     assert_eq!(desk.started(), ["--embedded"]);
-    assert_eq!(desk.seen(id).trouble, None);
+    assert!(desk.is_embedded(id));
 }
 
 #[test]
@@ -2675,6 +2709,32 @@ fn a_stick_goes_after_the_documents_on_it() {
     desk.embedded(id, EmbedNews::File(desk.files().join("stick/new.txt")));
     desk.with_stick(id, 1);
     assert_eq!(done(&hand), Vec::<String>::new());
+}
+
+#[test]
+fn the_application_for_a_tab_is_the_usual_one_or_the_first() {
+    let mut desk = Desk::with_editor(&["a.txt"]);
+    let id = desk.open(".");
+    let add = |desk: &Desk, id: &str, media: &str| {
+        let application = Application::new(id, desk.root.join("note")).argument(id);
+        let (id, media) = (id.to_owned(), vec![media.to_owned()]);
+        let one = EmbedApp { id, application, media, reads_locked_in: true };
+        desk.installed.borrow_mut().applications.push(one);
+    };
+    // "viewer.desktop" is what opens plain texts as a rule.
+    add(&desk, "viewer", "text/plain");
+    desk.select(id, "a.txt");
+    desk.key(id, Key::Enter, CTRL);
+    assert_eq!(desk.started(), ["viewer"]);
+    // And what is installed while Quoin runs is found, and one that doesn't count is named.
+    desk.key(id, Key::PageUp, CTRL);
+    let refused = (PathBuf::from("/x/a.embedded"), Refused::Line(3));
+    *desk.installed.borrow_mut() =
+        AllInstalled { applications: Vec::new(), refused: vec![refused] };
+    desk.select(id, "a.txt");
+    desk.key(id, Key::Enter, CTRL);
+    let why = "No application can show “a.txt” in a tab. /x/a.embedded: line 3 is wrong or missing";
+    assert_eq!(desk.seen(id).status, why);
 }
 
 #[test]

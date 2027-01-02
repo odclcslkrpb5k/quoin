@@ -5,19 +5,22 @@
 //! done to the files of the folder beneath.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::fmt;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use base::{Entry, EntryKind};
-use desktop::DeviceId;
+use base::{Entry, EntryKind, to_shown};
+use desktop::{Applications, DeviceId};
 use logic::{Item, Place};
 use paranoid_ui::{
-    Application, Button, Column, Dialog, Embed, EmbedFile, EmbedNews, EmbedsClosed, Id, Key, Label,
-    Modifiers, Program, Row, Size, TabId, Ui, UiError, Window, WindowId,
+    AllInstalled, Application, Column, Embed, EmbedFile, EmbedNews, EmbedsClosed, Id, Key,
+    Modifiers, Program, Size, TabId, Ui, UiError, WindowId,
 };
 
 use crate::drives::DriveAct;
-use crate::message::{DocumentDid, Message, TabDid};
+use crate::message::{Message, TabDid};
 use crate::quoin::{Quoin, Setup};
 use crate::shortcuts::{Command, shortcut};
 use crate::window::Tab;
@@ -25,36 +28,46 @@ use crate::window::Tab;
 /// The least room for a document, as for files.
 const DOCUMENT_MIN: Size = Size::new(200, 100);
 
-/// An application that can show files in a tab.
-#[derive(Clone, Debug)]
-pub struct Guest {
-    /// What the user calls it.
-    pub name: String,
-    /// The types of files that it shows: "text/plain", or "text/*" for all of a kind.
-    pub types: Vec<String>,
-    pub application: Application,
+/// Finds the applications that can show files in a tab. Each time anew, as the other applications are:
+/// the user may have installed one a moment ago.
+#[derive(Clone)]
+pub struct Installed(Rc<dyn Fn() -> AllInstalled>);
+
+impl Installed {
+    pub fn new(read: impl Fn() -> AllInstalled + 'static) -> Self {
+        Self(Rc::new(read))
+    }
+
+    pub(crate) fn read(&self) -> AllInstalled {
+        (self.0)()
+    }
 }
 
-impl Guest {
-    /// The program that `QUOIN_EMBED` names, for texts. For trying it out: how an installed
-    /// application says that it can do this is still to come from the toolkit.
-    #[must_use]
-    pub fn from_env() -> Option<Self> {
-        let program = PathBuf::from(std::env::var_os("QUOIN_EMBED")?);
-        let name = program.file_name()?.to_string_lossy().into_owned();
-        Some(Self {
-            name,
-            types: vec!["text/*".to_owned()],
-            application: Application::new(program),
-        })
+impl fmt::Debug for Installed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Installed").finish_non_exhaustive()
     }
+}
 
-    fn shows(&self, type_name: &str) -> bool {
-        self.types.iter().any(|wanted| match wanted.strip_suffix('*') {
-            Some(kind) => type_name.starts_with(kind),
-            None => wanted == type_name,
-        })
+/// The application that shows this in a tab, if there is one: for the nearest of the kinds that the file
+/// is of, and of several the one that opens such files as a rule.
+pub(crate) fn shown_by(
+    installed: &AllInstalled,
+    apps: &Applications,
+    item: &Item,
+) -> Option<Application> {
+    // What is on another machine would be a copy here that nobody takes back.
+    if !item.is_file() || item.place.as_local().is_none() {
+        return None;
     }
+    let usual = apps.default_for(&item.type_name);
+    let is_usual =
+        |id: &str| usual.as_ref().is_some_and(|app| app.id.strip_suffix(".desktop") == Some(id));
+    let found = apps.kinds(&item.type_name).into_iter().find_map(|kind| {
+        let of_it = || installed.for_media(&kind);
+        of_it().find(|found| is_usual(&found.id)).or_else(|| of_it().next())
+    });
+    found.map(|found| found.application.clone())
 }
 
 /// What comes after a document, once its application lets it go.
@@ -79,27 +92,15 @@ pub enum Then {
 /// A document, by its window and its tab.
 pub type At = (WindowId, TabId);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Life {
-    Well,
-    /// It doesn't answer.
-    Hangs,
-    Ended,
-}
-
 /// A file that an application shows in a tab.
 #[derive(Debug)]
 pub(crate) struct Document {
     /// The file that it shows by now: another one after "Save As".
     pub(crate) item: Item,
-    pub(crate) guest: Arc<Guest>,
+    pub(crate) application: Application,
     /// Everything that is in the tab because of it.
     page: Id<Column>,
     embed: Id<Embed<Message>>,
-    trouble: Id<Row>,
-    why: Id<Label>,
-    again: Id<Button<Message>>,
-    end: Id<Button<Message>>,
     /// Something in it would be lost.
     is_unsaved: bool,
     /// For the window, in the application's words, as the next two are.
@@ -107,7 +108,8 @@ pub(crate) struct Document {
     status: String,
     /// How much is done, of how much.
     progress: (u64, u64),
-    life: Life,
+    /// It doesn't answer.
+    hangs: bool,
 }
 
 impl Document {
@@ -117,79 +119,53 @@ impl Document {
         tab: TabId,
         page: Id<Column>,
         item: Item,
-        guest: Arc<Guest>,
+        application: Application,
     ) -> Result<Self, UiError> {
         let page = ui.add_expanding(page, Column::new())?;
-        let trouble = ui.add(page, Row::new())?;
-        let why = ui.add_expanding(trouble, Label::default().bold().shortened(0))?;
-        let does = |did| Message::Document { window, tab, did };
-        let again = Button::new("Open Again", does(DocumentDid::OpenAgain)).letter('o');
-        let again = ui.add(trouble, again)?;
-        let end = Button::new("End Program…", does(DocumentDid::AskToEnd)).letter('e');
-        let end = ui.add(trouble, end)?;
-        ui.set_visible(trouble, false)?;
         let tell = move |news| Message::Embedded { window, tab, news };
         let embed = ui.add_embed(page, DOCUMENT_MIN, tell)?;
         let title = item.shown.clone();
         Ok(Self {
             item,
-            guest,
+            application,
             page,
             embed,
-            trouble,
-            why,
-            again,
-            end,
             is_unsaved: false,
             title,
             status: String::new(),
             progress: (0, 0),
-            life: Life::Well,
+            hangs: false,
         })
     }
 
-    /// Starts the application, or starts it again. `file` may say where in it to begin.
-    fn start(&mut self, ui: &mut Ui<Message>, file: Option<EmbedFile>) -> Result<(), UiError> {
-        self.status.clear();
-        self.is_unsaved = false;
-        self.progress = (0, 0);
+    /// Starts the application. `file` may say where in it to begin.
+    fn start(&self, ui: &mut Ui<Message>, file: Option<EmbedFile>) -> Result<(), UiError> {
         let plain = || EmbedFile::new(self.item.place.as_local()?, self.item.type_name.as_str());
         let Some(file) = file.or_else(plain) else { return Ok(()) };
-        ui.show_in(self.embed, &self.guest.application, file)?;
-        self.set_life(ui, Life::Well)?;
+        ui.show_in(self.embed, &self.application, file)?;
         self.focus(ui)
+    }
+
+    /// What the last program said holds no longer.
+    fn forget(&mut self) {
+        self.title.clone_from(&self.item.shown);
+        self.status.clear();
+        self.progress = (0, 0);
+        (self.is_unsaved, self.hangs) = (false, false);
+    }
+
+    pub(crate) const fn embed(&self) -> Id<Embed<Message>> {
+        self.embed
     }
 
     pub(crate) fn focus(&self, ui: &mut Ui<Message>) -> Result<(), UiError> {
         ui.focus(self.embed)
     }
 
-    fn set_life(&mut self, ui: &mut Ui<Message>, life: Life) -> Result<(), UiError> {
-        self.life = life;
-        let can_end = life == Life::Hangs && ui.view(self.embed)?.can_end_program();
-        ui.set_visible(self.again, life == Life::Ended)?;
-        ui.set_visible(self.end, can_end)?;
-        if let Some(text) = self.trouble() {
-            ui.set_text(self.why, &text)?;
-            ui.set_tip(self.why, text)?;
-        }
-        ui.set_visible(self.trouble, life != Life::Well)
-    }
-
     /// For its tab. Applications title their windows each in their own way, mostly too long for a tab.
     pub(crate) fn tab_title(&self) -> String {
         let mark = if self.is_unsaved { "*" } else { "" };
         format!("{mark}{}", self.item.shown)
-    }
-
-    /// What is said above it, if something is wrong.
-    pub(crate) fn trouble(&self) -> Option<String> {
-        let (name, file) = (&self.guest.name, &self.item.shown);
-        match self.life {
-            Life::Well => None,
-            Life::Hangs => Some(format!("{name} doesn't answer")),
-            Life::Ended => Some(format!("{name} no longer shows “{file}”")),
-        }
     }
 
     /// For the status line.
@@ -228,14 +204,6 @@ fn item_at(setup: &Setup, path: &Path) -> Option<Item> {
 }
 
 impl Quoin {
-    /// The application that shows this in a tab, if there is one.
-    pub(crate) fn guest_for(&self, item: &Item) -> Option<Arc<Guest>> {
-        // What is on another machine would be a copy here that nobody takes back.
-        let is_one = item.is_file() && item.place.as_local().is_some();
-        let guests = self.setup.guests.iter();
-        guests.filter(|_| is_one).find(|guest| guest.shows(&item.type_name)).cloned()
-    }
-
     /// Opens items in tabs of their own, and shows the first.
     pub(crate) fn open_in_tabs(
         &mut self,
@@ -244,12 +212,13 @@ impl Quoin {
         items: &[Item],
     ) -> Result<(), UiError> {
         let (mut first, mut left_out) = (None, None);
+        let (installed, apps) = (self.setup.installed.read(), self.applications());
         let mut at = self.windows.get(&id).map_or(0, |window| window.active_at().saturating_add(1));
         for item in items {
             let tab = if item.is_folder() {
                 self.open_tab(program, id, &item.place, Vec::new(), false, Some(at))?
-            } else if let Some(guest) = self.guest_for(item) {
-                self.open_document(program, id, item, guest, at, None)?
+            } else if let Some(application) = shown_by(&installed, &apps, item) {
+                self.open_document(program, id, item, application, at, None)?
             } else {
                 left_out = left_out.or(Some(item));
                 continue;
@@ -262,7 +231,11 @@ impl Quoin {
         }
         match left_out {
             Some(item) => {
-                let text = format!("No application can show “{}” in a tab", item.shown);
+                let mut text = format!("No application can show “{}” in a tab", item.shown);
+                // One that is there and doesn't count is mostly why, with what to do about it.
+                if let Some((path, why)) = installed.refused.first() {
+                    text = format!("{text}. {}: {why}", to_shown(path.as_os_str().as_bytes()));
+                }
                 self.say(program, id, text)
             }
             None => Ok(()),
@@ -275,14 +248,14 @@ impl Quoin {
         program: &mut Program<Message>,
         id: WindowId,
         item: &Item,
-        guest: Arc<Guest>,
+        application: Application,
         at: usize,
         file: Option<EmbedFile>,
     ) -> Result<Option<TabId>, UiError> {
         let names = vec![item.place.name().to_owned()];
         let tab = self.open_tab(program, id, &item.place.parent(), names, false, Some(at))?;
         let Some((tab, ui)) = self.tab_and_ui(program, id, tab) else { return Ok(None) };
-        let mut document = Document::build(ui, id, tab.id, tab.page, item.clone(), guest)?;
+        let document = Document::build(ui, id, tab.id, tab.page, item.clone(), application)?;
         ui.set_visible(tab.files, false)?;
         document.start(ui, file)?;
         tab.document = Some(document);
@@ -356,7 +329,7 @@ impl Quoin {
             }
             // One that hangs answers nobody. It goes with its tab, if all others agree, and what is unsaved
             // there gets a window of its application's own.
-            if view.is_open() && document.life != Life::Hangs {
+            if view.is_open() && !document.hangs {
                 embeds.push((id, document.embed, tab));
             }
         }
@@ -390,14 +363,6 @@ impl Quoin {
         then: Then,
     ) -> Result<(), UiError> {
         if let Some((id, tab)) = stays {
-            for &(id, tab) in documents {
-                let Some((shown, ui)) = self.tab_and_ui(program, id, Some(tab)) else { continue };
-                let Some(document) = &mut shown.document else { continue };
-                // It was given up meanwhile, as it hung.
-                if !ui.view(document.embed)?.is_open() {
-                    document.set_life(ui, Life::Ended)?;
-                }
-            }
             // Its application has asked the user, who knows why.
             return self.tab_did(program, id, TabDid::Select(tab));
         }
@@ -478,24 +443,20 @@ impl Quoin {
             if let EmbedNews::File(path) = &news { item_at(&self.setup, path) } else { None };
         let Some((shown, ui)) = self.tab_and_ui(program, id, Some(tab)) else { return Ok(()) };
         let Some(document) = &mut shown.document else { return Ok(()) };
-        let (name, file) = (document.guest.name.clone(), document.item.shown.clone());
+        let (name, file) = (document.application.name().to_owned(), document.item.shown.clone());
         match news {
             EmbedNews::Title(title) => document.title = title,
             EmbedNews::Status(status) => document.status = status,
             EmbedNews::Progress { done, of } => document.progress = (done, of),
             EmbedNews::Hangs(hangs) => {
-                document.set_life(ui, if hangs { Life::Hangs } else { Life::Well })?;
+                document.hangs = hangs;
                 // The user has asked for it to go already, and it goes without an answer.
                 if hangs && ui.view(document.embed)?.is_closing() {
                     ui.update_view(document.embed, Embed::abandon)?;
                 }
             }
-            // The view says why, in the place of the document.
-            EmbedNews::Ended(_) => {
-                document.set_life(ui, Life::Ended)?;
-                document.status.clear();
-                document.progress = (0, 0);
-            }
+            // A row above it says why, with a button to open it again.
+            EmbedNews::Ended(_) | EmbedNews::OpenedAgain => document.forget(),
             EmbedNews::CloseMe => return self.leave_document(program, id, tab, After::Close),
             EmbedNews::Elsewhere => return self.document_refused(program, id, tab, None),
             EmbedNews::Refused(why) => {
@@ -531,16 +492,17 @@ impl Quoin {
         ask: u32,
         file: EmbedFile,
     ) -> Result<(), UiError> {
-        let found =
-            item_at(&self.setup, file.path()).and_then(|item| Some((self.guest_for(&item)?, item)));
+        let (installed, apps) = (self.setup.installed.read(), self.applications());
+        let found = item_at(&self.setup, file.path())
+            .and_then(|item| Some((shown_by(&installed, &apps, &item)?, item)));
         let Some((shown, ui)) = self.tab_and_ui(program, id, Some(tab)) else { return Ok(()) };
         let Some(document) = &shown.document else { return Ok(()) };
         // With a no, the application opens it in a window of its own.
         ui.update_view(document.embed, |embed| embed.opened(ask, found.is_some()))?;
-        let Some((guest, item)) = found else { return Ok(()) };
+        let Some((application, item)) = found else { return Ok(()) };
         let at = self.windows.get(&id).map_or(0, |window| window.active_at().saturating_add(1));
         let file = file.media(item.type_name.as_str());
-        match self.open_document(program, id, &item, guest, at, Some(file))? {
+        match self.open_document(program, id, &item, application, at, Some(file))? {
             Some(tab) => self.tab_did(program, id, TabDid::Select(tab)),
             None => Ok(()),
         }
@@ -618,76 +580,11 @@ impl Quoin {
             | C::MainMenu => Ok(false),
         }
     }
-
-    /// The user pressed a button above a document, or in a question about one.
-    pub(crate) fn document_did(
-        &mut self,
-        program: &mut Program<Message>,
-        id: WindowId,
-        tab: TabId,
-        did: DocumentDid,
-    ) -> Result<(), UiError> {
-        let Some((shown, ui)) = self.tab_and_ui(program, id, Some(tab)) else { return Ok(()) };
-        let Some(document) = &mut shown.document else { return Ok(()) };
-        match did {
-            DocumentDid::OpenAgain => {
-                document.start(ui, None)?;
-                self.show_window(program, id)
-            }
-            DocumentDid::AskToEnd => {
-                let (others, unsaved) = ui.view(document.embed)?.others();
-                let heading = format!("End {}?", document.guest.name);
-                let text = end_text(others, unsaved);
-                let end = Message::Document { window: id, tab, did: DocumentDid::End };
-                Dialog::new(Window::new("End Program").follows(id).modal(), heading, text)
-                    .default_button("Cancel", Message::Seen)
-                    .letter('c')
-                    .button("End Program", end)
-                    .letter('e')
-                    .open(program)
-                    .map(drop)
-            }
-            // It may have come to itself while the user was thinking.
-            DocumentDid::End if document.life != Life::Hangs => Ok(()),
-            DocumentDid::End => {
-                let is_told = ui.view(document.embed)?.end_program();
-                let text = format!("{} couldn't be ended", document.guest.name);
-                if is_told { Ok(()) } else { self.say(program, id, text) }
-            }
-        }
-    }
-}
-
-/// What is lost by ending a program.
-fn end_text(others: u32, unsaved: u32) -> String {
-    let all = match others {
-        0 => String::new(),
-        1 => "It has one other window or tab, which closes too.\n".to_owned(),
-        _ => format!("It has {others} other windows and tabs, which close too.\n"),
-    };
-    let lost = match unsaved {
-        0 => "What isn't saved here may be lost.".to_owned(),
-        1 => "What isn't saved here, and in one of those, may be lost.".to_owned(),
-        _ => format!("What isn't saved here, and in {unsaved} of those, may be lost."),
-    };
-    all + &lost
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_application_shows_the_types_that_it_names() {
-        let types = vec!["text/*".to_owned(), "application/json".to_owned()];
-        let guest = Guest { name: "A".to_owned(), types, application: Application::new("/a") };
-        for shown in ["text/plain", "text/x-rust", "application/json"] {
-            assert!(guest.shows(shown), "{shown}");
-        }
-        for other in ["texture/plain", "application/json5", "image/png", ""] {
-            assert!(!guest.shows(other), "{other}");
-        }
-    }
 
     #[test]
     fn nothing_that_comes_back_is_done_to_a_file() {
@@ -705,12 +602,5 @@ mod tests {
             let command = shortcut(key, held).expect("a shortcut");
             assert!(!comes_back(command), "{command:?}");
         }
-    }
-
-    #[test]
-    fn the_question_says_what_would_be_lost() {
-        assert_eq!(end_text(0, 0), "What isn't saved here may be lost.");
-        assert!(end_text(3, 2).starts_with("It has 3 other windows and tabs"));
-        assert!(end_text(3, 2).contains("in 2 of those"));
     }
 }

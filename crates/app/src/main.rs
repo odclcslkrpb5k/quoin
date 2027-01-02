@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use app::{AppReader, Clock, Guest, Icons, Message, Quoin, Setup, Sorry, Underway};
+use app::{AppReader, Clock, Icons, Installed, Message, Quoin, Setup, Sorry, Underway};
 use base::lock;
 use client::{Machines, Patience, Ssh, Times};
 use desktop::{
@@ -23,7 +23,7 @@ use desktop::{
     session_address,
 };
 use logic::{Place, Select, parse_selects};
-use paranoid_ui::{Options, Proxy, UiError, run};
+use paranoid_ui::{AllInstalled, Options, Proxy, UiError, run};
 
 /// This build, as `quoin-serve` on another machine has to have it too.
 const BUILD: &str = match option_env!("GBK_VERSION") {
@@ -144,8 +144,8 @@ fn main() -> ExitCode {
     let machines = Arc::new(machines);
     let underway = Underway::default();
     let jobs = underway.clone();
-    let guests = Guest::from_env().map(Arc::new).into_iter().collect();
-    let setup = Setup { folders, config, types, icons, machines, clock, underway, guests };
+    let installed = Installed::new(AllInstalled::read);
+    let setup = Setup { folders, config, types, icons, machines, clock, underway, installed };
     // The jobs are still here if the windows fail: a copy that was under way is finished.
     let ended = catch_unwind(AssertUnwindSafe(|| {
         run(Options::new(APP_ID), |program| {

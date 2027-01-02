@@ -457,7 +457,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 dependencies = [
  "paranoid-dbus",
  "paranoid-ui-base",
@@ -473,17 +473,17 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-base"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 
 [[package]]
 name = "paranoid-ui-bytes"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 
 [[package]]
 name = "paranoid-ui-guest"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 dependencies = [
  "paranoid-ui-bytes",
  "rustix",
@@ -492,7 +492,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-image"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 dependencies = [
  "paranoid-gif",
  "paranoid-jpeg",
@@ -506,7 +506,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-text"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 dependencies = [
  "paranoid-font",
  "paranoid-ui-base",
@@ -519,7 +519,7 @@ dependencies = [
 [[package]]
 name = "paranoid-ui-x11"
 version = "0.1.0"
-source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=a709b5e724004a77a29699520a63ff19ce5007c9#a709b5e724004a77a29699520a63ff19ce5007c9"
+source = "git+https://github.com/odclcslkrpb5k/paranoid-ui?rev=2b3c7286d514fa75085ce6b9598e8039eb9903a0#2b3c7286d514fa75085ce6b9598e8039eb9903a0"
 dependencies = [
  "paranoid-ui-base",
  "rustix",

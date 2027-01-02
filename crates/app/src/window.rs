@@ -7,12 +7,12 @@ use base::Entry;
 use client::LiveFolder;
 use logic::{Address, Config, Item, MovedTab, Place, SortBy, TypeTable, ViewKind};
 use paranoid_ui::{
-    Button, Column, Entry as Field, Icon, Id, Key, Label, Modifiers, MouseButton, Row, Size,
-    TabBar, TabId, Toggle, Ui, UiError, Window,
+    Application, Button, Column, Entry as Field, Icon, Id, Key, Label, Modifiers, MouseButton, Row,
+    Size, TabBar, TabId, Toggle, Ui, UiError, Window,
 };
 use view::{Folder, Mode, Row as FileRow, State};
 
-use crate::documents::{Document, Guest};
+use crate::documents::Document;
 use crate::files::{Clock, Files};
 use crate::history::History;
 use crate::icons::Icons;
@@ -127,7 +127,7 @@ pub(crate) struct Closed {
     pub(crate) place: Place,
     pub(crate) history: History,
     /// The file that it showed, and what showed it.
-    pub(crate) document: Option<(Item, Arc<Guest>)>,
+    pub(crate) document: Option<(Item, Application)>,
     /// Where it was among the others.
     pub(crate) at: usize,
 }
@@ -412,7 +412,7 @@ impl FileWindow {
         if self.closed.len() >= CLOSED_MAX {
             self.closed.remove(0);
         }
-        let document = tab.document.map(|document| (document.item, document.guest));
+        let document = tab.document.map(|document| (document.item, document.application));
         self.closed.push(Closed { place: tab.place, history: tab.history, document, at });
         Ok(true)
     }

@@ -155,7 +155,8 @@ plant_failure_passed_over() { sed -i 's,(staged_release) .*,(staged_release) || 
 plant_enters_another_disk() { sed -i 's/ResolveFlags::NO_XDEV | ResolveFlags::NO_SYMLINKS/ResolveFlags::NO_SYMLINKS/' "$sys"; }
 plant_deletes_here_instead() { sed -i 's/Job::Trash | Job::Delete if source.is_local() =>/Job::Trash | Job::Delete if source.is_local() || !sources.is_empty() =>/' crates/fs/src/run.rs; }
 plant_file_keys_reach_what_is_hidden() { sed -i 's/            | C::FolderMenu => Ok(true),/            | C::FolderMenu => Ok(!matches!(command, C::Delete | C::Trash)),/' crates/app/src/documents.rs; }
-plant_document_closed_unasked() { sed -i 's/if view.is_open() \&\& document.life != Life::Hangs {/if view.is_open() \&\& document.life == Life::Hangs {/' crates/app/src/documents.rs; }
+plant_document_closed_unasked() { sed -i 's/if view.is_open() \&\& !document.hangs {/if view.is_open() \&\& document.hangs {/' crates/app/src/documents.rs; }
 plant_window_closed_unasked() { sed -i 's/let with = tabs.filter(|tab| tab.document.is_some());/let with = tabs.filter(|tab| tab.document.is_none());/' crates/app/src/documents.rs; }
 plant_stick_goes_under_a_document() { sed -i 's/if !documents.is_empty() {/if documents.len() > 4096 {/' crates/app/src/drives.rs; }
 plant_saved_elsewhere_unheard() { sed -i 's/named.filter(|item| item.place != document.item.place)/named.filter(|item| item.place == document.item.place)/' crates/app/src/documents.rs; }
+plant_any_application_for_a_tab() { sed -i 's/strip_suffix(".desktop") == Some(id)/strip_suffix(".desktop") != Some(id)/' crates/app/src/documents.rs; }

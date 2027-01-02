@@ -374,6 +374,18 @@ impl Applications {
         None
     }
 
+    /// The type, and then what it is a kind of, nearest first. Every text is a plain one in the end, whether
+    /// the lists say so or not: that is the specification's rule.
+    #[must_use]
+    pub fn kinds(&self, name: &str) -> Vec<String> {
+        let mut all = self.relations.with_parents(name);
+        let plain = self.relations.real("text/plain");
+        if name.starts_with("text/") && !all.contains(&plain) {
+            all.push(plain);
+        }
+        all
+    }
+
     /// Those that say or were said to open exactly this type, and not only what it is a kind of.
     #[must_use]
     pub fn recommended_for(&self, name: &str) -> Vec<Arc<App>> {

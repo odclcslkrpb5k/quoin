@@ -364,3 +364,16 @@ fn quoins_own_files_are_read_and_written() {
     assert_eq!(now.get(&place("/a")), Some(ViewKind::Icons), "another window's isn't lost");
     assert_eq!(now.get(&place("/b")), Some(ViewKind::Compact));
 }
+
+#[test]
+fn a_text_is_a_plain_text_in_the_end() {
+    let made = Made::new();
+    let lists = "text/x-chdr text/x-csrc\ntext/x-csrc text/plain\napplication/x-sh text/x-script\n";
+    made.put("sys1/mime/subclasses", lists);
+    let apps = made.applications();
+    assert_eq!(apps.kinds("text/x-chdr"), ["text/x-chdr", "text/x-csrc", "text/plain"]);
+    assert_eq!(apps.kinds("text/x-unheard"), ["text/x-unheard", "text/plain"]);
+    assert_eq!(apps.kinds("text/plain"), ["text/plain"]);
+    assert_eq!(apps.kinds("application/x-sh"), ["application/x-sh", "text/x-script"]);
+    assert_eq!(apps.kinds("image/png"), ["image/png"]);
+}

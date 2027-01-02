@@ -59,12 +59,6 @@ pub enum Message {
         /// What they were to be closed for.
         then: Then,
     },
-    /// What the user wants of a file that is shown in this tab.
-    Document {
-        window: WindowId,
-        tab: TabId,
-        did: DocumentDid,
-    },
     /// From a button or a menu.
     Do(Command),
     /// From keys that nothing else had a use for.
@@ -200,16 +194,6 @@ pub enum TabDid {
     Close(TabId),
     /// One is somewhere else in the row.
     Move,
-}
-
-/// What the user wants when the application that shows a file is in trouble.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DocumentDid {
-    OpenAgain,
-    /// The user is asked first.
-    AskToEnd,
-    /// The application is to end, with all that it has open.
-    End,
 }
 
 /// What was chosen in a menu, with what it is for: the folder may be another by then.

@@ -83,6 +83,11 @@ Your configuration stays as it is. That release needs GTK 3, which Ubuntu's desk
   a file's contents just to show the folder.
 - **Tabs.** Each tab has its own path bar. Right-click a path bar button for that folder's
   menu.
+- **Files in a tab.** An application made for it can show a file in a tab of Quoin and work there as in its own
+  window. Ctrl+Enter, or **Open in New Tab** in the right-click menu. Going back shows the folder again; if something
+  isn't saved, the application asks first. Files of other machines open in windows, as before. Applications say that
+  they can do this with a small file that their installers write
+  ([how](https://github.com/odclcslkrpb5k/paranoid-ui/blob/main/docs/embedding.md)).
 - **Drag and drop.** Drag files out to any application, which decides what to do with
   them. Dropping files *into* Quoin (onto a folder, empty space or a path bar button)
   always asks first: **Move Here**, **Copy Here** or **Cancel**, at the pointer. Nothing is
@@ -199,7 +204,7 @@ Your configuration stays as it is. That release needs GTK 3, which Ubuntu's desk
 | Alt+Enter | Properties (of the selected item, or the folder) |
 | Menu key, Shift+F10 | Right-click menu |
 | Ctrl+T / Ctrl+W | New tab / close tab |
-| Ctrl+Enter | Open the selected folders in new tabs |
+| Ctrl+Enter | Open what is selected in new tabs: folders, and files that an application can show there |
 | Drag a tab | Along its bar: another order. To another Quoin window: it moves there. Anywhere else: a window of its own |
 | Ctrl+Shift+T | Reopen the last closed tab (where it was, with its history) |
 | Ctrl+Page Up / Ctrl+Page Down | Previous / next tab |
