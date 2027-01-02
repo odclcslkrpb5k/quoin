@@ -41,14 +41,20 @@ impl Default for Git {
     }
 }
 
-/// What git printed, or why it failed: the last line of what it said about that.
+/// The line in which git says why it gives up, whatever hints follow. Otherwise the last one.
+fn reason(output: &Output) -> String {
+    let fatal = output.said.rsplit(|&byte| byte == b'\n').find(|line| line.starts_with(b"fatal: "));
+    fatal.map_or_else(|| output.last_line(), to_shown)
+}
+
+/// What git printed, or why it failed.
 fn succeeded(output: Output) -> Result<Vec<u8>, Error> {
     if output.status.success() {
         return Ok(output.out);
     }
-    let last = output.last_line();
-    let colon = if last.is_empty() { "" } else { ": " };
-    Err(Error::new(Kind::Failed, format!("git failed{colon}{last}")))
+    let why = reason(&output);
+    let colon = if why.is_empty() { "" } else { ": " };
+    Err(Error::new(Kind::Failed, format!("git failed{colon}{why}")))
 }
 
 impl Git {

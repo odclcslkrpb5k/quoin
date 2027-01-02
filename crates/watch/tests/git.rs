@@ -195,6 +195,15 @@ fn a_git_that_dies_without_a_word_is_an_error() {
 }
 
 #[test]
+fn the_reason_is_told_and_not_the_hint_after_it() {
+    let folder = Folder::new("hints");
+    let script = "#!/bin/sh\nprintf 'warning: odd\\nfatal: no\\nhint: try\\n' >&2\nexit 128\n";
+    let git = fake_git(&folder, script);
+    let refused = git.status(&folder.0, OsStr::new(""), PATIENCE, None).unwrap_err();
+    assert_eq!(refused.text, "git failed: fatal: no");
+}
+
+#[test]
 fn nothing_of_the_environment_leads_git_elsewhere() {
     let folder = Folder::new("environment");
     let git = fake_git(&folder, "#!/bin/sh\nenv | grep ^GIT_ | sort\necho \"$@\"\n");

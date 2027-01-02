@@ -56,7 +56,7 @@ step "hardening" hardening
 step "desktop entry" desktop_entry
 step "licences" tools/licences
 step "panic sites" panic-sites --check
-step "tests" cargo nextest run --workspace --locked --no-fail-fast
+step "tests" env TMPDIR=/disks/memory cargo nextest run --workspace --locked --no-fail-fast
 step "programs" tools/program-tests
 # In its own folder, which it removes: 100,000 files for some seconds.
 step "speed" "$CARGO_TARGET_DIR/release/speed" "$CARGO_TARGET_DIR"

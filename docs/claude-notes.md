@@ -1126,3 +1126,6 @@ To do there: Foresheet with its own question, once it is on a709b5e or later; th
 a tab (now it stays, and says so). Types go by the end of the name, so README or Makefile can't be opened in a tab: a question for the user once this is in use.
 THE STANDARD has moved on since c3acb42 (to dfc7fb194f22, 2026-12-31: 130 commits, mostly on decoders and measuring, and new versions of panic-sites and prove-checks). Skimmed only; to be
 read whole and adopted in a pass of its own. Look first at: `sync_all` before a written file is dropped, and locks released by `unlock` (Rust appendix).
+TESTS ON A DISK IN MEMORY (2027-01-01): the gate's Rust tests have TMPDIR=/disks/memory. A move ends with `syncfs`, which flushes the whole host disk, other projects' builds too: a test of a
+move to and from a machine failed by that after 10 s, and takes a steady 0.8 s now. The speed step stays on the real disk. Git then said its reason in the line before the last:
+Quoin now tells the "fatal:" line.

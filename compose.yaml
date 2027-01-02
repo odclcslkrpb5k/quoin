@@ -26,6 +26,10 @@ services:
     tmpfs:
       - /disks/stick:mode=1777
       - /disks/data/mine/theirs:mode=1777
+      # For the Rust tests (tools/gate): a move flushes the disk that it writes to, all of it, and the
+      # host's is shared with other projects' builds: one test took from 1 to over 10 seconds there.
+      # They run programs of their own from it. The size is a stop for a mistake: they need far less.
+      - /disks/memory:mode=1777,exec,size=2g
     command: ["tools/gate"]
   # Fuzzes the readers of strangers' files. An image on top of the other one.
   fuzz:
